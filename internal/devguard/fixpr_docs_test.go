@@ -4,6 +4,7 @@ package devguard
 
 import (
 	"bytes"
+	"encoding"
 	"encoding/json"
 	"os/exec"
 	"regexp"
@@ -228,9 +229,11 @@ func TestRunprDocContract(t *testing.T) {
 // holds the table of each wait.
 const runprReadingWait = "**Reading `wait`.**"
 
-// waitTableRows reads the first table of text, a wait's table: the distinct
-// values of its returned column, and the limit cell of each wait-limit row.
-// Every other row's limit cell must be "-".
+// waitTableRows reads the first table of text, a wait's table: the values
+// of its returned column, and the limit cell of each wait-limit row. Every
+// other row's limit cell must be "-", and no returned value other than
+// wait-limit, and no limit, may have two rows, which could give two next
+// steps for one return.
 func waitTableRows(t *testing.T, name, text string) (returned, limits []string) {
 	t.Helper()
 	tables := doctestutil.MarkdownTables(text)
@@ -248,21 +251,29 @@ func waitTableRows(t *testing.T, name, text string) (returned, limits []string) 
 			t.Fatalf("runpr.md wait --for %s table row %q is short", name, row)
 		}
 		r, l := doctestutil.StripBackticks(row[ret]), doctestutil.StripBackticks(row[lim])
-		if !slices.Contains(returned, r) {
-			returned = append(returned, r)
-		}
 		switch {
 		case r == "wait-limit":
+			if slices.Contains(limits, l) {
+				t.Errorf("runpr.md wait --for %s has two wait-limit rows for %q", name, l)
+			}
 			limits = append(limits, l)
+			if !slices.Contains(returned, r) {
+				returned = append(returned, r)
+			}
+			continue
 		case l != "-":
 			t.Errorf("runpr.md wait --for %s row %q has limit %q, want -", name, r, l)
 		}
+		if slices.Contains(returned, r) {
+			t.Errorf("runpr.md wait --for %s has two rows for %q", name, r)
+		}
+		returned = append(returned, r)
 	}
 	return returned, limits
 }
 
 // textName is the name an enum value of fixprguard prints.
-func textName(t *testing.T, v interface{ MarshalText() ([]byte, error) }) string {
+func textName(t *testing.T, v encoding.TextMarshaler) string {
 	t.Helper()
 	b, err := v.MarshalText()
 	if err != nil {
@@ -272,7 +283,7 @@ func textName(t *testing.T, v interface{ MarshalText() ([]byte, error) }) string
 }
 
 // textNames is textName for each of values.
-func textNames[T interface{ MarshalText() ([]byte, error) }](t *testing.T, values []T) []string {
+func textNames[T encoding.TextMarshaler](t *testing.T, values []T) []string {
 	t.Helper()
 	names := make([]string, 0, len(values))
 	for _, v := range values {
@@ -449,11 +460,11 @@ func TestFixprguardCallSites(t *testing.T) {
 		want    []string
 	}{
 		{runprStep3, []string{
-			"reviews+start", "reviews+resume", // the wait for a manual PR review
-			"ci+start", "ci+resume", // the wait for CI
+			"reviews+approved+start+waiting", "reviews+approved+resume", // the wait for a manual PR review
+			"ci+known+start", "ci+known+resume", // the wait for CI
 		}},
 		{runprStep4, []string{
-			"chosen-review+posted+start", "chosen-review+posted+resume", // the wait after a request
+			"chosen-review+approved+posted+start", "chosen-review+approved+posted+resume", // the wait after a request
 		}},
 	} {
 		section := doctestutil.RequireSection(t, "runpr.md", runpr, tc.heading)
@@ -519,8 +530,11 @@ const headFlag = "--head"
 // waitCalls returns, sorted, one "<target>+<form>" entry for each
 // fixprguard wait call in the code of section: the value of --for, then, in
 // sorted order, "start" and "resume" for --start and --resume (both when
-// both are given, so a call of the wrong shape shows) and "posted" when it
-// passes --posted-request.
+// both are given, so a call of the wrong shape shows), and a word for each
+// list the procedure keeps and passes: "approved" (--approved-urls, without
+// which a continuation would return the mention the user already answered),
+// "known" (--known-threads), "waiting" (--waiting-rows), and "posted"
+// (--posted-request).
 func waitCalls(section string) []string {
 	lines, _ := doctestutil.CodeTexts(section)
 	var calls []string
@@ -543,6 +557,12 @@ func waitCalls(section string) []string {
 				forms = append(forms, "resume")
 			case "--posted-request":
 				forms = append(forms, "posted")
+			case "--approved-urls":
+				forms = append(forms, "approved")
+			case "--known-threads":
+				forms = append(forms, "known")
+			case "--waiting-rows":
+				forms = append(forms, "waiting")
 			}
 		}
 		slices.Sort(forms)

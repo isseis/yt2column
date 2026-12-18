@@ -132,8 +132,9 @@ the `pr-state` section). Read every call this way:
   and what it reports included) come first. Use no item's result before the
   procedure reaches the place that reads it: the arrival read of step 3 holds
   its `list` and `ci-checks` results for the thread fetch and the CI wait, and
-  discards them, stop results included, when step 3 waits or reads again under
-  the `mentions` or `review-state` rules (a `call-failed` retry included).
+  discards them, stop results included, when step 3 waits under the
+  `review-state` rules; a `call-failed` retry of `mentions` repeats the
+  arrival read, whose results then take the place of the held ones.
 - **The order of the rules.** Within one read, apply first the stop rules and
   the retry rules (such as the retries of `call-failed`) of the items read at
   this place; then, when none of them stops or retries, `headMatch`, by the
@@ -226,7 +227,9 @@ reads the PR again at intervals while it waits. Read every call this way:
   from `last`: the tool keeps it and the next call returns
   `request-replaced`.
 - **A reason the table does not hold.** Stop and report it, as for a tool
-  failure.
+  failure. So too for a `wait-limit` whose `limit`, or whose `limitItem`, is
+  not one its row names, and for a `finished` whose deciding state is not one
+  its row names.
 
 In the tables below, `limit` is the `limit` of a `wait-limit` row and `-`
 for the other rows.

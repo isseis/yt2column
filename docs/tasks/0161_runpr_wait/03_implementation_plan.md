@@ -466,7 +466,7 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 
 -   **スクリプト:** `docs/tasks/0161_runpr_wait/_checks/ac26_diff.sh`。目的は、`.claude/commands/runpr.md` の、merge-base と比べるコミットの差分が、要件書 AC-26 の一覧の変更に限られることを確かめる材料を出すことである。確かめる AC は AC-26 である。
 -   **確かめ:**
-    -   `removed-calls`: 差分で消した行のうち、`fixprguard ` で始まる行（行頭の空白と `>` を除く）が、merge-base の `runpr.md` の待機の 3 つの場面の `pr-state` の呼び出しの行だけである。行頭の空白を除くと同じ呼び出し（`:627`・`:1680` と `:1027`）があるので、消した行は字面ではなく、merge-base の側の行番号で見分ける。3 つの行番号は、実行する者が merge-base の `runpr.md` を読んで引数で渡し、記録に書く。スクリプトは、渡された各行が `pr-state` の呼び出しで、`--read` の組が場面のもの（`mentions`+`review-state` が 2 つ、`ci-checks`+`--head` が 1 つ）であることを確かめ、違えば止まる。
+    -   `removed-calls`: 差分で消した行のうち、`fixprguard ` で始まる行（行頭の空白と `>` を除く）が、merge-base の `runpr.md` の待機の 3 つの場面の `pr-state` の呼び出しの行だけである。行頭の空白を除くと同じ呼び出し（merge-base `d7be7982d` の `:627`・`:1763` と `:1096`）があるので、消した行は字面ではなく、merge-base の側の行番号で見分ける。3 つの行番号は、実行する者が merge-base の `runpr.md` を読んで引数で渡し、記録に書く。スクリプトは、渡された各行が `pr-state` の呼び出しで、`--read` の組が場面のもの（`mentions`+`review-state` が 2 つ、`ci-checks`+`--head` が 1 つ）であることを確かめ、違えば止まる。
     -   `added-calls`: 差分で足した行のうち、`fixprguard ` で始まる行が、`wait` の呼び出しだけである。
 
     確かめのほかに、上の 2 つに当たらない差分の箇所を、hunk の範囲だけで出力する。この出力は確かめではなく、PR のレビューで読む材料である。
