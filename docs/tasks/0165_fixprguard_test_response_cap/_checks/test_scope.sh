@@ -5,9 +5,9 @@
 # inside setResponseCap) and size-words (a word for the production cap's size
 # appears only in the allowed uses, and padded / paddedPullBody get a small
 # size). It reads the work tree's tracked and untracked files and prints
-# control characters in visible form. construction_test.go is exempt from
-# test-writes and size-words: its occurrences are in the source strings and
-# identifier names of the guard test (TestResponseCapSources).
+# control characters in visible form. construction_test.go stays in scope: only
+# the source strings and the constant's name of the guard test
+# (TestResponseCapSources, and the capConstName line) are allowed there.
 set -u -o pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 PKG=internal/fixprguard
@@ -20,10 +20,13 @@ fail=0
 scan() {
   local re=$1; shift
   RE=$re awk '
-    FNR == 1 { fn = "" }
-    /^}/ { fn = "" }
-    /^func / { h = $0; sub(/^func (\([^)]*\) )?/, "", h); sub(/\(.*/, "", h); fn = h }
+    # A raw string literal (the guard test fixture) may hold lines that look
+    # like function headers; they do not change the enclosing function.
+    FNR == 1 { fn = ""; raw = 0 }
+    !raw && /^}/ { fn = "" }
+    !raw && /^func / { h = $0; sub(/^func (\([^)]*\) )?/, "", h); sub(/\(.*/, "", h); fn = h }
     $0 ~ ENVIRON["RE"] { t = $0; sub(/^[ \t]+/, "", t); if (t !~ /^\/\//) print FILENAME "\t" FNR "\t" (fn == "" ? "<top>" : fn) "\t" $0 }
+    { c = gsub(/`/, "&"); if (c % 2 == 1) raw = !raw }
   ' "$@"
 }
 # report CHECK ROWS: print each row the check does not allow and fail.
@@ -42,23 +45,24 @@ report setter-callers "$rows"
 echo "setter-callers done"
 
 # test-writes
-NOCONS=$(printf '%s\n' $FILES | grep -v 'construction_test.go$')
+# guard_only: a row of construction_test.go that the guard test source strings or the constant name explain.
+guard_only='$1 ~ /construction_test.go$/ && ($3 == "TestResponseCapSources" || ($3 == "<top>" && $0 ~ /capConstName = "maxResponseBytes"/))'
 # shellcheck disable=SC2086
-rows=$(scan '\.responseCap[[:space:]]*(=[^=]|[-+*/%&|^]=|\+\+|--)|&[A-Za-z_.()]*\.responseCap|responseCap:' $NOCONS | awk -F'\t' '$3 != "setResponseCap"') || { echo "FAIL: scan failed"; exit 2; }
+rows=$(scan '\.responseCap[[:space:]]*(=[^=]|[-+*/%&|^]=|\+\+|--)|&[A-Za-z_.()]*\.responseCap|responseCap:' $FILES | awk -F'\t' "$guard_only"' { next } $3 != "setResponseCap"') || { echo "FAIL: scan failed"; exit 2; }
 report test-writes "$rows"
 echo "test-writes done"
 
 # size-words
 WORDS='maxResponseBytes|16 ?<< ?20|1 ?<< ?24|16777216|16 ?\* ?1024 ?\* ?1024'
 # shellcheck disable=SC2086
-rows=$(scan "$WORDS" $NOCONS | awk -F'\t' '
+rows=$(scan "$WORDS" $FILES | awk -F'\t' "$guard_only"' { next }
   !($1 ~ /limits_test.go$/ && $3 == "TestLimitsStageErrors") &&
   !($1 ~ /test_helpers.go$/ && ($3 == "testFingerprint" || $3 == "setResponseCap")) &&
   !($1 ~ /threads_test.go$/ && ($3 == "TestSetResponseCap" || $3 == "TestProductionResponseSizeCap"))') || { echo "FAIL: scan failed"; exit 2; }
 report size-words "$rows"
 # padded and paddedPullBody calls take a small size, except in the one test of the production cap.
 # shellcheck disable=SC2086
-rows=$(scan '(^|[^A-Za-z_])(padded|paddedPullBody)\(' $NOCONS | awk -F'\t' '
+rows=$(scan '(^|[^A-Za-z_])(padded|paddedPullBody)\(' $FILES | awk -F'\t' '
   $0 !~ /padded :=|func paddedPullBody/ && $0 !~ /testResponseCap|maxLimitsBodyBytes/ && $3 != "TestProductionResponseSizeCap"') || { echo "FAIL: scan failed"; exit 2; }
 report size-words "$rows"
 echo "size-words done"

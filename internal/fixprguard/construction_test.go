@@ -709,6 +709,9 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 				constructorsSeen[fn.Name.Name] = true
 			}
 			collectCapUses(fn, isConstructor, allowedUse, report)
+			if isConstructor && !setsCapWithin(fn, allowedUse) {
+				report(fn.Name, "constructor "+fn.Name.Name+" does not set "+capFieldName+" to "+capConstName)
+			}
 			checkReceiverlessCalls(fn, report)
 		}
 		// callees are the function names of calls; declNames those of the
@@ -862,6 +865,17 @@ func hasBuildConstraint(cf capFile) bool {
 	for line := range strings.SplitSeq(string(head), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "//go:build") || strings.HasPrefix(line, "// +build") {
+			return true
+		}
+	}
+	return false
+}
+
+// setsCapWithin reports whether fn holds a write of responseCap that
+// collectCapUses accepted (a keyed element or an assignment of the constant).
+func setsCapWithin(fn *ast.FuncDecl, allowedUse map[*ast.Ident]bool) bool {
+	for id := range allowedUse {
+		if id.Pos() >= fn.Pos() && id.End() <= fn.End() {
 			return true
 		}
 	}
@@ -1054,7 +1068,7 @@ func postedCommentID(out []byte, responseCap int) {}
 		{"function_used_as_value", "var p = graphqlData", true},
 		{"missing_argument", "func f(out []byte) { graphqlData(out) }", true},
 		{"other_identifier_argument", "func f(out []byte, n int) { parseThreadPage(out, n) }", true},
-		{"shadowed_argument", "func f(out []byte, responseCap int) { responseCap := 5; graphqlData(out, responseCap) }", true},
+		{"shadowed_argument", "func f(out []byte, responseCap int) { { responseCap := 5; graphqlData(out, responseCap) } }", true},
 		{"reassigned_argument", "func f(out []byte, responseCap int) { responseCap = 5; graphqlData(out, responseCap) }", true},
 		{"constant_shadowed_by_define", "func NewGitHub() *GitHub { maxResponseBytes := 1 << 30; return &GitHub{responseCap: maxResponseBytes} }", true},
 		{"constant_shadowed_in_constructor_range", "func NewGitHub() *GitHub { for _, maxResponseBytes := range []int{1} { return &GitHub{responseCap: maxResponseBytes} }; return nil }", true},
@@ -1073,6 +1087,30 @@ func postedCommentID(out []byte, responseCap int) {}
 			got := findResponseCapViolations(fset, []capFile{{path: "x.go", src: []byte(src), file: file}})
 			if (len(got) != 0) != tc.bad {
 				t.Errorf("violations %v, want a violation: %v", got, tc.bad)
+			}
+		})
+	}
+
+	// A constructor must set responseCap to the constant, by a keyed element
+	// (NewGitHub in base) or by an assignment (NewGitHubWithoutReviewer in
+	// base); base alone passes, so each form is accepted.
+	for _, tc := range []struct{ name, from, to string }{
+		{"constructor_keyed_initialization_removed", "return &GitHub{responseCap: maxResponseBytes} }", "return &GitHub{} }"},
+		{"constructor_assignment_removed", "g.responseCap = maxResponseBytes; return g", "return g"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fset := token.NewFileSet()
+			src := strings.Replace(base, tc.from, tc.to, 1)
+			if src == base {
+				t.Fatal("base does not hold the initialization")
+			}
+			file, err := parser.ParseFile(fset, "x.go", src, parser.ParseComments)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if got := findResponseCapViolations(fset, []capFile{{path: "x.go", src: []byte(src), file: file}}); len(got) == 0 {
+				t.Error("a constructor without the cap initialization was accepted")
 			}
 		})
 	}

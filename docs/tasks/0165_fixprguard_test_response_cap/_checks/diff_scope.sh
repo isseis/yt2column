@@ -84,6 +84,95 @@ done
 echo "test-names-kept done"
 
 # --- test-lines ---
+# Each changed line in the seven test files is judged on its own. It is
+# allowed when it holds a size word or a name this change introduces, is a
+# comment, a line of braces or else, an import or a bare row name, is a line
+# of a call this change replaces (CALLS: the old call and the new one), is a
+# line that only changes its alignment (the same text without spaces on the
+# opposite side of the same hunk), or belongs to a hunk that only adds a new
+# function or type. The expected-result words are checked separately by
+# test-names-kept.
+WORDS='Err[A-Za-z]+|Unreadable[A-Za-z]+|Unverifiable[A-Za-z]+|Cause[A-Za-z]+|BaseHead[A-Za-z]+|newBaseHead|failedBaseHead|wantUnreadable|rsUnreadable|unverifiable|unverifiableStatus'
+NAMED="threads_test.go:TestResponseSizeCap mentions_test.go:TestPRMentionsErrors limits_test.go:TestInteractionLimits limits_test.go:TestInteractionLimitsLists limits_test.go:limitsCases trust_test.go:TestPermissionCause review_state_test.go:TestReviewStateUnreadable review_state_test.go:TestReviewStateReadBounds write_test.go:TestAppendPRRejects pr_state_test.go:TestReadBaseHead"
+
+# --- test-names-kept ---
+for item in $NAMED; do
+  f=${item%%:*}; fn=${item#*:}
+  b=$(slice "$f" "$base" "$fn"); c=$(slice "$f" "$commit" "$fn")
+  if [ -z "$b" ] || [ -z "$c" ]; then bad test-names-kept "$fn missing"; continue; fi
+  # Each quoted name of a t.Run call or a table row.
+  # A name after t.Run(, name:, or {, or a quoted name that starts its line
+  # (a row name on a line of its own, or a map key).
+  bn=$(printf '%s\n' "$b" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
+  cn=$(printf '%s\n' "$c" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
+  [ "$bn" = "$cn" ] || bad test-names-kept "$fn: names changed"
+  # The expected-result words, as a multiset.
+  br=$(printf '%s\n' "$b" | grep -Eow "$RESULT_WORDS" | sort)
+  cr=$(printf '%s\n' "$c" | grep -Eow "$RESULT_WORDS" | sort)
+  [ "$br" = "$cr" ] || bad test-names-kept "$fn: expected-result words changed"
+done
+echo "test-names-kept done"
+
+# --- test-lines ---
+# Each changed line in the seven test files is judged on its own. It is
+# allowed when it holds a size word or a name this change introduces, is a
+# comment, a line of braces or else, an import or a bare row name, is a line
+# of a call this change replaces (CALLS), only changes alignment (the same
+# text without spaces on the opposite side of its hunk), or belongs to a hunk
+# that only adds a new function or type. The expected-result words are
+# checked separately by test-names-kept.
+WORDS='Err[A-Za-z]+|Unreadable[A-Za-z]+|Unverifiable[A-Za-z]+|Cause[A-Za-z]+|BaseHead[A-Za-z]+|newBaseHead|failedBaseHead|wantUnreadable|rsUnreadable|unverifiable|unverifiableStatus'
+NAMED="threads_test.go:TestResponseSizeCap mentions_test.go:TestPRMentionsErrors limits_test.go:TestInteractionLimits limits_test.go:TestInteractionLimitsLists limits_test.go:limitsCases trust_test.go:TestPermissionCause review_state_test.go:TestReviewStateUnreadable review_state_test.go:TestReviewStateReadBounds write_test.go:TestAppendPRRejects pr_state_test.go:TestReadBaseHead"
+
+# --- test-names-kept ---
+for item in $NAMED; do
+  f=${item%%:*}; fn=${item#*:}
+  b=$(slice "$f" "$base" "$fn"); c=$(slice "$f" "$commit" "$fn")
+  if [ -z "$b" ] || [ -z "$c" ]; then bad test-names-kept "$fn missing"; continue; fi
+  # Each quoted name of a t.Run call or a table row.
+  # A name after t.Run(, name:, or {, or a quoted name that starts its line
+  # (a row name on a line of its own, or a map key).
+  bn=$(printf '%s\n' "$b" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
+  cn=$(printf '%s\n' "$c" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
+  [ "$bn" = "$cn" ] || bad test-names-kept "$fn: names changed"
+  # The expected-result words, as a multiset.
+  br=$(printf '%s\n' "$b" | grep -Eow "$RESULT_WORDS" | sort)
+  cr=$(printf '%s\n' "$c" | grep -Eow "$RESULT_WORDS" | sort)
+  [ "$br" = "$cr" ] || bad test-names-kept "$fn: expected-result words changed"
+done
+echo "test-names-kept done"
+
+# --- test-lines ---
+# Each changed line in the seven test files is judged on its own. It is
+# allowed when it holds a size word or a name this change introduces, is a
+# comment, a line of braces or else, an import or a bare row name, is a line
+# of a call this change replaces (CALLS: the old call and the new one), is a
+# line that only changes its alignment (the same text without spaces on the
+# opposite side of the same hunk), or belongs to a hunk that only adds a new
+# function or type. The expected-result words are checked separately by
+# test-names-kept.
+WORDS='Err[A-Za-z]+|Unreadable[A-Za-z]+|Unverifiable[A-Za-z]+|Cause[A-Za-z]+|BaseHead[A-Za-z]+|newBaseHead|failedBaseHead|wantUnreadable|rsUnreadable|unverifiable|unverifiableStatus'
+NAMED="threads_test.go:TestResponseSizeCap mentions_test.go:TestPRMentionsErrors limits_test.go:TestInteractionLimits limits_test.go:TestInteractionLimitsLists limits_test.go:limitsCases trust_test.go:TestPermissionCause review_state_test.go:TestReviewStateUnreadable review_state_test.go:TestReviewStateReadBounds write_test.go:TestAppendPRRejects pr_state_test.go:TestReadBaseHead"
+
+# --- test-names-kept ---
+for item in $NAMED; do
+  f=${item%%:*}; fn=${item#*:}
+  b=$(slice "$f" "$base" "$fn"); c=$(slice "$f" "$commit" "$fn")
+  if [ -z "$b" ] || [ -z "$c" ]; then bad test-names-kept "$fn missing"; continue; fi
+  # Each quoted name of a t.Run call or a table row.
+  # A name after t.Run(, name:, or {, or a quoted name that starts its line
+  # (a row name on a line of its own, or a map key).
+  bn=$(printf '%s\n' "$b" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
+  cn=$(printf '%s\n' "$c" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
+  [ "$bn" = "$cn" ] || bad test-names-kept "$fn: names changed"
+  # The expected-result words, as a multiset.
+  br=$(printf '%s\n' "$b" | grep -Eow "$RESULT_WORDS" | sort)
+  cr=$(printf '%s\n' "$c" | grep -Eow "$RESULT_WORDS" | sort)
+  [ "$br" = "$cr" ] || bad test-names-kept "$fn: expected-result words changed"
+done
+echo "test-names-kept done"
+
+# --- test-lines ---
 # Allowed changed lines in the seven test files: a line with a size word or a
 # name this change introduces, a comment, a line of braces or else, an import
 # or a bare row name, any line of a hunk that only adds a new function or
@@ -92,21 +181,25 @@ echo "test-names-kept done"
 # (the old call it replaces, a re-aligned field). The expected-result words
 # are checked separately by test-names-kept.
 WORDS='maxResponseBytes|testResponseCap|smallCap|SmallCap|small\(|small :=|newGH|user_response_over_max_bytes|size_at_limit|rejects/over_size_limit|over_response|run := |run = |run\(t\.Context'
+CALLS='(newTestGitHub|runMentionsOn|runReviewStateSteps|parseLimitsResponse)\(|runner := |runner, req'
 for f in $TESTS7; do
-  out=$(git diff -U0 --no-renames "$base" "$commit" -- "$PKG/$f" | WORDS="$WORDS" awk -v file="$f" '
-    BEGIN { words = ENVIRON["WORDS"] }
-    function flush(   i) {
-      for (i = 1; i <= n; i++)
-        if (!ok[i] && !(decl && !removed) && !(n <= 10 && anyword)) { printf "FAIL test-lines: %s: %s\n", file, buf[i]; bad = 1 }
-      n = 0; removed = 0; decl = 0; anyword = 0
+  out=$(git diff -U0 --no-renames "$base" "$commit" -- "$PKG/$f" | WORDS="$WORDS" CALLS="$CALLS" awk -v file="$f" '
+    BEGIN { words = ENVIRON["WORDS"]; calls = ENVIRON["CALLS"] }
+    function flush(   i, opp) {
+      for (i = 1; i <= n; i++) {
+        opp = (substr(buf[i], 1, 1) == "-" ? "+" : "-") norm[i]
+        if (!ok[i] && !(decl && !removed) && !(opp in seen)) { printf "FAIL test-lines: %s: %s\n", file, buf[i]; bad = 1 }
+      }
+      n = 0; removed = 0; decl = 0
+      for (i in seen) delete seen[i]
     }
     /^(\+\+\+|---) / { next }
     /^@@ / { flush(); next }
     /^[-+]/ {
       n++; buf[n] = $0; body = substr($0, 2)
       if ($0 ~ /^-/) removed = 1
-      if (body ~ words) anyword = 1
-      ok[n] = (body ~ words) || (body ~ /^[[:space:]]*\/\//) || (body ~ /^[[:space:]]*[})]?[[:space:]]*(else \{)?[[:space:]]*$/) || (body ~ /^[[:space:]]*"[a-z0-9\/]+"$/) || (body ~ /^[[:space:]]*return in$/)
+      norm[n] = body; gsub(/[ \t]/, "", norm[n]); seen[substr($0, 1, 1) norm[n]] = 1
+      ok[n] = (body ~ words) || (body ~ calls) || (body ~ /^[[:space:]]*\/\//) || (body ~ /^[[:space:]]*[})]?[[:space:]]*(else \{)?[[:space:]]*$/) || (body ~ /^[[:space:]]*"[a-z0-9\/]+"$/) || (body ~ /^[[:space:]]*return in$/)
       if ($0 ~ /^\+(func|type) /) decl = 1
       next
     }
