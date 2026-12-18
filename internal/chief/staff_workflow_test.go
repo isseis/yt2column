@@ -11,7 +11,7 @@ import (
 	"github.com/isseis/yt2column/internal/fixprroute"
 )
 
-var allAssignmentOutcomes = []AssignmentOutcome{AssignmentOutcomeUnreadable, AssignmentOutcomeMerged, AssignmentOutcomeClosed, AssignmentOutcomeThreads, AssignmentOutcomeNoThreads}
+var allAssignmentOutcomes = []AssignmentOutcome{AssignmentOutcomeUnreadable, AssignmentOutcomeMerged, AssignmentOutcomeClosed, AssignmentOutcomeThreads, AssignmentOutcomeNoThreads, AssignmentOutcomeNoThreadsUnasked}
 
 // TestRunprWorkflowTransitions checks every pair of a step and an outcome of
 // the runpr workflow against the transition table of the design, and that a
@@ -24,26 +24,38 @@ func TestRunprWorkflowTransitions(t *testing.T) {
 	next := func(s WorkflowStep) WorkflowDecision { return WorkflowDecision{Kind: TransitionNext, Next: s} }
 	stop := func(r StaffStopReason) WorkflowDecision { return WorkflowDecision{Kind: TransitionStop, Stop: r} }
 	unreadable := stop(StaffStopUnreadable)
+	// The start has no no_threads_unasked, which needs an assignment; after
+	// the runpr-merge-gate step no outcome leads to that step again.
 	want := map[WorkflowStep]map[AssignmentOutcome]WorkflowDecision{
 		WorkflowStepNone: {
 			AssignmentOutcomeMerged: end, AssignmentOutcomeClosed: end,
 			AssignmentOutcomeThreads: next(WorkflowStepFixpr), AssignmentOutcomeNoThreads: next(WorkflowStepRunpr),
-			AssignmentOutcomeUnreadable: unreadable,
+			AssignmentOutcomeNoThreadsUnasked: unreadable,
+			AssignmentOutcomeUnreadable:       unreadable,
 		},
 		WorkflowStepFixpr: {
 			AssignmentOutcomeMerged: end, AssignmentOutcomeClosed: end,
 			AssignmentOutcomeThreads: stop(StaffStopThreadsLeft), AssignmentOutcomeNoThreads: next(WorkflowStepRunpr),
-			AssignmentOutcomeUnreadable: unreadable,
+			AssignmentOutcomeNoThreadsUnasked: next(WorkflowStepRunpr),
+			AssignmentOutcomeUnreadable:       unreadable,
 		},
 		WorkflowStepRunpr: {
 			AssignmentOutcomeMerged: end, AssignmentOutcomeClosed: end,
 			AssignmentOutcomeThreads: next(WorkflowStepFixpr), AssignmentOutcomeNoThreads: stop(StaffStopRunprNoMerge),
-			AssignmentOutcomeUnreadable: unreadable,
+			AssignmentOutcomeNoThreadsUnasked: next(WorkflowStepRunprMergeGate),
+			AssignmentOutcomeUnreadable:       unreadable,
+		},
+		WorkflowStepRunprMergeGate: {
+			AssignmentOutcomeMerged: end, AssignmentOutcomeClosed: end,
+			AssignmentOutcomeThreads: next(WorkflowStepFixpr), AssignmentOutcomeNoThreads: stop(StaffStopRunprNoMerge),
+			AssignmentOutcomeNoThreadsUnasked: stop(StaffStopRunprNoMerge),
+			AssignmentOutcomeUnreadable:       unreadable,
 		},
 		WorkflowStep(99): {
 			AssignmentOutcomeMerged: unreadable, AssignmentOutcomeClosed: unreadable,
 			AssignmentOutcomeThreads: unreadable, AssignmentOutcomeNoThreads: unreadable,
-			AssignmentOutcomeUnreadable: unreadable,
+			AssignmentOutcomeNoThreadsUnasked: unreadable,
+			AssignmentOutcomeUnreadable:       unreadable,
 		},
 	}
 	for step, outcomes := range want {
@@ -63,8 +75,10 @@ func TestRunprWorkflowTransitions(t *testing.T) {
 
 // TestRunprWorkflowFixprCap checks the /fixpr cap, counted from the run's
 // assignment records as written and read back: the third /fixpr is still
-// sent and the fourth is not, only fixpr assignments count, and an
-// assignment whose step cannot be read stops the run.
+// sent and the fourth is not, after the runpr step and after the
+// runpr-merge-gate step alike; only fixpr assignments count, so neither the
+// runpr nor the runpr-merge-gate assignments do; and an assignment whose
+// step cannot be read stops the run.
 func TestRunprWorkflowFixprCap(t *testing.T) {
 	t.Parallel()
 	w := runprWorkflow()
@@ -88,19 +102,26 @@ func TestRunprWorkflowFixprCap(t *testing.T) {
 		}
 		return done
 	}
-	for fixprs, want := range map[int]WorkflowDecision{
-		0: {Kind: TransitionNext, Next: WorkflowStepFixpr},
-		2: {Kind: TransitionNext, Next: WorkflowStepFixpr},
-		3: {Kind: TransitionStop, Stop: StaffStopFixprCap},
-		4: {Kind: TransitionStop, Stop: StaffStopFixprCap},
-	} {
-		if got := w.Decide(WorkflowStepRunpr, AssignmentOutcomeThreads, records(t, fixprs)); got != want {
-			t.Errorf("after %d /fixpr: %+v, want %+v", fixprs, got, want)
+	for _, from := range []WorkflowStep{WorkflowStepRunpr, WorkflowStepRunprMergeGate} {
+		for fixprs, want := range map[int]WorkflowDecision{
+			0: {Kind: TransitionNext, Next: WorkflowStepFixpr},
+			2: {Kind: TransitionNext, Next: WorkflowStepFixpr},
+			3: {Kind: TransitionStop, Stop: StaffStopFixprCap},
+			4: {Kind: TransitionStop, Stop: StaffStopFixprCap},
+		} {
+			if got := w.Decide(from, AssignmentOutcomeThreads, records(t, fixprs, from)); got != want {
+				t.Errorf("%s after %d /fixpr: %+v, want %+v", from.Name(), fixprs, got, want)
+			}
 		}
 	}
 	many := records(t, 0, WorkflowStepRunpr, WorkflowStepRunpr, WorkflowStepRunpr, WorkflowStepRunpr)
 	if got := w.Decide(WorkflowStepRunpr, AssignmentOutcomeThreads, many); got.Kind != TransitionNext {
 		t.Errorf("after four /runpr: %+v, want the fixpr step", got)
+	}
+	gates := records(t, 0, WorkflowStepRunpr, WorkflowStepRunprMergeGate, WorkflowStepRunpr, WorkflowStepRunprMergeGate,
+		WorkflowStepRunpr, WorkflowStepRunprMergeGate, WorkflowStepRunpr, WorkflowStepRunprMergeGate)
+	if got := w.Decide(WorkflowStepRunprMergeGate, AssignmentOutcomeThreads, gates); got.Kind != TransitionNext {
+		t.Errorf("after four runpr-merge-gate assignments: %+v, want the fixpr step", got)
 	}
 	// The cap holds only for the transition that declares it.
 	if got := w.Decide(WorkflowStepNone, AssignmentOutcomeThreads, records(t, 3)); got.Kind != TransitionNext {
@@ -120,8 +141,9 @@ func TestRunprWorkflowFixprCap(t *testing.T) {
 }
 
 // TestRunprWorkflowRoutes checks what each step sends and by which row: the
-// staff /runpr by the runpr row, /fixpr by the row of the PR's class, and no
-// row for a class without one or a step no declaration made.
+// staff /runpr by the runpr row, the staff /runpr of the runpr-merge-gate
+// step by its own row, /fixpr by the row of the PR's class, and no row for a
+// class without one or a step no declaration made.
 func TestRunprWorkflowRoutes(t *testing.T) {
 	t.Parallel()
 	w := runprWorkflow()
@@ -141,8 +163,23 @@ func TestRunprWorkflowRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := cmd.Text(); text != "/runpr 1280 --staff" {
-		t.Errorf("runpr sends %q", text)
+	if text, _ := cmd.Text(); text != "/runpr 1280 --staff" || cmd.Route() != paneinput.RouteRunpr {
+		t.Errorf("runpr sends %q by row %d", text, cmd.Route())
+	}
+	gate, ok := w.Step(WorkflowStepRunprMergeGate)
+	if !ok {
+		t.Fatal("no runpr_merge_gate step")
+	}
+	key, err = gate.RouteKey(fixprroute.ClassUnknown)
+	if err != nil || key != paneinput.RouteRunprMergeGate {
+		t.Errorf("runpr_merge_gate row = %d, %v; want the runpr-merge-gate row", key, err)
+	}
+	cmd, err = gate.Command(pr, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := cmd.Text(); text != "/runpr 1280 --staff" || cmd.Route() != paneinput.RouteRunprMergeGate {
+		t.Errorf("runpr_merge_gate sends %q by row %d", text, cmd.Route())
 	}
 	fixpr, ok := w.Step(WorkflowStepFixpr)
 	if !ok {
@@ -189,7 +226,12 @@ func TestRunprWorkflowRoutes(t *testing.T) {
 // reason name reads back as its value, and that the names are distinct.
 func TestStaffWorkflowNamesReadBack(t *testing.T) {
 	t.Parallel()
-	for _, s := range []WorkflowStep{WorkflowStepRunpr, WorkflowStepFixpr} {
+	stepNames := map[string]struct{}{}
+	for _, s := range []WorkflowStep{WorkflowStepRunpr, WorkflowStepFixpr, WorkflowStepRunprMergeGate} {
+		if _, dup := stepNames[s.Name()]; dup {
+			t.Errorf("step name %q is used twice", s.Name())
+		}
+		stepNames[s.Name()] = struct{}{}
 		if got, ok := parseWorkflowStep(s.Name()); !ok || got != s {
 			t.Errorf("step %q reads back as %d, %v", s.Name(), got, ok)
 		}
@@ -197,7 +239,12 @@ func TestStaffWorkflowNamesReadBack(t *testing.T) {
 	if _, ok := parseWorkflowStep(""); ok {
 		t.Error("the empty step name read as a step")
 	}
+	outcomeNames := map[string]struct{}{}
 	for _, o := range allAssignmentOutcomes[1:] {
+		if _, dup := outcomeNames[o.Name()]; dup {
+			t.Errorf("outcome name %q is used twice", o.Name())
+		}
+		outcomeNames[o.Name()] = struct{}{}
 		if got, ok := parseAssignmentOutcome(o.Name()); !ok || got != o {
 			t.Errorf("outcome %q reads back as %d, %v", o.Name(), got, ok)
 		}

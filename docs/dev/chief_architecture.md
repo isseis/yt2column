@@ -1234,15 +1234,16 @@ staff の記録の、種類を表す項目が持つ名前の一覧である。�
 | 種類 | 項目 | 名前 |
 |---|---|---|
 | ワークフロー | 依頼の始めの `workflow`、staff 稼働中の記録の `workflow` | `runpr` |
-| 手順 | 依頼の始めの `step`・`command` | `fixpr`・`runpr` |
+| 手順 | 依頼の始めの `step` | `fixpr`・`runpr`・`runpr_merge_gate` |
+| コマンド | 依頼の始めの `command` | `fixpr`・`runpr` |
 | エージェント | 依頼の始めの `agent` | `claude_code`・`opencode` |
 | `/fixpr` の区分 | 依頼の始めの `class` | `documents`・`high`・`standard+high-review`・`low`・`other` |
 | 打った入力 | 依頼の終わりと待ちの記録の `inputs` | `clear`・`model`・`effort`・`new`・`command` |
 | PR の状態 | 依頼の終わりの `state` | `open`・`merged`・`closed` |
 | 終わりの結果 | 依頼の終わりの `result` | `outcome`・`stopped`・`released` |
-| 依頼の結果 | 依頼の終わりの `outcome` | `merged`・`closed`・`threads`・`no_threads` |
+| 依頼の結果 | 依頼の終わりの `outcome` | `merged`・`closed`・`threads`・`no_threads`・`no_threads_unasked` |
 | 止めた理由 | 依頼の終わりと run の終わりの記録の `stop` | `unreadable`・`runpr_no_merge`・`no_class`・`definition_changed`・`no_pane`・`routing_table`・`model_or_effort`・`human_input`・`unknown_send`・`threads_left`・`fixpr_cap`・`input_left`・`not_started`・`timeout`・`conflict`・`drift` |
-| 次 | 依頼の終わりの `next` | `fixpr`・`runpr`・`end`・`stop` |
+| 次 | 依頼の終わりの `next` | `fixpr`・`runpr`・`runpr_merge_gate`・`end`・`stop` |
 | 待ちの場面 | 待ちの記録の `phase` | `before_send`・`assignment_end` |
 | run の結果 | run の終わりの記録の `result` | `ended`・`stopped`・`released` |
 

@@ -87,6 +87,15 @@ func staffRecordNames() map[string][]string {
 		steps = append(steps, s.Name())
 	}
 	names["手順"] = steps
+	// The command names are the commands the workflow's steps send, each
+	// once, in the order of the steps.
+	for _, name := range steps {
+		step, _ := parseWorkflowStep(name)
+		spec, _ := runprWorkflow().Step(step)
+		if !slices.Contains(names["コマンド"], spec.command.Name()) {
+			names["コマンド"] = append(names["コマンド"], spec.command.Name())
+		}
+	}
 	for a := paneinput.AgentClaudeCode; agentLabel(a) != ""; a++ {
 		names["エージェント"] = append(names["エージェント"], agentLabel(a))
 	}

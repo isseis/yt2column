@@ -20,15 +20,13 @@ import (
 	"github.com/isseis/yt2column/internal/strictjson"
 )
 
-// The waits of the staff subcommands: how long staff-next waits for the
-// assignment of each step to end, for the agents other than staff to wait
-// for input before a send, and for the command it typed to start; how often
-// it reads the panes meanwhile; how often a failed `git fetch` is tried
-// again, and after how long; and how long a record write waits for the
-// worktree's exclusion.
+// The waits of the staff subcommands (the wait for an assignment of each
+// step to end is the step's declaration, runprWorkflow): how long staff-next
+// waits for the agents other than staff to wait for input before a send,
+// and for the command it typed to start; how often it reads the panes
+// meanwhile; how often a failed `git fetch` is tried again, and after how
+// long; and how long a record write waits for the worktree's exclusion.
 const (
-	staffRunprWait        = 120 * time.Minute
-	staffFixprWait        = 60 * time.Minute
 	staffBeforeSendWait   = 30 * time.Minute
 	staffCommandStartWait = 60 * time.Second
 	staffPollInterval     = 5 * time.Second
@@ -1623,10 +1621,10 @@ func assignmentCommand(start AssignmentStart) (paneinput.CommandKind, string, er
 // the limit check and the next round.
 func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog staffProgress) (StaffNextOutcome, error) {
 	step, _ := parseWorkflowStep(start.Step)
-	limit := staffFixprWait
-	if step == WorkflowStepRunpr {
-		limit = staffRunprWait
-	}
+	// The step's declared wait; a step the workflow does not declare has
+	// none, so its wait stops at the first limit check.
+	spec, _ := runprWorkflow().Step(step)
+	limit := spec.wait
 	described := func(o StaffNextOutcome) StaffNextOutcome {
 		o.Step, o.Pane, o.Assignment, o.Model, o.Effort = step, start.Pane, start.Seq, start.Model, start.Effort
 		o.Agent = agentKindOf(start.Agent)
