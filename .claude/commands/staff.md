@@ -133,11 +133,11 @@ definition's own; take only the `stop` value from the output.
 
 | `stop` | What the human does |
 |---|---|
-| `unreadable` | A value the tool could not read (a record, Herdr, the PR, a definition). Check what `detail` names, then start again |
+| `unreadable` | A value the tool could not read (a record, Herdr, the PR, a definition). Check what `detail` names, then start again. When `detail` is `harness_mapping_unreadable`, the "Harness model mapping" table of `_context.md` on `main` cannot be read: fix it on `main` first |
 | `runpr_no_merge` | `/runpr` ended without a merge. Open the workspace's worker pane, read what it reported, and decide |
 | `no_class` | The PR's `/fixpr` class is not decided. Decide the next command yourself in the worker pane |
 | `definition_changed` | The `/fixpr` or `/runpr` definition, or the settings, differ from the start or from `origin/main`, or the worktree holds uncommitted changes, untracked files, or index marks (`detail` says which). Check the change, then start again |
-| `no_pane` | The workspace does not hold exactly one worker pane of the agent kind the next step goes to (Claude Code or OpenCode, not counting this staff pane). Keep exactly one worker pane of each kind, then start again. When `detail` is `merge_gate_pane_ambiguous`, the step was the Claude Code `/runpr` after an OpenCode `/runpr` that could not run the merge gate: instead of starting again, you may run `/runpr <PR>` yourself in a Claude Code pane |
+| `no_pane` | The workspace does not hold exactly one worker pane of the agent kind the next step goes to (Claude Code or OpenCode, not counting this staff pane). Keep exactly one worker pane of each kind, then start again. When `detail` is `merge_gate_pane_ambiguous`, the step was the Claude Code `/runpr` staff sends after a `/runpr` that ended with no question and no merge: instead of starting again, you may run `/runpr <PR>` yourself in a Claude Code pane |
 | `routing_table` | The routing table of `_context.md` cannot be read. Fix it on `main` first |
 | `model_or_effort` | The worker's model or effort does not match the routing table, or the switch could not be confirmed. For an OpenCode pane, switch it in that pane; when the expected model holds `{version}`, any model with a version of ASCII digits in that place (or no word there) matches it. When `released` is false, release (below); then start again |
 | `human_input` | A human typed into the worker's session after the last command. Check that conversation. When `released` is false, release (below); then start again |
