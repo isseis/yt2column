@@ -247,6 +247,18 @@ func newTestGitHub(t *testing.T, steps ...cmdrunnertestutil.Step) (*GitHub, *cmd
 	return newTestGitHubWith(t, []string{testReviewer}, steps...)
 }
 
+// newTestGitHubSmallCap is newTestGitHub on a GitHub whose response cap is
+// testResponseCap, for a row that checks a response over the cap. The cap is
+// set right after the GitHub is made, before any read.
+func newTestGitHubSmallCap(t *testing.T, steps ...cmdrunnertestutil.Step) (*GitHub, *cmdrunnertestutil.Fake) {
+	t.Helper()
+	g, fake := newTestGitHub(t, steps...)
+	if err := g.setResponseCap(testResponseCap); err != nil {
+		t.Fatalf("setResponseCap: %v", err)
+	}
+	return g, fake
+}
+
 // newTestGitHubWith is newTestGitHub with the given reviewer names.
 func newTestGitHubWith(t *testing.T, reviewers []string, steps ...cmdrunnertestutil.Step) (*GitHub, *cmdrunnertestutil.Fake) {
 	t.Helper()
@@ -256,6 +268,22 @@ func newTestGitHubWith(t *testing.T, reviewers []string, steps ...cmdrunnertestu
 		t.Fatalf("NewGitHub: %v", err)
 	}
 	return g, fake
+}
+
+// testResponseCap is the small response cap the boundary tests set, so they
+// build inputs of this size instead of maxResponseBytes (16 MiB).
+const testResponseCap = 256 << 10
+
+// setResponseCap sets the response cap of g for a test. It accepts 1 through
+// maxResponseBytes; any other value returns an error wrapping ErrInvalidInput
+// and leaves the cap unchanged. Call it before the first read on g: a read
+// that runs in other goroutines would race with the write.
+func (g *GitHub) setResponseCap(n int) error {
+	if n < 1 || n > maxResponseBytes {
+		return fmt.Errorf("%w: response cap %d is outside 1..%d", ErrInvalidInput, n, maxResponseBytes)
+	}
+	g.responseCap = n
+	return nil
 }
 
 // bothReviewers is the two-name list of the tests that trust both reviewers.
@@ -292,7 +320,7 @@ func mustPR(t testing.TB) PRNumber {
 // is shown and names the thread with.
 func testFingerprint(t testing.TB, th testThread) Fingerprint {
 	t.Helper()
-	parsed, err := parseThreadPage([]byte(stageOneResponse(t, []testThread{th}, false, "")))
+	parsed, err := parseThreadPage([]byte(stageOneResponse(t, []testThread{th}, false, "")), maxResponseBytes)
 	if err != nil || len(parsed.threads) != 1 {
 		t.Fatalf("parse test thread: %v", err)
 	}

@@ -142,7 +142,7 @@ func (g *GitHub) queryPermission(ctx context.Context, repo repository, login Log
 	if err != nil {
 		return permission{cause: failureCause(err)}
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > g.responseCap {
 		return permission{cause: CauseRejectedResponse}
 	}
 	status, _, body, ok := splitIncluded(out)

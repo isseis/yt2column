@@ -251,7 +251,7 @@ func (g *GitHub) postReply(ctx context.Context, repo repository, pr PRNumber, co
 		}
 		return 0, ghFailure("reply", err)
 	}
-	id, err := postedCommentID(out)
+	id, err := postedCommentID(out, g.responseCap)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrReplyNotResolved, err)
 	}
@@ -259,8 +259,8 @@ func (g *GitHub) postReply(ctx context.Context, repo repository, pr PRNumber, co
 }
 
 // postedCommentID reads the id of the comment the replies endpoint created.
-func postedCommentID(out []byte) (int64, error) {
-	if len(out) > maxResponseBytes {
+func postedCommentID(out []byte, responseCap int) (int64, error) {
+	if len(out) > responseCap {
 		return 0, rejected("response size")
 	}
 	obj, err := strictjson.ParseObject(out)
@@ -310,7 +310,7 @@ func (g *GitHub) resolveThread(ctx context.Context, threadID string) error {
 	if err != nil {
 		return err
 	}
-	data, err := graphqlData(out)
+	data, err := graphqlData(out, g.responseCap)
 	if err != nil {
 		return err
 	}
@@ -439,7 +439,7 @@ func appendParagraph(current, text string) string {
 }
 
 // prBody reads the PR's current description. The response must be one
-// strict JSON object, within maxResponseBytes, whose body member is a string
+// strict JSON object, within the response cap of g, whose body member is a string
 // (an empty one included); anything else, and a failed gh, is
 // ErrResponseRejected naming the rule only.
 func (g *GitHub) prBody(ctx context.Context, pr PRNumber) (string, error) {
