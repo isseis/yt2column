@@ -282,26 +282,26 @@ PR-3 のマージの後、利用者が `main` から `make install-fixprguard` �
 #### ステップ 4-1: `runpr.md` の切り替え
 
 -   **変更するファイル:** `.claude/commands/runpr.md`
--   [ ] 3 つの待機の場面を、設計書 6.1 の呼び出しに切り替える。間隔を置いて読み直す指示、`sleep` やタイマーで待つ指示、`TaskStop` で待ちを止める指示は書かない（要件書 AC-27）。
--   [ ] 場面 B の CI_RESUME（CI の待機が `new-thread` で戻ったときに持つ `resume` と `--head`。設計書 6.2）の扱いと、保持した `ci-checks` の結果を最初の結果にする今の規則を、設計書 6.1 のとおりに書く。
--   [ ] 「Reading `pr-state`」の後に「Reading `wait`」を足す。出力の形の検査（設計書 4.3）、9 分の時間の上限（設計書 6.3）、古いツールの案内（設計書 4.2）、3 つの場面の表（設計書 6.2）、`mention` で戻った後に続けるときの判定（設計書 3.3）、`call-limit` の `last` と終了コード `0` の `last.items.list` を止まる理由として読まないこと（設計書 3.5・3.7）を書く。
--   [ ] 新しいプレースホルダー 4 つを、冒頭の展開の規則の近くに定める（設計書 6.1 の表）。`<approved-urls>` の文字の確かめと、それに当たらないときに止まることも書く。
--   [ ] 設計書 6.2 の「ほかの変える箇所」の 4 つ（冒頭の説明と繰り返すフラグの規則と `autoReview` を無視する対象、未解決のスレッドの取得、マージゲートの条件の前置き、承認の一覧）を直す。
+-   [x] 3 つの待機の場面を、設計書 6.1 の呼び出しに切り替える。間隔を置いて読み直す指示、`sleep` やタイマーで待つ指示、`TaskStop` で待ちを止める指示は書かない（要件書 AC-27）。
+-   [x] 場面 B の CI_RESUME（CI の待機が `new-thread` で戻ったときに持つ `resume` と `--head`。設計書 6.2）の扱いと、保持した `ci-checks` の結果を最初の結果にする今の規則を、設計書 6.1 のとおりに書く。
+-   [x] 「Reading `pr-state`」の後に「Reading `wait`」を足す。出力の形の検査（設計書 4.3）、9 分の時間の上限（設計書 6.3）、古いツールの案内（設計書 4.2）、3 つの場面の表（設計書 6.2）、`mention` で戻った後に続けるときの判定（設計書 3.3）、`call-limit` の `last` と終了コード `0` の `last.items.list` を止まる理由として読まないこと（設計書 3.5・3.7）を書く。
+-   [x] 新しいプレースホルダー 4 つを、冒頭の展開の規則の近くに定める（設計書 6.1 の表）。`<approved-urls>` の文字の確かめと、それに当たらないときに止まることも書く。
+-   [x] 設計書 6.2 の「ほかの変える箇所」の 4 つ（冒頭の説明と繰り返すフラグの規則と `autoReview` を無視する対象、未解決のスレッドの取得、マージゲートの条件の前置き、承認の一覧）を直す。
 
 #### ステップ 4-2: ほかの手順書と規約
 
 -   **変更するファイル:** `.claude/commands/_context.md`、`.claude/commands/_lib/harness.md`、`.claude/commands/_lib/pr-review-escalation.md`
--   [ ] `_context.md` の「Guard tool」の行に、`runpr.md` が `wait` で待つことを足す（要件書 AC-33）。
--   [ ] `_lib/harness.md` の OpenCode の規則 4 の「A time limit on one `fixprguard pr-state` call」を、`pr-state` と `wait` の呼び出しに広げる。中身は変えない（設計書 6.3）。
--   [ ] `_lib/pr-review-escalation.md` の守りの部品の一覧（`:62-69`・`:94-96`）に `wait` を足す。
+-   [x] `_context.md` の「Guard tool」の行に、`runpr.md` が `wait` で待つことを足す（要件書 AC-33）。
+-   [x] `_lib/harness.md` の OpenCode の規則 4 の「A time limit on one `fixprguard pr-state` call」を、`pr-state` と `wait` の呼び出しに広げる。中身は変えない（設計書 6.3）。
+-   [x] `_lib/pr-review-escalation.md` の守りの部品の一覧（`:62-69`・`:94-96`）に `wait` を足す。
 
 #### ステップ 4-3: 呼び出し箇所のガードのテスト
 
 -   **変更するファイル:** `internal/devguard/fixpr_docs_test.go`、`cmd/fixprguard/docs_test.go`
--   [ ] `TestFixprguardCallSites` を直す。ステップ 3 とステップ 4 の `pr-state` の場面の一覧から、待機の 3 つの場面を除く。`wait` の呼び出しを、場面ごとに、`--for` の値と始まり（`--start`）と続き（`--resume`）の 2 つの形で固定する。ステップ 4 の `--for chosen-review` の呼び出しが `--posted-request` を持つことも固定する。待機の場面に `pr-state` の読み直しの呼び出しが残っていないことは、`pr-state` の呼び出しの数の確かめで見る（設計書 7.4）。
--   [ ] `TestRunprDocContract` に部分テストを足す。「Reading `wait`」の 3 つの場面の表の `returned` の値が、その待つ対象の `WaitTarget.Returns` と一致し、`wait-limit` の行の上限の値が `WaitTarget.Limits` と一致することを確かめる（要件書 AC-28）。表は `internal/doctestutil` の既存の関数（`MarkdownTables` など）で探す。足りなければ `internal/doctestutil` に関数とそのテストを足す。
--   [ ] `TestDocumentedInvocationsParse` の `runpr.md` の行の求めるサブコマンドに `wait` を足す。
--   [ ] 次の壊し方で、括弧の中のテストが失敗することを確かめる。ステップ 3 とステップ 4 の間で場面の `--for` を入れ替える（`TestFixprguardCallSites`）。ステップ 3 の中で場面 A と場面 B の `--for` を入れ替える（`TestDocumentedInvocationsParse` の `wait` の確かめ）。続きの形を消す（`TestFixprguardCallSites`）。場面 C の `--posted-request` を消す（`TestFixprguardCallSites`）。表から戻る理由か上限を 1 つ消す（`TestRunprDocContract`）。
+-   [x] `TestFixprguardCallSites` を直す。ステップ 3 とステップ 4 の `pr-state` の場面の一覧から、待機の 3 つの場面を除く。`wait` の呼び出しを、場面ごとに、`--for` の値と始まり（`--start`）と続き（`--resume`）の 2 つの形で固定する。ステップ 4 の `--for chosen-review` の呼び出しが `--posted-request` を持つことも固定する。待機の場面に `pr-state` の読み直しの呼び出しが残っていないことは、`pr-state` の呼び出しの数の確かめで見る（設計書 7.4）。
+-   [x] `TestRunprDocContract` に部分テストを足す。「Reading `wait`」の 3 つの場面の表の `returned` の値が、その待つ対象の `WaitTarget.Returns` と一致し、`wait-limit` の行の上限の値が `WaitTarget.Limits` と一致することを確かめる（要件書 AC-28）。表は `internal/doctestutil` の既存の関数（`MarkdownTables` など）で探す。足りなければ `internal/doctestutil` に関数とそのテストを足す。
+-   [x] `TestDocumentedInvocationsParse` の `runpr.md` の行の求めるサブコマンドに `wait` を足す。
+-   [x] 次の壊し方で、括弧の中のテストが失敗することを確かめる。ステップ 3 とステップ 4 の間で場面の `--for` を入れ替える（`TestFixprguardCallSites`）。ステップ 3 の中で場面 A と場面 B の `--for` を入れ替える（`TestDocumentedInvocationsParse` の `wait` の確かめ）。続きの形を消す（`TestFixprguardCallSites`）。場面 C の `--posted-request` を消す（`TestFixprguardCallSites`）。表から戻る理由か上限を 1 つ消す（`TestRunprDocContract`）。
 
 #### ステップ 4-4: 要件書 AC-26 の差分の確かめ
 

@@ -194,6 +194,91 @@ func TestRunprDocContract(t *testing.T) {
 			t.Error("runpr.md step 3 still calls gh pr checks")
 		}
 	})
+
+	// Each wait's table in "Reading `wait`" has a row for every reason the
+	// tool can return for that target, and a wait-limit row for every limit
+	// it can name, so no return is left without a next step.
+	t.Run("wait_tables", func(t *testing.T) {
+		reading := strings.Index(doc, runprReadingWait)
+		if reading < 0 {
+			t.Fatalf("runpr.md has no %q", runprReadingWait)
+		}
+		for _, target := range fixprguard.WaitTargets() {
+			name := textName(t, target)
+			label := "**`wait --for " + name + "`:"
+			at := strings.Index(doc[reading:], label)
+			if at < 0 {
+				t.Errorf("runpr.md %q has no table labeled %q", runprReadingWait, label)
+				continue
+			}
+			returned, limits := waitTableRows(t, name, doc[reading+at:])
+			wantReturned := slices.Sorted(slices.Values(textNames(t, target.Returns())))
+			if got := slices.Sorted(slices.Values(returned)); !slices.Equal(got, wantReturned) {
+				t.Errorf("runpr.md wait --for %s table returns %q, want %q", name, got, wantReturned)
+			}
+			wantLimits := slices.Sorted(slices.Values(textNames(t, target.Limits())))
+			if got := slices.Sorted(slices.Values(limits)); !slices.Equal(got, wantLimits) {
+				t.Errorf("runpr.md wait --for %s table limits %q, want %q", name, got, wantLimits)
+			}
+		}
+	})
+}
+
+// runprReadingWait opens the part of runpr.md that reads a wait call and
+// holds the table of each wait.
+const runprReadingWait = "**Reading `wait`.**"
+
+// waitTableRows reads the first table of text, a wait's table: the distinct
+// values of its returned column, and the limit cell of each wait-limit row.
+// Every other row's limit cell must be "-".
+func waitTableRows(t *testing.T, name, text string) (returned, limits []string) {
+	t.Helper()
+	tables := doctestutil.MarkdownTables(text)
+	if len(tables) == 0 || len(tables[0]) < 2 {
+		t.Fatalf("runpr.md wait --for %s has no table after its label", name)
+	}
+	table := tables[0]
+	ret := doctestutil.ColumnIndex(table[0], "returned")
+	lim := doctestutil.ColumnIndex(table[0], "limit")
+	if ret < 0 || lim < 0 {
+		t.Fatalf("runpr.md wait --for %s table header %q lacks returned or limit", name, table[0])
+	}
+	for _, row := range table[1:] {
+		if len(row) <= max(ret, lim) {
+			t.Fatalf("runpr.md wait --for %s table row %q is short", name, row)
+		}
+		r, l := doctestutil.StripBackticks(row[ret]), doctestutil.StripBackticks(row[lim])
+		if !slices.Contains(returned, r) {
+			returned = append(returned, r)
+		}
+		switch {
+		case r == "wait-limit":
+			limits = append(limits, l)
+		case l != "-":
+			t.Errorf("runpr.md wait --for %s row %q has limit %q, want -", name, r, l)
+		}
+	}
+	return returned, limits
+}
+
+// textName is the name an enum value of fixprguard prints.
+func textName(t *testing.T, v interface{ MarshalText() ([]byte, error) }) string {
+	t.Helper()
+	b, err := v.MarshalText()
+	if err != nil {
+		t.Fatalf("MarshalText: %v", err)
+	}
+	return string(b)
+}
+
+// textNames is textName for each of values.
+func textNames[T interface{ MarshalText() ([]byte, error) }](t *testing.T, values []T) []string {
+	t.Helper()
+	names := make([]string, 0, len(values))
+	for _, v := range values {
+		names = append(names, textName(t, v))
+	}
+	return names
 }
 
 // TestRelayreviewTakeStartsWithRelayTake checks the order relayreview.md's
@@ -335,16 +420,13 @@ func TestFixprguardCallSites(t *testing.T) {
 		}},
 		{"runpr.md", runpr, runprStep3, []string{
 			"ci-checks+list+mentions+review-state", // the arrival read
-			"mentions+review-state",                // a poll while waiting
 			"ci-checks+list+" + headFlag,           // the threads and CI again
-			"ci-checks+" + headFlag,                // a later CI poll
 			"list+review-state",                    // the merge gate's conditions
 		}},
 		{"runpr.md", runpr, runprStep4, []string{
 			"mentions+review-state", // before each question
 			"list",                  // after deferred threads move
 			"review-state",          // before a manual PR review request
-			"mentions+review-state", // a poll after the request
 			"review-state",          // the other row, back to LAST_REVIEWED
 			"list",                  // a return to the full process
 			"list",                  // after the bookkeeping commit
@@ -357,8 +439,38 @@ func TestFixprguardCallSites(t *testing.T) {
 		}
 		placed[tc.name] += len(tc.want)
 	}
+	// Each wait is called in two forms, the start and the continuation, in
+	// the part of runpr.md that holds it; the wait after a manual PR review
+	// request passes the request it posted. A wait call is written as
+	// waitCalls returns it.
+	waitPlaced := 0
+	for _, tc := range []struct {
+		heading string
+		want    []string
+	}{
+		{runprStep3, []string{
+			"reviews+start", "reviews+resume", // the wait for a manual PR review
+			"ci+start", "ci+resume", // the wait for CI
+		}},
+		{runprStep4, []string{
+			"chosen-review+posted+start", "chosen-review+posted+resume", // the wait after a request
+		}},
+	} {
+		section := doctestutil.RequireSection(t, "runpr.md", runpr, tc.heading)
+		want := slices.Sorted(slices.Values(tc.want))
+		if got := waitCalls(section); !slices.Equal(got, want) {
+			t.Errorf("runpr.md %q wait calls are %q, want %q", tc.heading, got, want)
+		}
+		waitPlaced += len(tc.want)
+	}
+	if got := len(waitCalls(runpr)); got != waitPlaced {
+		t.Errorf("runpr.md has %d wait calls, want %d, all in the parts above", got, waitPlaced)
+	}
+	if got := len(waitCalls(fixpr)); got != 0 {
+		t.Errorf("fixpr.md has %d wait calls, want none", got)
+	}
 	// A pr-state call outside the parts above is a scene the design does
-	// not assign.
+	// not assign; a poll that a wait replaced is one of them.
 	for _, d := range []struct{ name, doc string }{{"fixpr.md", fixpr}, {"runpr.md", runpr}} {
 		if got := len(prStateReadSets(d.doc)); got != placed[d.name] {
 			t.Errorf("%s has %d pr-state calls, want %d, all in the parts above", d.name, got, placed[d.name])
@@ -403,6 +515,42 @@ func prStateReads(line string) []string {
 // the thread and CI re-read and the later CI polls compare their CI result
 // with an expected head, and a call reading review-state must not pass it.
 const headFlag = "--head"
+
+// waitCalls returns, sorted, one "<target>+<form>" entry for each
+// fixprguard wait call in the code of section: the value of --for, then, in
+// sorted order, "start" and "resume" for --start and --resume (both when
+// both are given, so a call of the wrong shape shows) and "posted" when it
+// passes --posted-request.
+func waitCalls(section string) []string {
+	lines, _ := doctestutil.CodeTexts(section)
+	var calls []string
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "fixprguard" || fields[1] != "wait" {
+			continue
+		}
+		var target string
+		var forms []string
+		for i, f := range fields {
+			switch f {
+			case "--for":
+				if i+1 < len(fields) {
+					target = fields[i+1]
+				}
+			case "--start":
+				forms = append(forms, "start")
+			case "--resume":
+				forms = append(forms, "resume")
+			case "--posted-request":
+				forms = append(forms, "posted")
+			}
+		}
+		slices.Sort(forms)
+		calls = append(calls, strings.Join(append([]string{target}, forms...), "+"))
+	}
+	slices.Sort(calls)
+	return calls
+}
 
 // prStateReadSets returns one entry per fixprguard pr-state call in the code
 // blocks of section: the call's --read values sorted and joined by "+",

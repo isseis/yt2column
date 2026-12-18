@@ -18,8 +18,11 @@ review state, and CI check state only through the guard tool
 `fixprguard` (`_context.md`, "Guard tool"): every such read is one
 `fixprguard pr-state` call, which reads the items its `--read` flags name
 (`head` and `interaction-limits` in step 1, `mentions`, `review-state`,
-`list`, and `ci-checks` in steps 3 and 4), and the merge gate of step 3 runs
-`review-begin`, `review-check`, and `review-push`. The tool parses GitHub's
+`list`, and `ci-checks` in steps 3 and 4), or, in the three waits (the wait
+for a manual PR review and the wait for CI in step 3, and the wait after a
+manual PR review request in step 4), one `fixprguard wait` call, which reads
+the same items again inside the tool until the wait ends; the merge gate of
+step 3 runs `review-begin`, `review-check`, and `review-push`. The tool parses GitHub's
 responses strictly, never prints a comment body, CheckRun `title`, or
 `details_url`, and never fetches thread comments or PR comments any other way.
 What the `list` item holds and what `fixpr` reports from the threads
@@ -30,10 +33,12 @@ in `_context.md`'s "Automated reviewer list": pass every name on that list,
 each once, in the GraphQL form (without `[bot]`). Build that sequence once,
 before the first `fixprguard` call, and pass the same one to every
 `fixprguard` call written with `--reviewer <reviewer>` (`pr-state` when it
-reads `list`, `begin`, `inspect`, and `reply`; `pr-state` takes
-`--review <review>` and one or more `--review-request "<review-request>"`
+reads `list`, `wait --for ci`, `begin`, `inspect`, and `reply`; `pr-state`
+takes `--review <review>` and one or more `--review-request "<review-request>"`
 when it reads `review-state`, and one or more `--observed-bot <observed-bot>`
-and one or more `--request "<accepted-request>"` when it reads `mentions`;
+and one or more `--request "<accepted-request>"` when it reads `mentions`,
+and `wait --for reviews` and `wait --for chosen-review` take the same flags
+as a `pr-state` call that reads `mentions` and `review-state`;
 the other subcommands, among them `pr-state` reading no `list` and the
 three `review-` subcommands of the merge gate, take no `--reviewer`):
 do not re-read `_context.md` to rebuild it during the run, since a `fixpr`
@@ -42,7 +47,7 @@ otherwise, a `fixprguard` exit code other than `0`, a termination by a signal,
 or output that is not JSON stops this command: report the stop kind the tool
 printed, or, for exit code `2`, which prints no JSON, its one-line diagnostic
 on standard error. A `pr-state` call is read as "Reading `pr-state`" below
-says.
+says, and a `wait` call as "Reading `wait`" says.
 
 Read the PR reviewers table (`_context.md`, "PR reviewers") once before step 3
 and expand its placeholders from that table (never re-read `_context.md` during
@@ -63,9 +68,11 @@ the run):
 In the fenced command blocks below, repeatable flags (`--read` aside:
 `--observed-bot`, `--request`, `--review`, `--review-request`, and
 `--reviewer`) are written once each without `...`. When a `pr-state` call
-reads `mentions`, pass one `--observed-bot <pr-profile>=<pr-reviewer>` for
+reads `mentions`, or a `wait` call waits with `--for reviews` or
+`--for chosen-review`, pass one `--observed-bot <pr-profile>=<pr-reviewer>` for
 every row in `PR reviewers` and one `--request "<accepted-request>"` for every
-accepted request across all rows. When it reads `review-state`, pass one
+accepted request across all rows. When it reads `review-state` (and for those
+two `wait` targets), pass one
 `--review <review>` for each row it reads (every row, unless the step names
 one) and, for each of those rows, one `--review-request "<review-request>"`
 for each value in that row's `Accepted requests` column. `<review>` has the
@@ -74,6 +81,26 @@ form of `<observed-bot>`, but it stands only for the rows the call reads.
 `grep -qiF` check command). Write none of the reviewer logins or rejected
 mentions into this command's own text; read them from `_context.md` when you
 run it.
+
+A `wait` call also takes these values, which this run keeps; pass each
+inside double quotes as written in the fenced blocks below (an empty list is
+an empty argument), and `<resume>` without quotes:
+
+- `<waiting-rows>`: the `<pr-profile>` of each row whose `review-state` was
+  `waiting` in the read just before the wait began, joined by `,`; empty when
+  there is none.
+- `<known-threads>`: the `threadId` of each unresolved thread in the latest
+  thread and CI read of step 3, joined by `,`; empty when there is none.
+- `<approved-urls>`: the `url` of each `byBot` mention the user answered, in
+  this run, to continue past ("Mentions by other accounts"), joined by `,`;
+  empty when there is none. Add a `url` to it only when every character of
+  it is an ASCII letter or digit or one of `:`, `/`, `.`, `_`, `#`, and `-`;
+  when the user answers to continue past a `url` with any other character,
+  do not add it: stop and report that `url`. The tool accepts URLs with
+  characters the shell would expand inside double quotes or the `,` that
+  separates the list, so this check is the only thing that keeps them out.
+- `<resume>`: the `resume` value of the output of the previous `wait` call
+  of the same wait, copied as it is.
 
 **Reading `pr-state`.** `pr-state` prints one JSON line: `items` holds each
 item it read under the item's name, with the same members and values the
@@ -125,6 +152,120 @@ the `pr-state` section). Read every call this way:
 | `result` `undecided`, `reason` `base-rejected` | as for `rejected`: stop and report |
 | `result` `undecided`, `reason` `no-item-head` | stop and report |
 
+**Reading `wait`.** `wait` prints one JSON line (guide, chapter 5, the
+`wait` section): `returned` names why it returned; `limit`, `limitItem`, and
+`limitProfile` name the whole-wait limit a `wait-limit` return reached;
+`resume` carries the wait's state to the next call of the same wait; and
+`last` holds the last round's results: `last.items` holds each item the wait
+reads, with the same members and values a `pr-state` call reading that item
+prints, and `last.headMatch` the `headMatch` of that round. The tool reads
+the items again itself, every thirty seconds, retrying `call-failed`,
+`base-call-failed`, and a `list` that failed to call `gh`, until the wait
+ends or something the procedure must act on is read; so the procedure never
+reads the PR again at intervals while it waits. Read every call this way:
+
+- **Time limit.** Run every `wait` call with a time limit of nine minutes,
+  as for `pr-state`: the tool returns before eight minutes. When the
+  `shell-run` operation's rule for a time limit on one command
+  (`_lib/harness.md`) says the call failed (it reached the limit, or the
+  adapter treats its move to the background as a failure), treat it as a
+  failed call, stop, and never use a result that arrives later.
+- **An installed tool without `wait`.** When a `wait` call exits `2` and its
+  only diagnostic is `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)`,
+  with no rule named, the installed tool predates `wait` (a tool that has
+  `wait` names the rule in each of its usage diagnostics): stop, and report
+  item (e) of exit code `2` in the guide's chapter 4 and that the user is to
+  reinstall the tool from an up-to-date `main` with `make install-fixprguard`
+  and run this command again.
+- **The output's shape.** Stop as for any failed call when the exit code is
+  neither `0` nor `1` or the output is not JSON, and when exit code `1` comes
+  without `returned` (such as `{"protocol":12,"stop":"failed"}`): report its
+  `stop`. Stop and report a tool failure when `returned` is not in the table
+  of that wait below, when an item the wait reads is not in `last.items`,
+  when an item's `protocol` is not `12`, or when `last.headMatch` is missing
+  or its `result` and `reason` are not in the table of "Reading `pr-state`".
+- **Exit code `1`.** It comes only from the wait for CI, with `returned`
+  `stop-result`: `list` stopped, and the top-level `stop` names its stop kind.
+  With exit code `0`, a `last.items.list` in the shape of a stop result (it
+  has `stop`) is a temporary failure the tool read again, never a reason to
+  stop.
+- **Where a result is read.** Read `last.items` and `last.headMatch` by the
+  row of `returned` in the table of that wait, applying the rules of the
+  place of this document it names; never compare the heads yourself. After
+  the wait, `last.headMatch.base` is the head of "the read just before" for
+  the step that follows.
+- **`call-limit`.** The call reached its own limit before the wait ended:
+  call the same wait again as a continuation. A temporary failure in its
+  `last` (`call-failed`, `base-call-failed`, or a `list` in the shape of a
+  stop result) is no reason to stop.
+- **Start and continuation.** Each time the procedure reaches one of the
+  three waits, call `wait` with `--start` (the wait for CI says when it
+  continues instead). Call it with `--resume <resume>` only where the table of
+  that wait says to call again, with the `resume` of the previous call of the
+  same wait and every other value as the start passed it, but
+  `<known-threads>` and `<approved-urls>`, which take their current values.
+  Never pass a `resume` to a wait that starts.
+- **After `mention`.** Read `last.items.mentions` by "Mentions by other
+  accounts" (step 3): stop, or ask the user. When the user answers to
+  continue, first apply to the same output's `last`, in this order, the
+  rules the tool would have applied after the mentions in that round:
+  1. The `review-state` stop results the `stop-result` row of that wait
+     names: on one, stop and report as that row says.
+  2. Any `review-state` row `unreadable` with `reason` `call-failed`: skip 3
+     and 4, and call again.
+  3. `last.headMatch`: `undecided` with `base-rejected` or `no-item-head`
+     stops and reports by the table of "Reading `pr-state`"; `differed` with
+     `review-state-head`, or `undecided` with `base-call-failed`: skip 4, and
+     call again.
+  4. The `finished` condition the `mention` row of that wait names: when it
+     holds, take the next step of the `finished` row; otherwise call again.
+
+  Calling again here adds the `url` values the user answered to
+  `<approved-urls>` (or stops, as `<approved-urls>` says) and passes
+  `--resume <resume>`. A posted request replaced in that round is not read
+  from `last`: the tool keeps it and the next call returns
+  `request-replaced`.
+- **A reason the table does not hold.** Stop and report it, as for a tool
+  failure.
+
+In the tables below, `limit` is the `limit` of a `wait-limit` row and `-`
+for the other rows.
+
+**`wait --for reviews`: the wait for a manual PR review (step 3).**
+
+| `returned` | `limit` | Next step |
+|---|---|---|
+| `finished` | - | Read `last.items.review-state` by "Non-stopping outcomes once nothing is waiting" (step 3), then go on to `LAST_REVIEWED` |
+| `mention` | - | As "After `mention`" above says. The `finished` condition: no row of `last.items.review-state` is `waiting`, and none is `unreadable` with `reason` `call-failed` |
+| `stop-result` | - | Stop and report by the rule that matches `last`: the stops of "Mentions by other accounts" (step 3); "Errors and immediate stops" (step 3), whose `review-state` stops are a row `indeterminate` or `unreadable` with `reason` `rejected`, and a row of `<waiting-rows>` (the rows this run waited on) `unreadable` with `reason` `limit` or ended in `rate-limited`, `skipped`, `unrecognized`, or `timed-out`; or the table of "Reading `pr-state`" for `last.headMatch` |
+| `call-limit` | - | Call again as a continuation |
+| `wait-limit` | `call-failed` | Stop and report as after about fifteen minutes of `call-failed` results: for `limitItem` `mentions`, the `reason` and `stage` of `last.items.mentions`; for `review-state`, the row `limitProfile` names, as step 4, "Manual PR review stops", says; for `base-head`, as the `base-call-failed` row of the table of "Reading `pr-state`" says |
+
+**`wait --for ci`: the wait for CI (step 3).**
+
+| `returned` | `limit` | Next step |
+|---|---|---|
+| `finished` | - | `last.items.ci-checks` `state` `passed`: go on to the merge gate. `failed`: report each entry of `failing` (`name`, `conclusion`, and `url` when present) and stop rather than merge |
+| `new-thread` | - | Keep this output's `resume` and the `<head>` the call passed as CI_RESUME, and return to the start of step 3 |
+| `head-changed` | - | Discard CI_RESUME and return to the start of step 3 (a new commit was pushed to the PR) |
+| `stop-result` | - | With exit code `1`, report the top-level `stop` and stop. Otherwise stop and report by the rule that matches `last`: `last.items.ci-checks` `unreadable` with `reason` `rejected` or `limit` (report `reason`), or the table of "Reading `pr-state`" for `last.headMatch` |
+| `call-limit` | - | Call again as a continuation |
+| `wait-limit` | `ci-overall` | Stop and report that CI did not finish within the 60-minute overall CI cap |
+| `wait-limit` | `no-suites` | Stop and report that no check suite appeared within the 5-minute grace cap |
+| `wait-limit` | `call-failed` | Stop and report as after about fifteen minutes of `call-failed` results of `limitItem` (`ci-checks` or `list`) |
+
+**`wait --for chosen-review`: the wait after a manual PR review request (step 4).**
+
+| `returned` | `limit` | Next step |
+|---|---|---|
+| `finished` | - | When the chosen row's `state` in `last.items.review-state` is `completed`, go on as step 4's sub-step 4 of the request says (back to step 3 from `LAST_REVIEWED`); otherwise stop and report as step 4, "Manual PR review stops", says |
+| `mention` | - | As "After `mention`" above says. The `finished` condition: the chosen row of `last.items.review-state` is not `waiting`, and, when this run posted the request, its `request.id` equals `<posted-id>` |
+| `stop-result` | - | Stop and report by the rule that matches `last`: the stops of "Mentions by other accounts" (step 3); step 4, "Manual PR review stops", for a row `indeterminate` or `unreadable` with `reason` `rejected`, or the chosen row `unreadable` with `reason` `limit`; or the table of "Reading `pr-state`" for `last.headMatch` |
+| `request-replaced` | - | Stop and report that another request overlapped the one this run posted |
+| `call-limit` | - | Call again as a continuation |
+| `wait-limit` | `call-failed` | Stop and report as after about fifteen minutes of `call-failed` results: for `limitItem` `mentions`, the `reason` and `stage` of `last.items.mentions`; for `review-state`, as step 4, "Manual PR review stops", says; for `base-head`, as the `base-call-failed` row of the table of "Reading `pr-state`" says |
+| `wait-limit` | `request-absent` | Stop and report that the posted request did not appear as `request.id` within about two minutes |
+
 `_lib/simple-process.md` refers to steps 2 to 4 of this command, and to the
 return steps of step 4, by number and heading; a change that renumbers them or
 changes what they do checks that file in the same PR.
@@ -163,7 +304,8 @@ CodeRabbit or Sourcery AI, only when the user chooses it in step 4),
 `Reviewer` name for PRE_MERGE approvals), the
 operations `fixprguard` makes for `pr-state` (its items `head`,
 `interaction-limits`, `mentions`, `review-state`, `list`, and `ci-checks`,
-and the PR head it compares them with) and `reply` — `gh pr view`,
+and the PR head it compares them with), for `wait` (the same reads as
+`pr-state` for the items it waits on), and for `reply` — `gh pr view`,
 `gh repo view`, `gh api graphql` (commits, check suites, check runs, review
 threads, and resolving a thread), `gh api` (user login, the PR head,
 permission lookups, and posting a reply), `gh api --include` (interaction
@@ -579,7 +721,7 @@ are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
 review label allowlist as long as no PR carries the label that allowlist
 names, so never add that label to a PR (ADR-0013). This command never waits for an
 automatic PR review or shows one: it ignores the `autoReview` member of each
-`review-state` result of `fixprguard pr-state`, and reads only `state`, `reason`, `indeterminateReason`, `head`,
+`review-state` result of `fixprguard pr-state` and of `fixprguard wait`, and reads only `state`, `reason`, `indeterminateReason`, `head`,
 `now`, `request`, `response`, `indeterminateUrls`, and `markers`.
 The command that opened the PR reviewed it before it opened; what changed
 after that, the `fixpr` rounds included, is seen by the merge gate below, the
@@ -620,25 +762,31 @@ wait for CI, the merge gate, and Escalation; then step 4.
   ```
 
   Hold its `list` and `ci-checks` results for the thread fetch and the CI
-  wait below ("Reading `pr-state`"). On every poll while waiting for a manual
-  PR review, read the two alone:
+  wait below ("Reading `pr-state`"). While waiting for a manual PR review,
+  the procedure does not read the two again itself: it calls `wait` (the
+  waiting condition below), which reads them until the wait ends:
 
   ```bash
-  fixprguard pr-state --protocol 12 --read mentions --read review-state --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" <number>
+  fixprguard wait --protocol 12 --for reviews --start --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --waiting-rows "<waiting-rows>" --approved-urls "<approved-urls>" <number>
+  fixprguard wait --protocol 12 --for reviews --resume <resume> --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" <number>
   ```
 
-  On each read, apply "Mentions by other accounts" and the errors and
+  On the arrival read, apply "Mentions by other accounts" and the errors and
   immediate stops of "PR review state and waiting" below first, and when
   none of them stops or retries, the `headMatch` table of "Reading
   `pr-state`": on `review-state-head` (a push landed during the read),
   discard the read and read again with the same items. Then apply the
   waiting condition and the outcomes after it. A `ci-head-changed` of the
-  arrival read is read with the held `ci-checks` result at the CI wait.
+  arrival read is read with the held `ci-checks` result at the CI wait. A
+  `wait` call is read by its table in "Reading `wait`", which names the rules
+  below that apply to its `last`.
 - **Mentions by other accounts.** Check the `mentions` item on every
-  poll before applying the PR review states below:
+  read (and in the `last` of a `wait` its table sends here) before applying
+  the PR review states below:
   - `state` `unreadable`:
-    - `reason` `call-failed`: retry about every thirty seconds, discarding
-      the held `list` and `ci-checks` results of the arrival read; stop and
+    - `reason` `call-failed`: retry about every thirty seconds with the same
+      call (for the arrival read, the arrival read again, whose `list` and
+      `ci-checks` results replace the held ones); stop and
       report (`reason` and `stage`) after about fifteen minutes of
       consecutive `call-failed` results.
     - `reason` `rejected` or `limit`: stop immediately and report (`reason` and
@@ -663,7 +811,7 @@ wait for CI, the merge gate, and Escalation; then step 4.
       another form.
 
   Step 4 applies this check once more before each question.
-- **PR review state and waiting.** On each poll, evaluate both reviewers'
+- **PR review state and waiting.** On each read, evaluate both reviewers'
   `review-state` results together in this order (errors before waiting, and
   `headMatch` between them, as "Reading the PR" says):
   - **Errors and immediate stops.** Check both reviewers first, even if the
@@ -680,20 +828,23 @@ wait for CI, the merge gate, and Escalation; then step 4.
       was `waiting` when this step began): stop immediately and report as step
       4, "Manual PR review stops", says.
     - Either reviewer `state == "unreadable"` with `reason == "call-failed"`:
-      track consecutive `call-failed` polls for that reviewer on every poll
-      (regardless of whether the other reviewer is also waiting). Retry about
-      every thirty seconds; once about fifteen minutes of consecutive
-      `call-failed` results have elapsed, stop and report as step 4, "Manual
-      PR review stops", says.
-  - **Waiting condition.** If no immediate stop above fired, poll `mentions`
-    and both `review-state` rows about every thirty seconds (waiting between
-    polls rather than spinning, and discarding the held `list` and
-    `ci-checks` results of the arrival read) while any of these holds (when both reviewers
-    are active at once, wait until none of these holds):
-    - either reviewer has `state == "unreadable"` with `reason == "call-failed"`
-      (within the fifteen-minute consecutive retry budget above);
+      a retry, which `wait` makes (the waiting condition below): it reads
+      that reviewer again, regardless of whether the other reviewer is also
+      waiting, and returns `wait-limit` with `limit` `call-failed` once about
+      fifteen minutes of consecutive `call-failed` results have elapsed,
+      which stops and reports as step 4, "Manual PR review stops", says.
+  - **Waiting condition.** If no immediate stop above fired, and any of these
+    holds, wait for the manual PR review with `wait --for reviews` (the calls
+    under "Reading the PR"), discarding the held `list` and `ci-checks`
+    results of the arrival read, until it returns by a row of its table in
+    "Reading `wait`" that leaves the wait (when both reviewers are active at
+    once, it waits until none of these holds):
+    - either reviewer has `state == "unreadable"` with `reason == "call-failed"`;
     - either reviewer has `state == "waiting"` (a manual request is in
       progress).
+
+    Start it with `<waiting-rows>` from the read just before it, the rows of
+    the reviewers this run waits on.
   - **Non-stopping outcomes once nothing is waiting.**
     - Either reviewer `state == "unreadable"` with `reason == "limit"` (not
       waiting on a manual request): treat that reviewer's `markers` as empty,
@@ -720,7 +871,10 @@ wait for CI, the merge gate, and Escalation; then step 4.
   fetch. Otherwise (after waiting for a manual PR review, after a `fixpr`
   that pushed nothing, and on a return from step 4 to "LAST_REVIEWED"),
   discard any held result and read the threads and the CI checks again, with
-  `<head>` the `headMatch.base` of the read just before:
+  `<head>` the `headMatch.base` of the read just before (of the last `wait`
+  call's `last`, after a wait). After the wait for CI below returns
+  `new-thread`, the procedure goes back to the start of step 3, so the
+  arrival read there is the fetch:
 
   ```bash
   fixprguard pr-state --protocol 12 --read list --read ci-checks --reviewer <reviewer> --head <head> <number>
@@ -816,25 +970,45 @@ wait for CI, the merge gate, and Escalation; then step 4.
   its held `ci-checks` result is the first result of this wait: apply the
   rules below to it, then, when none of them stops or retries, that read's
   `headMatch` ("Reading `pr-state`").
-  Otherwise discard it and read the CI checks again; read them this way on
-  every later poll as well:
+  Otherwise discard it. The rules for the held result:
+  - `state` `pending`, or `state == "unreadable"` with `reason`
+    `call-failed`: wait with `wait --for ci` (below).
+  - `state == "unreadable"` with `reason` `head-changed`: return to the start
+    of step 3 (a new commit was pushed to the PR).
+  - `state == "unreadable"` with `reason` `rejected` or `limit`: stop and
+    report `reason`.
+  - `state == "failed"`: report each entry of `failing` (`name`,
+    `conclusion`, and `url` when present) and stop rather than merge.
+  - `state == "passed"`: go on to the merge gate.
+
+  When the held result calls for the wait, or was discarded, wait for CI on
+  `<head>` with `<known-threads>` from the latest thread and CI read; the
+  tool also reads the unresolved threads every two minutes and returns
+  `new-thread` when one is not in `<known-threads>`:
 
   ```bash
-  fixprguard pr-state --protocol 12 --read ci-checks --head <head> <number>
+  fixprguard wait --protocol 12 --for ci --start --head <head> --known-threads "<known-threads>" --reviewer <reviewer> <number>
+  fixprguard wait --protocol 12 --for ci --resume <resume> --head <head> --known-threads "<known-threads>" --reviewer <reviewer> <number>
   ```
 
-  Poll about every thirty seconds while `state` is `pending` (stop after a
-  5-minute grace cap if `suites == 0` persists, or a 60-minute overall CI cap
-  when `suites > 0`). On `state == "unreadable"`:
-  - `reason` `call-failed`: retry about every thirty seconds for up to about
-    fifteen minutes, then stop and report.
-  - `reason` `head-changed`: return to the start of step 3 (a new commit was
-    pushed to the PR).
-  - `reason` `rejected` or `limit`: stop and report `reason`.
-  On `state == "failed"`, report each entry of `failing` (`name`, `conclusion`,
-  and `url` when present) and stop rather than merge. On `state == "passed"`,
-  go on to the merge gate. A fix pushed after this command ends is seen by
-  the merge gate of its next run, so run this command again.
+  - **Start or continuation.** Call it as a continuation (`--resume`, with
+    the `resume` of CI_RESUME as `<resume>`) when both hold: this run keeps
+    CI_RESUME, the `resume` and `<head>` an earlier wait for CI returned
+    `new-thread` with; and `<head>` equals CI_RESUME's head. Otherwise start
+    it. So the 5-minute and 60-minute caps go on counting across a return to
+    the start of step 3 for a new thread while the head stays the same.
+  - **CI_RESUME.** On arriving at this wait, discard CI_RESUME right after
+    deciding between start and continuation, whether or not `wait` is called
+    (the held result can end the wait without a call). Only a call that
+    returns `new-thread` keeps it again, as the table says. A call again
+    after `call-limit` passes the `resume` of the previous call, not
+    CI_RESUME.
+
+  Read each call by its table in "Reading `wait`" (the 5-minute grace cap
+  when `suites == 0` persists, the 60-minute overall CI cap when
+  `suites > 0`, and the fifteen minutes of `call-failed` results are the
+  tool's `wait-limit` returns). A fix pushed after this command ends is seen
+  by the merge gate of its next run, so run this command again.
 - **Merge gate.** The cross-check partial review before the merge
   (`_lib/cross-check-review.md`, "Entry 5: merge gate"). Keep two values for
   this run: MERGE_GATE_DONE, unset at the start of the run, and
@@ -866,7 +1040,10 @@ wait for CI, the merge gate, and Escalation; then step 4.
 
        and read its `headMatch` by the table of "Reading `pr-state`"; when a
        new thread or a manual request appeared while CI ran, go back to the
-       start of step 3.
+       start of step 3. The wait for CI returns early on a new thread it
+       reads, but it reads the threads only every two minutes, and a
+       `finished` return does not mean no thread is new: a thread opened
+       after its last `list` read is found only here.
      - `LAST_REVIEWED` is `none` or behind `head`.
      - MERGE_GATE_DONE is not set. When it is, leave MERGE_GATE_RESULT as it
        is, so the summary shows the gate's result.
@@ -1755,30 +1932,27 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
           is allowed only here in step 4. Save the numeric ID after
           `#issuecomment-` at the end of the URL `gh pr comment` prints as
           `<posted-id>`.
-   3. Poll the chosen reviewer's `review-state` and `mentions` about every
-      thirty seconds (applying step 3's "Mentions by other accounts" on every
-      poll) until `state` is no longer `waiting`:
+   3. Wait for the chosen reviewer with `wait --for chosen-review`
+      (`<review>` and `<review-request>` for the chosen row only), which reads
+      its `review-state` and `mentions` until its `state` is no longer
+      `waiting`. When this run posted the request in sub-step 2, pass
+      `--posted-request <posted-id>` as below; when it posted none (the
+      request was already `waiting`), leave `--posted-request <posted-id>` out
+      of both lines:
 
       ```bash
-      fixprguard pr-state --protocol 12 --read mentions --read review-state --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" <number>
+      fixprguard wait --protocol 12 --for chosen-review --start --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" --posted-request <posted-id> <number>
+      fixprguard wait --protocol 12 --for chosen-review --resume <resume> --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" --posted-request <posted-id> <number>
       ```
 
-      - Temporary read failure (`unreadable` with `reason` `call-failed`): apply
-        step 3's retry rule (retry every thirty seconds; stop after fifteen
-        minutes) before checking `request.id` or stopping.
-      - `indeterminate`, or `unreadable` with another `reason`: stop and
-        report as "Manual PR review stops" below says, before reading
-        `headMatch`.
-      - Then read `headMatch` by the table of "Reading `pr-state`" (on
-        `review-state-head`, read again; on a result that stops, stop and
-        report) before the rules below.
-      - Until the posted request appears: when this run posted a request, keep
-        polling while `request` is `null` or `request.id` does not equal
-        `<posted-id>`. If after about two minutes `request.id` still does not
-        equal `<posted-id>`, stop and report.
-      - Once `request.id` equals `<posted-id>` has been observed: if a later
-        poll returns a different `request.id`, stop and report (another request
-        overlapped).
+      Read each call by its table in "Reading `wait`". The tool applies step
+      3's "Mentions by other accounts" and the retry of `call-failed` (for
+      about fifteen minutes) before the other rules; with
+      `--posted-request`, it waits while `request.id` does not yet equal
+      `<posted-id>` (returning `wait-limit` with `limit` `request-absent`
+      after about two minutes), and once it has read `request.id` equal to
+      `<posted-id>`, a later read with a different `request.id` returns
+      `request-replaced` (another request overlapped).
    4. When `state` becomes `completed`, return to step 3 starting from
       "LAST_REVIEWED" (re-reading the other reviewer's `review-state` if needed
       so `LAST_REVIEWED` is the union of both reviewers' manual `markers`,
