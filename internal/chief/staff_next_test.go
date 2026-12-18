@@ -1897,6 +1897,25 @@ func TestStaffNextMergeGateUnreadable(t *testing.T) {
 			}
 		})
 	}
+	// A wait record broken while the OpenCode /runpr runs is first read by
+	// result, which stops with no detail.
+	t.Run("result: the waits", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		w.start(deps)
+		run := w.active(deps).Run
+		path := filepath.Join(w.records(deps).dir, staffWaitFile(run, 1))
+		w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, func() {
+			if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+				t.Error(err)
+			}
+		})
+		out := staffNextOK(t, deps)
+		requireStop(t, w, deps, run, out, StaffStopUnreadable, true)
+		if out.Detail != "" {
+			t.Errorf("detail = %q; result's stop has none", out.Detail)
+		}
+	})
 	// The run's first decide reads no table (no assignment yet), so a table
 	// broken before it is first read by result.
 	t.Run("result: the table", func(t *testing.T) {
@@ -1961,16 +1980,16 @@ func TestCheckedDestinationDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	route, err := routing.Route(paneinput.RouteRunprMergeGate)
+	if err != nil {
+		t.Fatal(err)
+	}
 	n := &staffNext{staffCall: &staffCall{}}
 	for step, want := range map[WorkflowStep]string{
 		WorkflowStepRunprMergeGate: staffMergeGatePaneAmbiguous,
 		WorkflowStepRunpr:          staffPaneAmbiguous,
 		WorkflowStepFixpr:          staffPaneAmbiguous,
 	} {
-		route, err := routing.Route(paneinput.RouteRunprMergeGate)
-		if err != nil {
-			t.Fatal(err)
-		}
 		_, reason, detail, ok := n.checkedDestination(context.Background(), nil, nil, staffPlan{step: step, route: route})
 		if ok || reason != StaffStopNoPane || detail != want {
 			t.Errorf("%s: %s, %q, %t; want no_pane, %q", step.Name(), reason.Name(), detail, ok, want)
