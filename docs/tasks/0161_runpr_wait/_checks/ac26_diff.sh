@@ -50,11 +50,11 @@ echo "compared: $commit"
 echo "lines: $*"
 
 old=$(git -C "$root" show "$base:$file") || exit 2
-# Each named line must be a pr-state call of a wait: its sorted --read items,
-# with --head appended when given, are mentions+review-state twice and
-# ci-checks+--head once.
+# The three named lines are distinct, and each must be a pr-state call of a
+# wait: its sorted --read items, with --head appended when given, are
+# mentions+review-state twice and ci-checks+--head once.
 kinds=$(printf '%s\n' "$old" | awk -v lines="$*" '
-	BEGIN { n = split(lines, want, " "); for (i = 1; i <= n; i++) if (want[i] !~ /^[1-9][0-9]*$/) bad = 1 }
+	BEGIN { n = split(lines, want, " "); for (i = 1; i <= n; i++) { if (want[i] !~ /^[1-9][0-9]*$/ || (want[i] in seen)) bad = 1; seen[want[i]] = 1 } }
 	{ for (i = 1; i <= n; i++) if (NR == want[i]) text[i] = $0 }
 	END {
 		if (bad) { print "bad"; exit }

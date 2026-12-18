@@ -68,7 +68,9 @@ or merging.
    is discarded, the order of the rules, and the `headMatch` table) and of
    its "Reading `wait`" (the time limit, the output's shape, start and
    continuation, the reading after `mention`, and the three tables of
-   `returned`), and its
+   `returned`), the values its `wait` calls pass and keep
+   (`<approved-urls>` with its character rule, `<waiting-rows>`,
+   `<known-threads>`, and CI_RESUME), and its
    comparison of `pr-state`'s `headMatch` base with the prepared `headRefOid`
    and the local head;
    the `### PR reviewers` table of `_context.md`, whose accepted request texts
