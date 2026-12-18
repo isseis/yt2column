@@ -379,6 +379,8 @@ test-names-kept:     renamed name: "issue_comments_response_over_max_bytes" in
 unbroken tree:       exit 0, diff_scope: ALL PASS
 ````
 
+- **マージ前の確かめ（ゲートの指摘の修正の後）:** 受け渡しのレビューの後に、`construction_test.go` と `diff_scope.sh` が変わったので、マージの前に繰り返した。`name:` の正規表現は、gofmt が揃える複数の空白（`name:    "..."`）の行にも合うようにした。スクリプトのブロブは `58bb04dad8d9`。比べるコミットは `38b7a4d655ed`、マージの基点は `b60d8f9b9e45` で、`diff_scope: ALL PASS`（終了コード 0）。壊しの確かめとして、`TestPRMentionsErrors` の揃えた行 `deadline_passed_at_repo` の名前を替えた使い捨てのコミットでは、`FAIL test-names-kept: TestPRMentionsErrors: names changed` で終了コード 1 になった。
+
 #### `_checks/test_scope.sh`
 
 - **スクリプト:** `docs/tasks/0165_fixprguard_test_response_cap/_checks/test_scope.sh`。テストのファイルで上限を変える箇所と、16 MiB の大きさの語の出現を確かめる。確かめる AC は AC-03・AC-09。
@@ -423,6 +425,8 @@ size-words:          _ = 16 << 20 in TestBrkC
                      -> exit 1, FAIL size-words: threads_test.go in TestBrkC
 unbroken tree:       exit 0, test_scope: ALL PASS
 ````
+
+- **マージ前の確かめ（ゲートの指摘の修正の後）:** スクリプト（ブロブ `6be56d79be5b`）を、コミット `38b7a4d655ed` の作業ツリーで繰り返し、`test_scope: ALL PASS`（終了コード 0）。
 
 #### `_checks/measure.sh`
 
