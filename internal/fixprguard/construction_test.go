@@ -563,7 +563,11 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 					}
 					// The value must be written out: a name here could be
 					// declared again, with another value, in a file the
-					// test build selects.
+					// test build selects. A spec with no value of its own
+					// repeats the expression of the one before it in a group.
+					if len(n.Values) == 0 {
+						report(id, capConstName+" is defined without a value of its own")
+					}
 					for _, v := range n.Values {
 						ast.Inspect(v, func(m ast.Node) bool {
 							if ident, ok := m.(*ast.Ident); ok {
@@ -908,6 +912,22 @@ func postedCommentID(out []byte, responseCap int) {}
 		}
 		if got := findResponseCapViolations(fset, []capFile{{path: "x.go", src: []byte(src), file: file}}); len(got) == 0 {
 			t.Error("a constant defined by a name was accepted")
+		}
+	})
+
+	t.Run("constant_defined_by_repetition", func(t *testing.T) {
+		t.Parallel()
+		fset := token.NewFileSet()
+		src := strings.Replace(base, "const maxResponseBytes = 16 << 20", "const (\n\tcapProbe = 16 << capShift\n\tmaxResponseBytes\n)", 1)
+		if src == base {
+			t.Fatal("base does not declare the constant on one line")
+		}
+		file, err := parser.ParseFile(fset, "x.go", src, parser.ParseComments)
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if got := findResponseCapViolations(fset, []capFile{{path: "x.go", src: []byte(src), file: file}}); len(got) == 0 {
+			t.Error("a constant defined by repetition was accepted")
 		}
 	})
 
