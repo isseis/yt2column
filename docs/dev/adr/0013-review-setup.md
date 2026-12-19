@@ -155,7 +155,7 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用する。PR を�
 ### 5. PR を作るコマンドが手動の PR レビューの要否を判定し、必要なものを人のレビューより前に CodeRabbit に頼む（論点 6）
 
 -   **選んだもの：**
-    -   **判定する時点と主体:** PR を作るコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開くときに、セルフレビュー・ローカルの CLI レビュー・クロスチェックの部分レビュー・`CHECKS` の後で要否を判定する。`/fixpr`（直接実行、`/runpr` の中とも）と、`/runpr` が単独の変更で作る PR では判定しない。基準の判定は `high` の役割に固定したワーカーで行う。fork の PR では判定しない。
+    -   **判定する時点と主体:** PR を作るコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開くときに、セルフレビュー・ローカルの CLI レビュー・クロスチェックの部分レビュー・`CHECKS` の後で要否を判定する。`/fixpr`（直接実行、`/runpr` の中とも）と、`/runpr` が単独の変更で作る PR では判定しない。基準の判定は `high` の役割に固定したワーカーで行う。作成コマンドが開く PR は手順の作りの上で fork の PR にならないので、判定の前に fork かどうかを確かめない。依頼の前の確かめで同じリポジトリのブランチでないと分かれば、依頼せずに止まる。
     -   **基準:** PR の種類にかかわらず、エスカレーションの基準と `/runpr` の読み替えを流用し、ワーカーの答え（`request`・`skip`・`ask` と、当たった基準）を次のように読み替える。基準 4 に当たる `request` は (A) とする。それ以外の基準だけに当たる `request` は、範囲のすべてを見たと分かれば (C)、分からなければ (A) とする。`skip` は (C) とする。`ask` のとき、答えが決まった形でないか食い違うとき（`request` で基準が空、`skip` で基準があるとき）、ワーカーを起動できないか走らせられなかったときは (B) とする。
     -   **(A)〜(C):** (A) は CodeRabbit に 1 件だけ頼み、完了を待ち、開いたスレッドを `/fixpr` と同じ守りの下で処理してから人に渡す。1 回の実行で頼むのは多くても 1 回である。(B) は PR を開いた後にセッションで人に問い、頼むなら (A) と同じ流れで進む。(C) は頼まずに渡す。
     -   **完了しなかったとき:** (A) の依頼が割り当て切れ・スキップ・時間切れ・認識できない終わり方（`unrecognized`）・依頼の失敗で終わったときは、頼み直さず、手動の PR レビューなしで人に渡す。応答を判定できない（`indeterminate`）・応答の形を拒んだか上限を超えた（`unreadable`）ときは、`/runpr` と同じく止まる。状態の読み取りの失敗が続いて待機が終わったときは、時間切れと同じく渡す。
@@ -177,7 +177,7 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用する。PR を�
     -   **Antigravity では起動できないとする:** Antigravity でモデルを固定して起動できるのは作業ツリーを変えない読み取り専用の形だけで、ファイルを直すエージェントには使えず、セッションは自分のモデルも確かめられないためである。
     -   **関門に含める:** 後の PR が要否の判定を緩めても、PR レビューを勧められずにマージされないようにするためである。
 -   **正本：** [0168 要件定義書](../../tasks/0168_pre_human_web_review/01_requirements.md)「要件定義の際に決めたこと（2026-12-19）」、[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」。
--   **食い違い：** 今のコマンドの定義（`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/runpr.md`、`.claude/commands/fixpr.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/_context.md`）は、この決定をまだ持たない。合わせるのは [#1233](https://github.com/isseis/yt2column/issues/1233) である。
+-   **食い違い：** 今のコマンドの定義（`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/runpr.md`、`.claude/commands/fixpr.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/_context.md`、`.claude/commands/_lib/harness.md` と 2 つのアダプタ）は、この決定をまだ持たない。合わせるのは [#1233](https://github.com/isseis/yt2column/issues/1233) である。
 
 ## 採らなかった案
 
@@ -450,4 +450,4 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、ローカ�
 - 2026-12-12 `/runpr` が CI のチェックと未解決のスレッドを、単独の `fixprguard ci-checks`・`fixprguard list` ではなく、`fixprguard pr-state` の項目 `ci-checks`・`list` で読むことにした。項目ごとの結果は単独のサブコマンドと同じである（[ADR-0015](0015-untrusted-review-threads.md) の決定 4、[0158 実装計画書](../../tasks/0158_runpr_state_batch/03_implementation_plan.md) のステップ 3-3）
 - 2026-12-16 役割を起動できない文脈（OpenCode、重い側の PR の Antigravity）の `/runpr` は、マージの前のクロスチェックを走らせる場面に当たると、`not run` を記録して進まずに、その前で止まって Claude Code での実行を求めることにした（[ADR-0050](0050-fable-partial-review.md) の決定 10、[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）
 - 2026-12-19 PR を作るコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）が、PR を開くときに手動の PR レビューの要否を判定し、(A) 人のレビューより前に CodeRabbit に頼む、(B) 人に確かめる、(C) 頼まない、から選ぶことにした。結果は、PR の種類にかかわらず、`high` のワーカーの判定とエスカレーションの読み替えで決める。(A) の指摘は直接実行の `/fixpr` の振り分けのモデルで直し、実装の PR の直しにはローカルの CLI レビューをかける（決定 3 の例外）。依頼が完了しなかったら手動の PR レビューなしで渡し、結果を PR の説明と記録の行に残す（[0168 要件定義書](../../tasks/0168_pre_human_web_review/01_requirements.md)「要件定義の際に決めたこと（2026-12-19）」）
-- 2026-12-20 記録の行を、要否の判定の記録の行（push の直前の判定の後の空のコミット。判定した範囲とワーカーのモデルを持つ）と依頼の結果の記録の行（PR を開いた後の空の記録のコミット。依頼が完了して処理したが修正がないときと (C) では作らない）の 2 種類の決まった形にし、読み取りは #1234 で足すことにした。(A) のスレッドは `/fixpr` を作成コマンドの宣言付きで呼んで処理し、振り分けは `/fixpr` が決まりとして使う。Antigravity では直すモデルを起動できないものとして扱う（[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」）
+- 2026-12-20 記録の行を、要否の判定の記録の行（push の直前の判定の後の空のコミット。判定した範囲とワーカーのモデルを持つ）と依頼の結果の記録の行（PR を開いた後の空の記録のコミット。依頼が完了して処理したが修正がないときと (C) では作らない）の 2 種類の決まった形にし、読み取りは #1234 で足すことにした。(A) のスレッドは `/fixpr` を作成コマンドの宣言付きで呼んで処理し、振り分けは `/fixpr` が決まりとして使う。Antigravity では直すモデルを起動できないものとして扱う。fork の PR の判定の扱いを、判定の前に確かめず依頼の前の確かめで止まる形に改めた（[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」）
