@@ -282,31 +282,31 @@ PR-3 のマージの後、利用者が `main` から `make install-fixprguard` �
 #### ステップ 4-1: `runpr.md` の切り替え
 
 -   **変更するファイル:** `.claude/commands/runpr.md`
--   [ ] 3 つの待機の場面を、設計書 6.1 の呼び出しに切り替える。間隔を置いて読み直す指示、`sleep` やタイマーで待つ指示、`TaskStop` で待ちを止める指示は書かない（要件書 AC-27）。
--   [ ] 場面 B の CI_RESUME（CI の待機が `new-thread` で戻ったときに持つ `resume` と `--head`。設計書 6.2）の扱いと、保持した `ci-checks` の結果を最初の結果にする今の規則を、設計書 6.1 のとおりに書く。
--   [ ] 「Reading `pr-state`」の後に「Reading `wait`」を足す。出力の形の検査（設計書 4.3）、9 分の時間の上限（設計書 6.3）、古いツールの案内（設計書 4.2）、3 つの場面の表（設計書 6.2）、`mention` で戻った後に続けるときの判定（設計書 3.3）、`call-limit` の `last` と終了コード `0` の `last.items.list` を止まる理由として読まないこと（設計書 3.5・3.7）を書く。
--   [ ] 新しいプレースホルダー 4 つを、冒頭の展開の規則の近くに定める（設計書 6.1 の表）。`<approved-urls>` の文字の確かめと、それに当たらないときに止まることも書く。
--   [ ] 設計書 6.2 の「ほかの変える箇所」の 4 つ（冒頭の説明と繰り返すフラグの規則と `autoReview` を無視する対象、未解決のスレッドの取得、マージゲートの条件の前置き、承認の一覧）を直す。
+-   [x] 3 つの待機の場面を、設計書 6.1 の呼び出しに切り替える。間隔を置いて読み直す指示、`sleep` やタイマーで待つ指示、`TaskStop` で待ちを止める指示は書かない（要件書 AC-27）。
+-   [x] 場面 B の CI_RESUME（CI の待機が `new-thread` で戻ったときに持つ `resume` と `--head`。設計書 6.2）の扱いと、保持した `ci-checks` の結果を最初の結果にする今の規則を、設計書 6.1 のとおりに書く。
+-   [x] 「Reading `pr-state`」の後に「Reading `wait`」を足す。出力の形の検査（設計書 4.3）、9 分の時間の上限（設計書 6.3）、古いツールの案内（設計書 4.2）、3 つの場面の表（設計書 6.2）、`mention` で戻った後に続けるときの判定（設計書 3.3）、`call-limit` の `last` と終了コード `0` の `last.items.list` を止まる理由として読まないこと（設計書 3.5・3.7）を書く。
+-   [x] 新しいプレースホルダー 4 つを、冒頭の展開の規則の近くに定める（設計書 6.1 の表）。`<approved-urls>` の文字の確かめと、それに当たらないときに止まることも書く。
+-   [x] 設計書 6.2 の「ほかの変える箇所」の 4 つ（冒頭の説明と繰り返すフラグの規則と `autoReview` を無視する対象、未解決のスレッドの取得、マージゲートの条件の前置き、承認の一覧）を直す。
 
 #### ステップ 4-2: ほかの手順書と規約
 
 -   **変更するファイル:** `.claude/commands/_context.md`、`.claude/commands/_lib/harness.md`、`.claude/commands/_lib/pr-review-escalation.md`
--   [ ] `_context.md` の「Guard tool」の行に、`runpr.md` が `wait` で待つことを足す（要件書 AC-33）。
--   [ ] `_lib/harness.md` の OpenCode の規則 4 の「A time limit on one `fixprguard pr-state` call」を、`pr-state` と `wait` の呼び出しに広げる。中身は変えない（設計書 6.3）。
--   [ ] `_lib/pr-review-escalation.md` の守りの部品の一覧（`:62-69`・`:94-96`）に `wait` を足す。
+-   [x] `_context.md` の「Guard tool」の行に、`runpr.md` が `wait` で待つことを足す（要件書 AC-33）。
+-   [x] `_lib/harness.md` の OpenCode の規則 4 の「A time limit on one `fixprguard pr-state` call」を、`pr-state` と `wait` の呼び出しに広げる。中身は変えない（設計書 6.3）。
+-   [x] `_lib/pr-review-escalation.md` の守りの部品の一覧（`:62-69`・`:94-96`）に `wait` を足す。
 
 #### ステップ 4-3: 呼び出し箇所のガードのテスト
 
 -   **変更するファイル:** `internal/devguard/fixpr_docs_test.go`、`cmd/fixprguard/docs_test.go`
--   [ ] `TestFixprguardCallSites` を直す。ステップ 3 とステップ 4 の `pr-state` の場面の一覧から、待機の 3 つの場面を除く。`wait` の呼び出しを、場面ごとに、`--for` の値と始まり（`--start`）と続き（`--resume`）の 2 つの形で固定する。ステップ 4 の `--for chosen-review` の呼び出しが `--posted-request` を持つことも固定する。待機の場面に `pr-state` の読み直しの呼び出しが残っていないことは、`pr-state` の呼び出しの数の確かめで見る（設計書 7.4）。
--   [ ] `TestRunprDocContract` に部分テストを足す。「Reading `wait`」の 3 つの場面の表の `returned` の値が、その待つ対象の `WaitTarget.Returns` と一致し、`wait-limit` の行の上限の値が `WaitTarget.Limits` と一致することを確かめる（要件書 AC-28）。表は `internal/doctestutil` の既存の関数（`MarkdownTables` など）で探す。足りなければ `internal/doctestutil` に関数とそのテストを足す。
--   [ ] `TestDocumentedInvocationsParse` の `runpr.md` の行の求めるサブコマンドに `wait` を足す。
--   [ ] 次の壊し方で、括弧の中のテストが失敗することを確かめる。ステップ 3 とステップ 4 の間で場面の `--for` を入れ替える（`TestFixprguardCallSites`）。ステップ 3 の中で場面 A と場面 B の `--for` を入れ替える（`TestDocumentedInvocationsParse` の `wait` の確かめ）。続きの形を消す（`TestFixprguardCallSites`）。場面 C の `--posted-request` を消す（`TestFixprguardCallSites`）。表から戻る理由か上限を 1 つ消す（`TestRunprDocContract`）。
+-   [x] `TestFixprguardCallSites` を直す。ステップ 3 とステップ 4 の `pr-state` の場面の一覧から、待機の 3 つの場面を除く。`wait` の呼び出しを、場面ごとに、`--for` の値と始まり（`--start`）と続き（`--resume`）の 2 つの形で固定する。ステップ 4 の `--for chosen-review` の呼び出しが `--posted-request` を持つことも固定する。待機の場面に `pr-state` の読み直しの呼び出しが残っていないことは、`pr-state` の呼び出しの数の確かめで見る（設計書 7.4）。
+-   [x] `TestRunprDocContract` に部分テストを足す。「Reading `wait`」の 3 つの場面の表の `returned` の値が、その待つ対象の `WaitTarget.Returns` と一致し、`wait-limit` の行の上限の値が `WaitTarget.Limits` と一致することを確かめる（要件書 AC-28）。表は `internal/doctestutil` の既存の関数（`MarkdownTables` など）で探す。足りなければ `internal/doctestutil` に関数とそのテストを足す。
+-   [x] `TestDocumentedInvocationsParse` の `runpr.md` の行の求めるサブコマンドに `wait` を足す。
+-   [x] 次の壊し方で、括弧の中のテストが失敗することを確かめる。ステップ 3 とステップ 4 の間で場面の `--for` を入れ替える（`TestFixprguardCallSites`）。ステップ 3 の中で場面 A と場面 B の `--for` を入れ替える（`TestDocumentedInvocationsParse` の `wait` の確かめ）。続きの形を消す（`TestFixprguardCallSites`）。場面 C の `--posted-request` を消す（`TestFixprguardCallSites`）。表から戻る理由か上限を 1 つ消す（`TestRunprDocContract`）。
 
 #### ステップ 4-4: 要件書 AC-26 の差分の確かめ
 
 -   **変更するファイル:** `docs/tasks/0161_runpr_wait/_checks/ac26_diff.sh`（新規）、`docs/tasks/0161_runpr_wait/03_implementation_plan.md`（7.2 の記録）
--   [ ] 7.2 の `ac26_diff.sh` を書き、破壊の確かめと、PR 作成の前の実行をして、記録を書く。
+-   [x] 7.2 の `ac26_diff.sh` を書き、破壊の確かめと、PR 作成の前の実行をして、記録を書く。
 
 ### PR-4 作成ポイント: runpr procedure switch to wait
 
@@ -322,10 +322,10 @@ PR-3 のマージの後、利用者が `main` から `make install-fixprguard` �
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1448
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ---
 
@@ -408,7 +408,7 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 - [x] PR-3 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 3-1 / 3-2）
 - [ ] 利用者が `main` から `make install-fixprguard` を実行した
 - [ ] PR-4 の 7.3 の実地の確かめが通った
-- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4）
+- [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4）
 
 ---
 
@@ -466,15 +466,19 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 
 -   **スクリプト:** `docs/tasks/0161_runpr_wait/_checks/ac26_diff.sh`。目的は、`.claude/commands/runpr.md` の、merge-base と比べるコミットの差分が、要件書 AC-26 の一覧の変更に限られることを確かめる材料を出すことである。確かめる AC は AC-26 である。
 -   **確かめ:**
-    -   `removed-calls`: 差分で消した行のうち、`fixprguard ` で始まる行（行頭の空白と `>` を除く）が、merge-base の `runpr.md` の待機の 3 つの場面の `pr-state` の呼び出しの行だけである。行頭の空白を除くと同じ呼び出し（`:627`・`:1680` と `:1027`）があるので、消した行は字面ではなく、merge-base の側の行番号で見分ける。3 つの行番号は、実行する者が merge-base の `runpr.md` を読んで引数で渡し、記録に書く。スクリプトは、渡された各行が `pr-state` の呼び出しで、`--read` の組が場面のもの（`mentions`+`review-state` が 2 つ、`ci-checks`+`--head` が 1 つ）であることを確かめ、違えば止まる。
+    -   `removed-calls`: 差分で消した行のうち、`fixprguard ` で始まる行（行頭の空白と `>` を除く）が、merge-base の `runpr.md` の待機の 3 つの場面の `pr-state` の呼び出しの行だけである。行頭の空白を除くと同じ呼び出し（merge-base `d7be7982d` の `:627`・`:1763` と `:1096`）があるので、消した行は字面ではなく、merge-base の側の行番号で見分ける。3 つの行番号は、実行する者が merge-base の `runpr.md` を読んで引数で渡し、記録に書く。スクリプトは、渡された各行が `pr-state` の呼び出しで、`--read` の組が場面のもの（`mentions`+`review-state` が 2 つ、`ci-checks`+`--head` が 1 つ）であることを確かめ、違えば止まる。
     -   `added-calls`: 差分で足した行のうち、`fixprguard ` で始まる行が、`wait` の呼び出しだけである。
 
     確かめのほかに、上の 2 つに当たらない差分の箇所を、hunk の範囲だけで出力する。この出力は確かめではなく、PR のレビューで読む材料である。
 -   **予定の実行:**
     -   PR-4 の PR を作る前（`/runplan` が実行する）。
     -   PR のレビューの修正で `runpr.md` が変わったときは、その修正をした `/fixpr` のラウンドが、修正をコミットした後に、コミットした内容で再び実行し、記録を別のコミットにする。
--   **破壊の記録:** （`/runplan` が記入する）
+-   **破壊の記録:** 確かめた内容のコミットは `d7e3f14faddeec6a76a0cc7645f6a4e8b5d3c325` である。各壊し方は作業ツリーの `runpr.md` で行い、`git stash create` で HEAD もスタッシュの一覧も動かさないコミットにして、それを `<commit>` に、行番号に `627 823 1763` を渡して実行し、作業ツリーを戻した。
+    -   `removed-calls`: ステップ 4 の質問の前の読み取り（merge-base の 1096 行。待機の呼び出しと字面が同じもの）を消した。`removed-call: -1096` と `removed-calls: FAIL` で、終了コードは `1` だった。
+    -   `added-calls`: ステップ 3 の CI の待機の呼び出しの前に、`fixprguard pr-state --protocol 12 --read list --reviewer <reviewer> --head <head> <number>` の行を足した。`added-call: -823 +993,3` と `added-calls: FAIL` で、終了コードは `1` だった。
+    -   名指した行が待機の `pr-state` の呼び出しの組でないとき（`627 823 760`）、同じ行番号を 2 度渡したとき（`627 823 627`）、行番号が 2 つのときは、終了コード `2` だった。
 -   **実行の記録:** （実行した者が記入する。日付と、AC-26 の検証の記録を指す）
+    -   2026-12-18 に、受け渡しのレビューの修正（`78b0dfc9cc16df22ccd918fea055b68f371bfa38`）が `runpr.md` を変えた後のコミット `746207db6c591b120f9a63f3af03375ba3ec8883` を比べた。スクリプトの最後の変更は `d7e3f14faddeec6a76a0cc7645f6a4e8b5d3c325` である。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-26 の行にある。それより前の、`d7e3f14faddeec6a76a0cc7645f6a4e8b5d3c325` と `5981cb232595464e0cf778d5aec0aedd44653c27` を比べた実行は、その後の `runpr.md` の変更より前のものなので、数えない。
 
 **一時的なスクリプトの記録（`ac30_32_diff.sh`）:**
 
@@ -496,6 +500,40 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 **AC ごとの検証の記録:**
 
 -   AC-26（PR-4）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID、渡した行番号）
+    -   merge-base は `d7be7982d40533f99175c6b3b9722678a236f784`、比べたコミットは `746207db6c591b120f9a63f3af03375ba3ec8883` で、渡した行番号は `627 823 1763`（merge-base の `runpr.md` の場面 A・場面 B・場面 C の `pr-state` の呼び出し）である。出力は次のとおりで、終了コードは `0` だった。`other-hunk` は、要件書 AC-26 の一覧に当たるかを PR のレビューで読む箇所である。
+
+        ```text
+        merge-base: d7be7982d40533f99175c6b3b9722678a236f784
+        compared: 746207db6c591b120f9a63f3af03375ba3ec8883
+        lines: 627 823 1763
+        other-hunk: -21,2 +21,5
+        other-hunk: -33,2 +36,2
+        other-hunk: -36 +39,3
+        other-hunk: -45 +50
+        other-hunk: -66 +71,2
+        other-hunk: -68 +74,2
+        other-hunk: -77,0 +85,20
+        other-hunk: -108,2 +135,3
+        other-hunk: -127,0 +156,117
+        other-hunk: -166 +311,2
+        other-hunk: -582 +728
+        other-hunk: -623,2 +769,3
+        other-hunk: -630 +778
+        other-hunk: -636 +784,3
+        other-hunk: -638 +788,2
+        other-hunk: -640,2 +791,3
+        other-hunk: -666 +818
+        other-hunk: -683,12 +835,18
+        other-hunk: -696,0 +855,3
+        other-hunk: -723 +884,4
+        other-hunk: -819,2 +983,15
+        other-hunk: -826,12 +1004,18
+        other-hunk: -869 +1053,4
+        other-hunk: -1758,3 +1945,7
+        other-hunk: -1766,16 +1958,8
+        removed-calls: PASS
+        added-calls: PASS
+        ```
 -   AC-30・AC-32（PR-1・PR-2・PR-3 のそれぞれ。PR の行の下に分ける）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID）
     -   PR-1: merge-base は `9fe955ed11a57cc8d36b5734c26be9036c2c100f`、比べたコミットは `5a1445b0b71d5285fa6b033c1d177675a7102f81` である。出力は次のとおりで、終了コードは `0` だった。
 

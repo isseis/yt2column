@@ -530,7 +530,7 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 		items []prStateItem
 	}{
 		{".claude/commands/fixpr.md", []string{cmdPRState, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}, []prStateItem{itemInteractionLimits, itemMentions}},
-		{".claude/commands/runpr.md", []string{cmdPRState, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}, prStateItems()},
+		{".claude/commands/runpr.md", []string{cmdPRState, cmdWait, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}, prStateItems()},
 		{".claude/commands/relayreview.md", []string{cmdRelayCheck, cmdRelayPrompt, cmdRelayTake, cmdRelayChanges, cmdRelayFinish, cmdRelayRecord, cmdRelayPush, cmdRelaySection}, nil},
 	} {
 		calls := documentedInvocations(readRepoFile(t, tc.rel))

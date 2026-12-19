@@ -61,10 +61,22 @@ or merging.
    change to a review gate itself: this file's criteria and its Procedure;
    `runpr.md` step 3's definition of LAST_REVIEWED, its rules that turn this
    file's answer into a recommendation, its mention checks (`fixprguard
-   pr-state`'s `mentions` item), its CI check (`fixprguard pr-state`'s
-   `ci-checks` item), every rule of its "Reading `pr-state`" (the time
+   pr-state`'s `mentions` item, and `fixprguard wait`'s reading of it), its
+   CI check (`fixprguard pr-state`'s `ci-checks` item, and the wait for CI
+   with `fixprguard wait`), its rules on the manual PR review state ("PR
+   review state and waiting": the errors and immediate stops, the waiting
+   condition that starts the wait for a manual PR review with `fixprguard
+   wait`, and the outcomes once nothing is waiting), every rule of its
+   "Reading `pr-state`" (the time
    limit, the output's shape, where an item is read and when a held result
-   is discarded, the order of the rules, and the `headMatch` table), and its
+   is discarded, the order of the rules, and the `headMatch` table) and of
+   its "Reading `wait`" (the time limit, an installed tool without `wait`,
+   the output's shape, exit code `1`, where a result is read, `call-limit`,
+   start and continuation, the reading after `mention`, the stop on a
+   reason the table does not hold, and the three tables of `returned`), the
+   values its `wait` calls pass and keep (`<approved-urls>` with its
+   character rule, `<waiting-rows>`, `<known-threads>`, CI_RESUME, and
+   `<posted-id>` with when `--posted-request` is passed), and its
    comparison of `pr-state`'s `headMatch` base with the prepared `headRefOid`
    and the local head;
    the `### PR reviewers` table of `_context.md`, whose accepted request texts
@@ -92,7 +104,7 @@ or merging.
    which the cross-check roles are checked (the `cross-check` and
    `cross-check-light` rows of `_context.md`, "Harness model mapping"); and
    `fixprguard` (`pr-state` and its items `review-state`, `mentions`, and
-   `ci-checks`, and the merge gate's `review-begin`, `review-check`, and
+   `ci-checks`, `wait`, and the merge gate's `review-begin`, `review-check`, and
    `review-push` included). A change to another part of a
    command document is judged by the other criteria.
 5. **Add a mechanism the earlier review never saw.** A new code path, concurrency,
