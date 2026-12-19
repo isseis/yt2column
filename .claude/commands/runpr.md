@@ -826,13 +826,12 @@ wait for CI, the merge gate, and Escalation; then step 4.
       with `reason == "rejected"`: stop immediately and report as step 4,
       "Manual PR review stops", says.
     - Either reviewer `state == "unreadable"` with `reason == "limit"` when
-      this run was waiting on a manual request (`state == "waiting"` on
-      arrival) for that reviewer: stop immediately and report as step 4,
-      "Manual PR review stops", says.
+      its row is in `<waiting-rows>` (the rows that were `waiting` in the
+      read just before the wait for a manual PR review began): stop
+      immediately and report as step 4, "Manual PR review stops", says.
     - Either reviewer manual request ended in `rate-limited`, `skipped`,
-      `unrecognized`, or `timed-out` when this run waited on that request (it
-      was `waiting` when this step began): stop immediately and report as step
-      4, "Manual PR review stops", says.
+      `unrecognized`, or `timed-out` when its row is in `<waiting-rows>`:
+      stop immediately and report as step 4, "Manual PR review stops", says.
     - Either reviewer `state == "unreadable"` with `reason == "call-failed"`:
       a retry. After the arrival read, `wait` makes it (the waiting
       condition below): it reads that reviewer again, regardless of whether
@@ -860,8 +859,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
     during the wait is waited on but is not in `<waiting-rows>`, so the
     immediate stops above do not apply to it.
   - **Non-stopping outcomes once nothing is waiting.**
-    - Either reviewer `state == "unreadable"` with `reason == "limit"` (not
-      waiting on a manual request): treat that reviewer's `markers` as empty,
+    - Either reviewer `state == "unreadable"` with `reason == "limit"` and
+      its row not in `<waiting-rows>`: treat that reviewer's `markers` as empty,
       continue, and show `読めない（上限）` in step 4's summary.
     - Either reviewer manual request ended in `rate-limited`, `skipped`,
       `unrecognized`, or `timed-out` and its row was not in `<waiting-rows>`:
@@ -1844,8 +1843,10 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        `len(markers) > 0`, or `state == "unreadable"` with `reason == "limit"`:
        - latest request `completed`:
          `PR レビュー (CodeRabbit): <12-hex SHA> 完了（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`;
-       - latest request ended before this run (`rate-limited`, `unrecognized`,
-         or `timed-out`):
+       - latest request ended in `rate-limited`, `unrecognized`, or
+         `timed-out` without this run stopping on it (it ended before this
+         run, or its row was not in `<waiting-rows>`; step 3, "Non-stopping
+         outcomes once nothing is waiting", and step 4's re-read):
          `PR レビュー (CodeRabbit): <割り当て切れ|判定できない終わり方|時間切れ>（<request.url>）`;
          when `markers` is non-empty, append on the same line the latest
          completion marker (`；直前の完了 <12-hex SHA>（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`);
@@ -1860,8 +1861,9 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        completion on the same `head` is not hidden:
        - latest request `completed`:
          `PR レビュー (Sourcery AI): <12-hex SHA> 完了（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`;
-       - latest request ended before this run (`rate-limited`, `skipped`,
-         `unrecognized`, or `timed-out`):
+       - latest request ended in `rate-limited`, `skipped`,
+         `unrecognized`, or `timed-out` without this run stopping on it (as
+         for kind 15):
          `PR レビュー (Sourcery AI): <割り当て切れ|スキップ|判定できない終わり方|時間切れ>（<request.url>）`,
          with `response.url` in the same parentheses when present; when
          `markers` is non-empty, append on the same line the latest
