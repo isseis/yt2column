@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-19 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-19 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -302,3 +302,7 @@
 
 -   用語は `docs/translation_glossary.md` と統一する。「手動の PR レビュー」「依頼のコメント」「完了の印」「通常の進め方」は用語集の定義による。本書の「依頼」は PR レビューの依頼を指し、staff のワーカーへの依頼ではない。
 -   本書で定める用語（作成コマンド、要否の判定、(A)〜(C)、判定のワーカー、依頼の結果）は 3.1 節による。用語集への追加は設計で判断する。
+
+## 変更履歴
+
+- 2026-12-19 承認（isseis、#1450）
