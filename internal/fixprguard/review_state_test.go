@@ -421,6 +421,10 @@ func TestReviewStateUnreadable(t *testing.T) {
 		in.fail = map[string]error{stage: err}
 		return in
 	}
+	small := func(in rsInput) rsInput {
+		in.smallCap = true
+		return in
+	}
 	rows := []struct {
 		name string
 		in   rsInput
@@ -435,7 +439,7 @@ func TestReviewStateUnreadable(t *testing.T) {
 		{"graphql_call_fails", failing(rsStageGraphQL, boom), rsUnreadable(UnreadableCall, rsHead)},
 		{"reviews_call_fails", failing(rsStageReviews, boom), rsUnreadable(UnreadableCall, rsHead)},
 		{"output_over_the_cap", failing(rsStageGraphQL, cmdrunner.ErrOutputTooLarge), rsUnreadable(UnreadableLimit, rsHead)},
-		{"graphql_response_over_max_bytes", with(rsStageGraphQL, whole(strings.Repeat(" ", maxResponseBytes+1))), rsUnreadable(UnreadableLimit, rsHead)},
+		{"graphql_response_over_max_bytes", small(with(rsStageGraphQL, whole(strings.Repeat(" ", testResponseCap+1)))), rsUnreadable(UnreadableLimit, rsHead)},
 
 		// The user and the head.
 		{"user_login_outside_the_grammar", with(rsStageUser, bad(rsUser, "bad name")), rsUnreadable(UnreadableRejected, rsHead)},
@@ -615,14 +619,18 @@ func TestReviewStateReadBounds(t *testing.T) {
 		}, rsUnreadable(UnreadableRejected, rsHead)},
 		{"user_response_over_max_bytes", func(t *testing.T) []cmdrunnertestutil.Step {
 			in := rsInput{stop: rsStageUser}
-			in.edit = map[string]func(testing.TB, string) string{rsStageUser: func(testing.TB, string) string { return strings.Repeat(" ", maxResponseBytes+1) }}
+			in.edit = map[string]func(testing.TB, string) string{rsStageUser: func(testing.TB, string) string { return strings.Repeat(" ", testResponseCap+1) }}
 			return in.steps(t)
 		}, rsUnreadable(UnreadableLimit, rsHead)},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := runReviewStateSteps(t.Context(), t, tc.steps(t)); !reflect.DeepEqual(got, tc.want) {
+			run := runReviewStateSteps
+			if tc.name == "user_response_over_max_bytes" {
+				run = runReviewStateStepsSmallCapDefault
+			}
+			if got := run(t.Context(), t, tc.steps(t)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("state = %s\nwant    %s", mustJSON(t, got), mustJSON(t, tc.want))
 			}
 		})

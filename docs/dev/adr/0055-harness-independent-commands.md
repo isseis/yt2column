@@ -35,7 +35,6 @@
 - **アダプタの分離と決定的な判別:** ハーネス固有のツール呼び出し・モデル検証・一時領域・タイマー・サンドボックス規則は、Claude Code 用と Antigravity 用の 2 つのハーネスのアダプタ文書に切り出す。実行中のハーネスは、セッションで利用可能な組み込みツールの有無によって決定的に判別する。
   - **理由:** ハーネスごとの制約（Antigravity でモデル固定や `invoke_subagent` の 4 段階列挙にない中間モデル（`standard` 役割の `gemini-4-neon-medium` 等）の指定に `swarm` と終了時の `kill` が必要なこと、タイマーにシェルの `sleep` ではなく `schedule` を使うこと、通知ツールがないときは最終報告を使うこと）を本体に混ぜずに守らせるためである。
 - **OpenCode の範囲:** OpenCode 用の汎用サブエージェントアダプタは新設せず、現行の運用範囲（`/runpr` と実装モデル要件が `low`（[ADR-0042](0042-implementation-model-tiers.md)）の `/runplan`）を維持する。モデル固定ワーカーを呼べない箇所では、各手順の規則（エスカレーションは安全側の `ask`、上位モデルのレビューは停止、クロスチェックの部分レビューは `not run` の記録）に従う。ただし `/runpr` のマージの前のクロスチェックは、決定 6 に従う。
-  - **食い違い:** 今のコマンドの定義（`.claude/commands/runpr.md` のステップ 3 の「Merge gate」、`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）は、OpenCode でも `not run agent-cannot-call` を記録して進む。決定に合わせるのは [#1427](https://github.com/isseis/yt2column/issues/1427) である。
   - **理由:** 現在の運用で使っていない機能を足さないためである（[CLAUDE.md](../../../CLAUDE.md) の「Key Design Patterns」の YAGNI）。
 
 ### 2. Antigravity からの呼び出しの入口と `chief` の境界

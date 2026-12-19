@@ -681,12 +681,13 @@ func TestStaffRecordsRejectOtherForms(t *testing.T) {
 			a.Model = "DeepSeek V4.1"
 			a.Effort = "high low"
 		},
-		"branch with a line": func(a *AssignmentStart) { a.Branch = "b\nx" },
-		"effort with a tab":  func(a *AssignmentStart) { a.Effort = "\thigh" },
-		"version":            func(a *AssignmentStart) { a.Version = 2 },
-		"effort":             func(a *AssignmentStart) { a.Effort = "" },
-		"no PR is accepted":  nil,
-		"fixpr has no class": nil,
+		"branch with a line":                    func(a *AssignmentStart) { a.Branch = "b\nx" },
+		"effort with a tab":                     func(a *AssignmentStart) { a.Effort = "\thigh" },
+		"version":                               func(a *AssignmentStart) { a.Version = 2 },
+		"effort":                                func(a *AssignmentStart) { a.Effort = "" },
+		"no PR is accepted":                     nil,
+		"fixpr has no class":                    nil,
+		"merge gate command of its step's name": nil,
 	}
 	for name, change := range starts {
 		a := validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)
@@ -700,6 +701,10 @@ func TestStaffRecordsRejectOtherForms(t *testing.T) {
 		case "fixpr has no class":
 			a = validAssignmentStart(testStaffRunID, 1, WorkflowStepFixpr)
 			a.Class = nil
+		case "merge gate command of its step's name":
+			// The step's name and its command's name are kept apart.
+			a = validAssignmentStart(testStaffRunID, 1, WorkflowStepRunprMergeGate)
+			a.Command = WorkflowStepRunprMergeGate.Name()
 		default:
 			change(&a)
 		}

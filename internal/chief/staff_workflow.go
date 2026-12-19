@@ -2,6 +2,7 @@ package chief
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprguard"
@@ -43,6 +44,10 @@ const (
 	WorkflowStepRunpr
 	// WorkflowStepFixpr sends /fixpr.
 	WorkflowStepFixpr
+	// WorkflowStepRunprMergeGate sends the staff /runpr to the
+	// runpr-merge-gate row after a step ended with
+	// AssignmentOutcomeNoThreadsUnasked.
+	WorkflowStepRunprMergeGate
 )
 
 // Name names the step in the records, "" for the point before the first
@@ -53,6 +58,8 @@ func (s WorkflowStep) Name() string {
 		return "runpr"
 	case WorkflowStepFixpr:
 		return "fixpr"
+	case WorkflowStepRunprMergeGate:
+		return "runpr_merge_gate"
 	default:
 		return ""
 	}
@@ -60,7 +67,7 @@ func (s WorkflowStep) Name() string {
 
 // parseWorkflowStep returns the step an assignment record names.
 func parseWorkflowStep(name string) (WorkflowStep, bool) {
-	for _, s := range []WorkflowStep{WorkflowStepRunpr, WorkflowStepFixpr} {
+	for _, s := range []WorkflowStep{WorkflowStepRunpr, WorkflowStepFixpr, WorkflowStepRunprMergeGate} {
 		if s.Name() == name {
 			return s, true
 		}
@@ -84,6 +91,11 @@ const (
 	AssignmentOutcomeThreads
 	// AssignmentOutcomeNoThreads is an open PR with no unresolved thread.
 	AssignmentOutcomeNoThreads
+	// AssignmentOutcomeNoThreadsUnasked is an open PR with no unresolved
+	// thread, after an assignment sent to an agent whose harness cannot
+	// launch the merge gate's worker of either role, during which staff
+	// wrote no wait record.
+	AssignmentOutcomeNoThreadsUnasked
 )
 
 // Name names the outcome in the records.
@@ -97,6 +109,8 @@ func (o AssignmentOutcome) Name() string {
 		return "threads"
 	case AssignmentOutcomeNoThreads:
 		return "no_threads"
+	case AssignmentOutcomeNoThreadsUnasked:
+		return "no_threads_unasked"
 	default:
 		return "unreadable"
 	}
@@ -105,7 +119,7 @@ func (o AssignmentOutcome) Name() string {
 // parseAssignmentOutcome returns the read outcome an assignment record
 // names; "unreadable" is no outcome a record keeps.
 func parseAssignmentOutcome(name string) (AssignmentOutcome, bool) {
-	for _, o := range []AssignmentOutcome{AssignmentOutcomeMerged, AssignmentOutcomeClosed, AssignmentOutcomeThreads, AssignmentOutcomeNoThreads} {
+	for _, o := range []AssignmentOutcome{AssignmentOutcomeMerged, AssignmentOutcomeClosed, AssignmentOutcomeThreads, AssignmentOutcomeNoThreads, AssignmentOutcomeNoThreadsUnasked} {
 		if o.Name() == name {
 			return o, true
 		}
@@ -206,12 +220,14 @@ const (
 	RouteSourceClass
 )
 
-// StepSpec declares what one step sends and where it sends it. Only
-// runprWorkflow makes one (guardedTypes).
+// StepSpec declares what one step sends, where it sends it, and how long an
+// assignment of the step may take, without the time it stops on a question.
+// Only runprWorkflow makes one (guardedTypes).
 type StepSpec struct {
 	command paneinput.CommandKind
 	source  RouteSource
 	row     paneinput.RouteKey // used only when source is RouteSourceRow
+	wait    time.Duration
 }
 
 // errStaffWorkflow reports a step, a row, or a class the workflow cannot use:
@@ -243,7 +259,7 @@ func (s StepSpec) RouteKey(class fixprroute.Class) (paneinput.RouteKey, error) {
 func (s StepSpec) Command(pr fixprguard.PRNumber, route paneinput.RouteKey) (paneinput.Command, error) {
 	switch s.command {
 	case paneinput.CommandRunpr:
-		return paneinput.NewStaffRunpr(pr)
+		return paneinput.NewStaffRunpr(pr, route)
 	case paneinput.CommandFixpr:
 		return paneinput.NewFixpr(pr, route)
 	default:
@@ -297,32 +313,57 @@ type StaffWorkflow struct {
 // sends at most.
 const fixprCap = 3
 
+// The waits of each step's assignment, without the time stopped on a
+// question: a /fixpr, a /runpr of the runpr row, and a /runpr of the
+// runpr-merge-gate row, which adds the merge gate's worker, the build checks
+// of its fixes, its record, and the CI of the new head to a /runpr.
+const (
+	staffFixprWait          = 60 * time.Minute
+	staffRunprWait          = 120 * time.Minute
+	staffRunprMergeGateWait = 240 * time.Minute
+)
+
 // runprWorkflow declares the runpr workflow: /fixpr while threads are left,
-// the staff /runpr when none are, and the end when the PR is merged or
-// closed.
+// the staff /runpr when none are, the staff /runpr to the runpr-merge-gate
+// row once after a /runpr of the runpr row that ended with no thread and no
+// question, and the end when the PR is merged or closed.
 func runprWorkflow() StaffWorkflow {
 	end := Transition{kind: TransitionEnd}
 	toRunpr := Transition{kind: TransitionNext, next: WorkflowStepRunpr}
 	toFixpr := Transition{kind: TransitionNext, next: WorkflowStepFixpr}
+	toCappedFixpr := Transition{kind: TransitionNext, next: WorkflowStepFixpr, capLimit: fixprCap, capStop: StaffStopFixprCap}
+	noMerge := Transition{kind: TransitionStop, stop: StaffStopRunprNoMerge}
 	return StaffWorkflow{
 		kind: WorkflowRunpr,
 		steps: map[WorkflowStep]StepSpec{
-			WorkflowStepRunpr: {command: paneinput.CommandRunpr, source: RouteSourceRow, row: paneinput.RouteRunpr},
-			WorkflowStepFixpr: {command: paneinput.CommandFixpr, source: RouteSourceClass},
+			WorkflowStepRunpr:          {command: paneinput.CommandRunpr, source: RouteSourceRow, row: paneinput.RouteRunpr, wait: staffRunprWait},
+			WorkflowStepFixpr:          {command: paneinput.CommandFixpr, source: RouteSourceClass, wait: staffFixprWait},
+			WorkflowStepRunprMergeGate: {command: paneinput.CommandRunpr, source: RouteSourceRow, row: paneinput.RouteRunprMergeGate, wait: staffRunprMergeGateWait},
 		},
+		// The start lists no AssignmentOutcomeNoThreadsUnasked: with no
+		// assignment it is never read, and a pair the table does not list
+		// stops as unreadable. After the runpr-merge-gate step no outcome
+		// leads to that step again.
 		table: map[stepOutcome]Transition{
-			{WorkflowStepNone, AssignmentOutcomeMerged}:     end,
-			{WorkflowStepNone, AssignmentOutcomeClosed}:     end,
-			{WorkflowStepNone, AssignmentOutcomeThreads}:    toFixpr,
-			{WorkflowStepNone, AssignmentOutcomeNoThreads}:  toRunpr,
-			{WorkflowStepFixpr, AssignmentOutcomeMerged}:    end,
-			{WorkflowStepFixpr, AssignmentOutcomeClosed}:    end,
-			{WorkflowStepFixpr, AssignmentOutcomeThreads}:   {kind: TransitionStop, stop: StaffStopThreadsLeft},
-			{WorkflowStepFixpr, AssignmentOutcomeNoThreads}: toRunpr,
-			{WorkflowStepRunpr, AssignmentOutcomeMerged}:    end,
-			{WorkflowStepRunpr, AssignmentOutcomeClosed}:    end,
-			{WorkflowStepRunpr, AssignmentOutcomeThreads}:   {kind: TransitionNext, next: WorkflowStepFixpr, capLimit: fixprCap, capStop: StaffStopFixprCap},
-			{WorkflowStepRunpr, AssignmentOutcomeNoThreads}: {kind: TransitionStop, stop: StaffStopRunprNoMerge},
+			{WorkflowStepNone, AssignmentOutcomeMerged}:                     end,
+			{WorkflowStepNone, AssignmentOutcomeClosed}:                     end,
+			{WorkflowStepNone, AssignmentOutcomeThreads}:                    toFixpr,
+			{WorkflowStepNone, AssignmentOutcomeNoThreads}:                  toRunpr,
+			{WorkflowStepFixpr, AssignmentOutcomeMerged}:                    end,
+			{WorkflowStepFixpr, AssignmentOutcomeClosed}:                    end,
+			{WorkflowStepFixpr, AssignmentOutcomeThreads}:                   {kind: TransitionStop, stop: StaffStopThreadsLeft},
+			{WorkflowStepFixpr, AssignmentOutcomeNoThreads}:                 toRunpr,
+			{WorkflowStepFixpr, AssignmentOutcomeNoThreadsUnasked}:          toRunpr,
+			{WorkflowStepRunpr, AssignmentOutcomeMerged}:                    end,
+			{WorkflowStepRunpr, AssignmentOutcomeClosed}:                    end,
+			{WorkflowStepRunpr, AssignmentOutcomeThreads}:                   toCappedFixpr,
+			{WorkflowStepRunpr, AssignmentOutcomeNoThreads}:                 noMerge,
+			{WorkflowStepRunpr, AssignmentOutcomeNoThreadsUnasked}:          {kind: TransitionNext, next: WorkflowStepRunprMergeGate},
+			{WorkflowStepRunprMergeGate, AssignmentOutcomeMerged}:           end,
+			{WorkflowStepRunprMergeGate, AssignmentOutcomeClosed}:           end,
+			{WorkflowStepRunprMergeGate, AssignmentOutcomeThreads}:          toCappedFixpr,
+			{WorkflowStepRunprMergeGate, AssignmentOutcomeNoThreads}:        noMerge,
+			{WorkflowStepRunprMergeGate, AssignmentOutcomeNoThreadsUnasked}: noMerge,
 		},
 	}
 }

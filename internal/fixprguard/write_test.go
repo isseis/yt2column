@@ -848,7 +848,7 @@ func TestAppendPRRejects(t *testing.T) {
 	failed.Err = &cmdrunner.ExitError{Code: ghExitFailure, Stderr: []byte(marker)}
 	for name, view := range map[string]cmdrunnertestutil.Step{
 		"view_fails":    failed,
-		"over_response": viewBodyStep(`{"body":"` + marker + strings.Repeat("a", maxResponseBytes) + `"}`),
+		"over_response": viewBodyStep(`{"body":"` + marker + strings.Repeat("a", testResponseCap) + `"}`),
 		"body_missing":  viewBodyStep(`{"title":"` + marker + `"}`),
 		"body_null":     viewBodyStep(`{"body":null,"title":"` + marker + `"}`),
 		"body_number":   viewBodyStep(`{"body":1,"title":"` + marker + `"}`),
@@ -857,7 +857,11 @@ func TestAppendPRRejects(t *testing.T) {
 	} {
 		t.Run("view/"+name, func(t *testing.T) {
 			t.Parallel()
-			g, _ := newTestGitHub(t, view)
+			newGH := newTestGitHub
+			if name == "over_response" {
+				newGH = newTestGitHubSmallCap
+			}
+			g, _ := newGH(t, view)
 			err := g.AppendPR(t.Context(), appendRequest(t, appended))
 			if !errors.Is(err, ErrResponseRejected) || strings.Contains(err.Error(), marker) {
 				t.Errorf("AppendPR = %v, want ErrResponseRejected without the response", err)

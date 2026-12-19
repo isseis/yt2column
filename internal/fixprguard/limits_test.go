@@ -65,6 +65,7 @@ type limitsCase struct {
 	out        string // interaction-limits output
 	outErr     error
 	expired    bool // run with a context whose deadline has passed
+	smallCap   bool // run on a GitHub whose response cap is testResponseCap
 	want       InteractionLimitsInfo
 }
 
@@ -88,7 +89,11 @@ func (tc limitsCase) steps() []cmdrunnertestutil.Step {
 
 func runLimits(t *testing.T, tc limitsCase) InteractionLimitsInfo {
 	t.Helper()
-	g, _ := newTestGitHub(t, tc.steps()...)
+	newGH := newTestGitHub
+	if tc.smallCap {
+		newGH = newTestGitHubSmallCap
+	}
+	g, _ := newGH(t, tc.steps()...)
 	ctx := t.Context()
 	if tc.expired {
 		var cancel context.CancelFunc
@@ -212,7 +217,7 @@ func limitsCases() []limitsCase {
 		{name: "status_204", out: includedOutput(204, []string{"Date: " + limitsNow}, ""), want: unverifiableStatus(204)},
 		{name: "no_empty_line", out: "HTTP/2.0 200 OK\nDate: " + limitsNow + "\r\n", want: unverifiable(UnverifiableOutputForm)},
 		{name: "no_status_line", out: "{}", want: unverifiable(UnverifiableOutputForm)},
-		{name: "output_over_size_cap", out: ok(strings.Repeat(" ", maxResponseBytes)), want: unverifiable(UnverifiableOutputForm)},
+		{name: "output_over_size_cap", out: ok(strings.Repeat(" ", testResponseCap)), smallCap: true, want: unverifiable(UnverifiableOutputForm)},
 		{name: "date_missing", out: includedOutput(200, []string{"Content-Length: 2"}, noLimitBody), want: unverifiable(UnverifiableDate)},
 		{name: "date_twice", out: includedOutput(200, []string{"Date: " + limitsNow, "Date: " + limitsNow}, noLimitBody), want: unverifiable(UnverifiableDate)},
 		{name: "date_joined", out: limitsOK(limitsNow+", "+limitsNow, noLimitBody), want: unverifiable(UnverifiableDate)},
@@ -328,7 +333,7 @@ func TestInteractionStateText(t *testing.T) {
 // InteractionLimits itself returns no error, so this checks the stage.
 func TestLimitsStageErrors(t *testing.T) {
 	t.Parallel()
-	_, failure := parseLimitsResponse([]byte(limitsOK(limitsNow, `null`)))
+	_, failure := parseLimitsResponse([]byte(limitsOK(limitsNow, `null`)), maxResponseBytes)
 	if failure == nil || !errors.Is(failure, ErrResponseRejected) {
 		t.Errorf("parseLimitsResponse = %v, want ErrResponseRejected", failure)
 	}

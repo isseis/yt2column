@@ -18,6 +18,7 @@ import (
 	"github.com/isseis/yt2column/internal/cachelock"
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/harnessmapping"
 )
 
 // The staff tests run one at a time, never in parallel with other tests: a
@@ -656,14 +657,42 @@ func TestStaffNextAssignmentOutcomeStops(t *testing.T) {
 			t.Errorf("assignments = %+v", as)
 		}
 	})
+	// An OpenCode /runpr that ends with no question goes on to the
+	// runpr_merge_gate step (TestStaffNextMergeGateFlow); one that stopped
+	// on a question, which leaves a wait record, stops.
 	t.Run("runpr without a merge", func(t *testing.T) {
 		w := newStaffWorld(t)
 		deps := w.finish()
 		w.start(deps)
 		run := w.active(deps).Run
-		w.onSleep = w.finishAfter(w.opencode, time.Minute+30*time.Second, nil)
+		polls := 0
+		w.onSleep = func(_ time.Time, d time.Duration) {
+			if d == staffPollInterval && w.opencode.Status == "working" {
+				if polls++; polls == 3 {
+					w.question(w.opencode)
+				}
+			}
+		}
+		if out := staffNextOK(t, deps); out.Kind != StaffNextWaitingHuman {
+			t.Fatalf("the question = %+v", out)
+		}
+		polls = 0
+		w.onSleep = func(_ time.Time, d time.Duration) {
+			if d != staffPollInterval {
+				return
+			}
+			switch polls++; polls {
+			case 1:
+				w.opencode.Status, w.opencode.Seq = "working", w.opencode.Seq+1
+			case 3:
+				w.idle(w.opencode)
+			}
+		}
 		out := staffNextOK(t, deps)
 		requireStop(t, w, deps, run, out, StaffStopRunprNoMerge, true)
+		if out.Outcome != AssignmentOutcomeNoThreads {
+			t.Errorf("outcome = %s, want no_threads", out.Outcome.Name())
+		}
 	})
 }
 
@@ -705,6 +734,27 @@ func TestStaffNextTimeouts(t *testing.T) {
 				}
 			})
 		}
+	}
+	// The runpr_merge_gate step, reached from the OpenCode /runpr.
+	for _, past := range []bool{false, true} {
+		t.Run(fmt.Sprintf("runpr_merge_gate past %t", past), func(t *testing.T) {
+			w := newStaffWorld(t)
+			deps := w.finish()
+			run := runOpenCodeRunpr(t, w, deps)
+			polls := limitPolls(designMergeGateWait)
+			if past {
+				polls++
+			}
+			w.onSleep = w.finishAtPoll(w.claude, polls, func() { w.state = "MERGED" })
+			out := staffNextOK(t, deps)
+			if past {
+				requireStop(t, w, deps, run, out, StaffStopTimeout, false)
+				return
+			}
+			if out.Kind != StaffNextEnded || out.Step != WorkflowStepRunprMergeGate {
+				t.Errorf("an assignment that ended at the limit: %+v; want the workflow ended", out)
+			}
+		})
 	}
 	for _, past := range []bool{false, true} {
 		t.Run("before the send", func(t *testing.T) {
@@ -854,6 +904,7 @@ const (
 	designBeforeSendWait = 30 * time.Minute
 	designFixprWait      = 60 * time.Minute
 	designRunprWait      = 120 * time.Minute
+	designMergeGateWait  = 240 * time.Minute
 )
 
 // TestStaffNextRunning checks that staff-next and staff-release do nothing
@@ -1081,5 +1132,100 @@ func TestHerdrStreak(t *testing.T) {
 	}
 	if !s.fail() {
 		t.Fatal("a failure past the limit did not reach it")
+	}
+}
+
+// mappingTable parses a "Harness model mapping" section with rows, each a
+// table row of the section, as harnessmapping.Parse reads _context.md.
+func mappingTable(t *testing.T, rows ...string) harnessmapping.Table {
+	t.Helper()
+	doc := "# Project Context\n\n### Harness model mapping\n\n" +
+		"| Harness | Role | Launch | Model | Verification pattern |\n|---|---|---|---|---|\n" +
+		"| `Claude Code` | `high` | `agent` | `opus` | `claude-opus-*` |\n" +
+		strings.Join(rows, "") + "\n### Next\n"
+	table, err := harnessmapping.Parse([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return table
+}
+
+// TestOpenPROutcome checks each case of the outcome of an open PR: threads,
+// the start of a run, an agent whose harness launches the merge gate's
+// workers of both roles, each way a harness cannot, the wait record of the
+// last assignment and the ones that do not count, and what cannot be read.
+func TestOpenPROutcome(t *testing.T) {
+	t.Parallel()
+	const (
+		ocCross      = "| `OpenCode` | `cross-check` | `none` | `fable` | `-` |\n"
+		ocLight      = "| `OpenCode` | `cross-check-light` | `none` | `opus` | `-` |\n"
+		ocLightAgent = "| `OpenCode` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |\n"
+		ocCrossAgent = "| `OpenCode` | `cross-check` | `agent` | `fable` | `claude-fable-*` |\n"
+		ocLightSwarm = "| `OpenCode` | `cross-check-light` | `swarm` | `opus` | `claude-opus-*` |\n"
+		ccCross      = "| `Claude Code` | `cross-check` | `agent` | `fable` | `claude-fable-*` |\n"
+		ccLight      = "| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |\n"
+	)
+	assign := func(seq int, agent string) Assignment {
+		a := validAssignmentStart(testStaffRunID, seq, WorkflowStepRunpr)
+		a.Agent = agent
+		return Assignment{Start: a}
+	}
+	opencode := []Assignment{assign(1, "claude_code"), assign(2, "opencode")}
+	wait := func(phase string, seq int) StaffWait {
+		w := validStaffWait(testStaffRunID, 1, staffTestTime)
+		w.Phase, w.Assignment = phase, &seq
+		return w
+	}
+	noRead := errors.New("no read")
+	for name, tc := range map[string]struct {
+		threads int
+		assigns []Assignment
+		rows    []string
+		waits   []StaffWait
+		mapErr  error
+		waitErr error
+		want    AssignmentOutcome
+		wantErr error
+	}{
+		"threads":                              {threads: 1, assigns: opencode, want: AssignmentOutcomeThreads},
+		"the start of a run":                   {want: AssignmentOutcomeNoThreads},
+		"claude code launches both":            {assigns: []Assignment{assign(1, "claude_code")}, rows: []string{ccCross, ccLight}, want: AssignmentOutcomeNoThreads},
+		"opencode launches both":               {assigns: opencode, rows: []string{ocCrossAgent, ocLightSwarm}, want: AssignmentOutcomeNoThreads},
+		"both rows missing":                    {assigns: opencode, rows: []string{ccCross, ccLight}, want: AssignmentOutcomeNoThreadsUnasked},
+		"one row missing":                      {assigns: opencode, rows: []string{ocCrossAgent}, want: AssignmentOutcomeNoThreadsUnasked},
+		"both rows none":                       {assigns: opencode, rows: []string{ocCross, ocLight}, want: AssignmentOutcomeNoThreadsUnasked},
+		"one none, one swarm":                  {assigns: opencode, rows: []string{ocCross, ocLightSwarm}, want: AssignmentOutcomeNoThreadsUnasked},
+		"one agent, one none":                  {assigns: opencode, rows: []string{ocCrossAgent, ocLight}, want: AssignmentOutcomeNoThreadsUnasked},
+		"a question during it":                 {assigns: opencode, waits: []StaffWait{wait(staffWaitAssignmentEnd, 2)}, want: AssignmentOutcomeNoThreads},
+		"a question during another":            {assigns: opencode, waits: []StaffWait{wait(staffWaitAssignmentEnd, 1)}, want: AssignmentOutcomeNoThreadsUnasked},
+		"a question before its send":           {assigns: opencode, waits: []StaffWait{wait(staffWaitBeforeSend, 2)}, want: AssignmentOutcomeNoThreadsUnasked},
+		"the table cannot be read":             {assigns: opencode, mapErr: noRead, wantErr: errOutcomeMapping},
+		"an agent of no harness":               {assigns: []Assignment{assign(1, "antigravity")}, wantErr: errOutcomeRecords},
+		"the waits cannot be read":             {assigns: opencode, waitErr: noRead, wantErr: errOutcomeRecords},
+		"a ready harness reads no waits":       {assigns: []Assignment{assign(1, "claude_code")}, rows: []string{ccCross, ccLight}, waitErr: noRead, want: AssignmentOutcomeNoThreads},
+		"threads read neither table nor waits": {threads: 2, assigns: opencode, mapErr: noRead, waitErr: noRead, want: AssignmentOutcomeThreads},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			src := outcomeSources{
+				mapping: func() (harnessmapping.Table, error) {
+					if tc.mapErr != nil {
+						return harnessmapping.Table{}, tc.mapErr
+					}
+					return mappingTable(t, tc.rows...), nil
+				},
+				waits: func() ([]StaffWait, error) { return tc.waits, tc.waitErr },
+			}
+			got, err := openPROutcome(tc.threads, tc.assigns, src)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) || got != AssignmentOutcomeUnreadable {
+					t.Errorf("openPROutcome = %s, %v; want unreadable, %v", got.Name(), err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Errorf("openPROutcome = %s, %v; want %s", got.Name(), err, tc.want.Name())
+			}
+		})
 	}
 }

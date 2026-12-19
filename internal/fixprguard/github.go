@@ -31,6 +31,10 @@ const (
 type GitHub struct {
 	run       cmdrunner.InputRunner
 	reviewers Reviewers
+	// responseCap is the longest single GitHub response, in bytes, this value
+	// accepts. Only the constructors set it (to maxResponseBytes); a GitHub
+	// built any other way has 0 and rejects every non-empty response.
+	responseCap int
 }
 
 // NewGitHub fails when reviewers is not usable, so a missing --reviewer stops
@@ -42,7 +46,7 @@ func NewGitHub(run cmdrunner.InputRunner, reviewers Reviewers) (*GitHub, error) 
 	if !reviewers.usable() {
 		return nil, fmt.Errorf("%w: reviewer list", ErrInvalidInput)
 	}
-	return &GitHub{run: run, reviewers: reviewers}, nil
+	return &GitHub{run: run, reviewers: reviewers, responseCap: maxResponseBytes}, nil
 }
 
 // NewGitHubWithoutReviewer returns a GitHub for the calls that judge no
@@ -54,7 +58,7 @@ func NewGitHubWithoutReviewer(run cmdrunner.InputRunner) (*GitHub, error) {
 	if run == nil {
 		return nil, fmt.Errorf("%w: no runner", ErrInvalidInput)
 	}
-	return &GitHub{run: run}, nil
+	return &GitHub{run: run, responseCap: maxResponseBytes}, nil
 }
 
 // requireReviewer guards every call that judges threads.
@@ -165,7 +169,7 @@ func (g *GitHub) Head(ctx context.Context, pr PRNumber) (HeadInfo, error) {
 	if err != nil {
 		return HeadInfo{}, ghFailure("pr view", err)
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > g.responseCap {
 		return HeadInfo{}, rejected("response size")
 	}
 	obj, err := strictjson.ParseObject(out)
@@ -195,7 +199,7 @@ func (g *GitHub) Head(ctx context.Context, pr PRNumber) (HeadInfo, error) {
 
 // prViewString reads one string member, field, of gh pr view <PR> --json
 // <field>. The response must be one strict JSON object, within
-// maxResponseBytes, whose field member is present and a string (an empty one
+// the response cap of g, whose field member is present and a string (an empty one
 // included); anything else, and a failed gh, is ErrResponseRejected naming the
 // rule only.
 func (g *GitHub) prViewString(ctx context.Context, pr PRNumber, field string) (string, error) {
@@ -203,7 +207,7 @@ func (g *GitHub) prViewString(ctx context.Context, pr PRNumber, field string) (s
 	if err != nil {
 		return "", ghFailure("pr view", err)
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > g.responseCap {
 		return "", rejected("response size")
 	}
 	obj, err := strictjson.ParseObject(out)
@@ -254,7 +258,7 @@ func (g *GitHub) currentPRDigits(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", ghFailure("pr view", err)
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > g.responseCap {
 		return "", rejected("response size")
 	}
 	obj, err := strictjson.ParseObject(out)

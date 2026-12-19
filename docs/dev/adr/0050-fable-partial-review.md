@@ -156,7 +156,6 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
     -   **staff：** staff の `/runpr` も同じく止まり、staff が Claude Code の pane へ `/runpr` を送る（[ADR-0058](0058-staff-workflow.md) の決定 10）。
     -   **仕様：** [0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md) の F-001・F-002 が持ち、実装の後は `runpr.md` のステップ 3 の「Merge gate」が持つ。
 -   **理由：**
-    -   **食い違い：** 今のコマンドの定義（`.claude/commands/runpr.md` のステップ 3 の「Merge gate」、`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）は、起動できない文脈でも `not run agent-cannot-call` を記録して進む。決定に合わせるのは [#1427](https://github.com/isseis/yt2column/issues/1427) である。
     -   **止める理由：** 記録して進む形では、ふだん OpenCode で走る `/runpr` で、PR を作成した後の修正のラウンドの範囲が必ず見られないまま残る。CodeRabbit が Web でレビューした 24 PR では、9 PR に `not run` の範囲があり、そこで CodeRabbit が指摘し、直しにつながったものが 11〜12 件あった。issue #1427 によれば CodeRabbit の PR レビューには 1 時間 5 回の上限があり、マージの質問で PR レビューを勧めても穴を埋めきれない（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）。
     -   **退けた理由への答え：** 決定 8 がこの形を退けた 2 つの理由のうち、「ほぼすべての PR で止まる」は上の 24 PR の件数を根拠に受け入れ、staff の Claude Code への送信で人の手間を抑える。「引き継ぎ先でも `not run` なら抜け出せない」は、Claude Code での `not run` では止まらないことで避ける。
     -   **記録しない理由：** `not run agent-cannot-call` の記録は範囲を見たものに数えないので、作っても次の判定は変わらず、push と CI が 1 回増えるだけである。この文脈で理由を誤って記録することもなくなる。

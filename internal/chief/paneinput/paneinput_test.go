@@ -250,32 +250,40 @@ func TestCommandText(t *testing.T) {
 }
 
 // TestNewStaffRunpr checks the staff /runpr: it types the PR with --staff,
-// goes by the runpr row as chief's /runpr does, gives the argument
-// ParseRunprArg reads as staff mode, and needs a PR.
+// goes by the routing row it was built with, which is the runpr row or the
+// runpr-merge-gate row and no other, gives the argument ParseRunprArg reads
+// as staff mode, and needs a PR.
 func TestNewStaffRunpr(t *testing.T) {
-	c, err := paneinput.NewStaffRunpr(mustPR(t, "870"))
-	if err != nil {
-		t.Fatal(err)
+	for _, route := range []paneinput.RouteKey{paneinput.RouteRunpr, paneinput.RouteRunprMergeGate} {
+		c, err := paneinput.NewStaffRunpr(mustPR(t, "870"), route)
+		if err != nil {
+			t.Fatalf("route %d: %v", route, err)
+		}
+		prompt, err := paneinput.TypeCommand(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text, err := prompt.Text(); err != nil || text != "/runpr 870 --staff" {
+			t.Errorf("route %d: typed %q, %v; want /runpr 870 --staff", route, text, err)
+		}
+		if c.Route() != route {
+			t.Errorf("Route() = %d, want %d", c.Route(), route)
+		}
+		kind, arg, err := c.Parts()
+		if err != nil || kind != paneinput.CommandRunpr || arg != "870 --staff" {
+			t.Fatalf("Parts() = %d, %q, %v; want runpr and 870 --staff", kind, arg, err)
+		}
+		if parsed, err := paneinput.ParseRunprArg(arg); err != nil || parsed.Mode() != paneinput.RunprModeStaff || parsed.PR() != mustPR(t, "870") {
+			t.Errorf("ParseRunprArg(%q) = %+v, %v; want PR 870 in staff mode", arg, parsed, err)
+		}
 	}
-	prompt, err := paneinput.TypeCommand(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if text, err := prompt.Text(); err != nil || text != "/runpr 870 --staff" {
-		t.Errorf("typed %q, %v; want /runpr 870 --staff", text, err)
-	}
-	if c.Route() != paneinput.RouteRunpr {
-		t.Errorf("Route() = %d, want the runpr row", c.Route())
-	}
-	kind, arg, err := c.Parts()
-	if err != nil || kind != paneinput.CommandRunpr || arg != "870 --staff" {
-		t.Fatalf("Parts() = %d, %q, %v; want runpr and 870 --staff", kind, arg, err)
-	}
-	if parsed, err := paneinput.ParseRunprArg(arg); err != nil || parsed.Mode() != paneinput.RunprModeStaff || parsed.PR() != mustPR(t, "870") {
-		t.Errorf("ParseRunprArg(%q) = %+v, %v; want PR 870 in staff mode", arg, parsed, err)
-	}
-	if _, err := paneinput.NewStaffRunpr(fixprguard.PRNumber{}); !errors.Is(err, paneinput.ErrInvalid) {
+	if _, err := paneinput.NewStaffRunpr(fixprguard.PRNumber{}, paneinput.RouteRunpr); !errors.Is(err, paneinput.ErrInvalid) {
 		t.Errorf("without a PR: error = %v, want ErrInvalid", err)
+	}
+	for _, route := range []paneinput.RouteKey{paneinput.RouteUnknown, paneinput.RouteMergemain, paneinput.RouteFixprHigh} {
+		if c, err := paneinput.NewStaffRunpr(mustPR(t, "870"), route); !errors.Is(err, paneinput.ErrInvalid) {
+			t.Errorf("route %d: NewStaffRunpr = %+v, %v; want ErrInvalid", route, c, err)
+		}
 	}
 }
 
@@ -544,12 +552,14 @@ func TestRelayKeysFromNumbersOnly(t *testing.T) {
 	}
 }
 
-// TestRouteKeysAreTheTwelveRows checks the list of route keys the routing
-// table must have a row for: the seven task rows and the five /fixpr rows.
-func TestRouteKeysAreTheTwelveRows(t *testing.T) {
+// TestRouteKeysAreTheThirteenRows checks the list of route keys the routing
+// table must have a row for: the seven task rows, the row of the /runpr staff
+// sends after a stopped /runpr, and the five /fixpr rows.
+func TestRouteKeysAreTheThirteenRows(t *testing.T) {
 	want := []paneinput.RouteKey{
 		paneinput.RouteTaskDocuments, paneinput.RouteRunplanHigh, paneinput.RouteRunplanStandardReview,
-		paneinput.RouteRunplanLow, paneinput.RouteRunplanTakeover, paneinput.RouteRunpr, paneinput.RouteMergemain,
+		paneinput.RouteRunplanLow, paneinput.RouteRunplanTakeover, paneinput.RouteRunpr, paneinput.RouteRunprMergeGate,
+		paneinput.RouteMergemain,
 		paneinput.RouteFixprDocuments, paneinput.RouteFixprHigh, paneinput.RouteFixprStandardReview,
 		paneinput.RouteFixprLow, paneinput.RouteFixprOther,
 	}

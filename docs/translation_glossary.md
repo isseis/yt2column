@@ -226,12 +226,14 @@
 | ワークフローの手順 | workflow step | ワークフローを構成する 1 つ 1 つの単位。どのエージェントとモデルが実行するか、送るコマンド、次の手順へ進む条件を定義に持つ。文脈で明らかなら「手順」と書く。計画書の「ステップ」、`ArticleWriter` の「工程」、パイプラインの「ステージ」とは別の語である（0149 要件定義書） |
 | 依頼 | assignment | staff がワーカーへ送る、ワークフローの手順の 1 回分の実行。手順は定義、依頼はその実行の 1 回で、送り直しややり直しは同じ手順の新しい依頼になる。PR レビューの依頼（依頼のコメント）とは別のもので、紛れるときは「ワーカーへの依頼」と書く。英語では HTTP のリクエスト（request）と区別して assignment と書く（0149 要件定義書） |
 | 依頼の記録 | assignment record | staff のツールが依頼ごとに書く記録。送った依頼と、git と GitHub の状態から決めた結果を持ち、ワーカーの文を含まない。「引き継ぎ」（handoff）とは別のものである（0149 要件定義書 F-007） |
-| runpr のワークフロー | runpr workflow | runpr の手順（staff の `/runpr` の依頼）と fixpr の手順（PR の振り分けの区分の送り先への `/fixpr` の依頼）からなるワークフロー（0149 要件定義書 F-002） |
+| runpr のワークフロー | runpr workflow | runpr の手順（staff の `/runpr` の依頼）、fixpr の手順（PR の振り分けの区分の送り先への `/fixpr` の依頼）、Claude Code の runpr の手順の 3 つの手順からなるワークフロー（0149 要件定義書 F-002、0166 要件定義書 F-003） |
+| Claude Code の runpr の手順 | Claude Code runpr step | runpr の手順の `/runpr` がマージの前のクロスチェックのワーカーを起動できずに質問なしで終わったとき、送り先の表の `runpr-merge-gate` の行の Claude Code の pane へ staff の `/runpr` をもう一度依頼する手順（0166 要件定義書 F-003） |
 | staff の `/runpr` | staff `/runpr` | staff が runpr の手順で送る `/runpr`。`fixpr.md` を走らせず、未解決のスレッドがあれば止まる。0143 の「`/runpr` から呼ばれたことの宣言」とは別のものである（0149 要件定義書 F-004） |
 | staff 稼働中 | staff active | workspace で staff がワークフローを進めている状態。この間、chief はその workspace に何も送らない（ADR-0046、0149 要件定義書 F-008） |
 | 上位モデルのレビュー | high-model review | ハーネスの `high` 役割のモデルで行う、正しさのレビューと弱いモデルの失敗のレビューの組（`_lib/high-review.md`）。旧称: Opus のレビュー |
 | クロスチェックの部分レビュー | cross-check partial review | 4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。タスクの PR を開く前に行うものと、PR を作成した後に `/runpr` が行うマージの前のクロスチェックがある。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
 | マージの前のクロスチェック | merge gate | `/runpr` がマージの質問の前に、エスカレーションの判定の範囲のうち、記録から「見た」と分からないコミットを見る、クロスチェックの部分レビュー（`_lib/cross-check-review.md` の「Entry 5: merge gate」）。1 回の実行で最大 1 回走り、修正は `fixprguard review-push` で push する（タスク 0151） |
+| 起動できない文脈 | context that cannot launch the worker | `/runpr` を走らせているハーネスとセッションが、PR の種類の役割のマージの前のクロスチェックのワーカーを起動できない文脈。`_context.md` の「Harness model mapping」にその役割の行がないか `Launch` が `none` のとき、またはアダプタがその文脈でワーカーを起動できないとき（今は OpenCode の `/runpr` と、重い側の PR を Antigravity で走らせた `/runpr`）。見ていないコミットがあると、`/runpr` はマージの前のクロスチェックの前で、記録を残さずに止まる。「引き継ぎ」（handoff）とは別のものである（タスク 0166） |
 | 重い側の役割（重い側） | heavy role | 要件・設計・3 文書の PR（`/mkreq`・`/mkarch`）のクロスチェックの部分レビューに使う役割 `cross-check`。Claude Code・Antigravity とも `fable` を割り当て、Antigravity からは起動しない（タスク 0131） |
 | 軽い側の役割（軽い側） | light role | 計画書だけの PR と実装の PR（`/mkplan`・`/runplan`）と、タスクを持たない単独の変更の PR（`/runpr` のマージの前のクロスチェック）のクロスチェックの部分レビューに使う役割 `cross-check-light`。Claude Code では `opus`（effort `high`）、Antigravity では `claude-opus-5-5-high` を割り当てる（タスク 0131） |
 | 引き継ぎ | handoff | Antigravity のセッションが重い側の部分レビューに達して push の前に止まり、利用者が Claude Code で `/crosscheck` を走らせ、Antigravity で同じコマンドを再実行して続ける一連の流れ（`_lib/cross-check-review.md`「The handoff stop」、タスク 0131） |

@@ -51,6 +51,7 @@ EXTRACT_PATHS=(
 	cmd/decide
 	internal/decide
 	internal/modelpattern
+	internal/harnessmapping
 	internal/planmarker
 	internal/cmdrunner
 	internal/tasknaming

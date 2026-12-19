@@ -199,7 +199,7 @@ func loadHighReviewContext(ctx context.Context, g gitClient, om string) ([]byte,
 	if err != nil {
 		return nil, nil, err
 	}
-	highPatterns, err := mapping.highAgentPatterns()
+	highPatterns, err := highAgentPatterns(mapping.Rows())
 	if err != nil {
 		return nil, nil, err
 	}

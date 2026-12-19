@@ -323,9 +323,14 @@ ignores the `autoReview` member that `fixprguard review-state` still prints
 for Sourcery AI. CodeRabbit's
 allowance is shared across the user's PR reviews. The commits made after the
 PR opens (the `/fixpr` rounds) are reviewed by the merge gate, not by the
-CodeRabbit CLI, whose allowance is separate from the PR review's; on a
-harness that cannot launch the PR kind's cross-check role, the merge gate
-records `not run` and the escalation counts those commits as unseen.
+CodeRabbit CLI, whose allowance is separate from the PR review's. In a
+context that cannot launch the merge gate's worker for the PR kind's
+cross-check role (OpenCode, or Antigravity on a heavy-side PR), `/runpr`
+stops before the merge gate when there are unseen commits, with no record,
+no push, and no merge question, and its report says to run `/runpr` in
+Claude Code; when a worker in a context that can launch it does not run
+(`unavailable`, `timeout`, and the like), the merge gate records `not run`
+and goes on, and the escalation counts those commits as unseen.
 `/runpr` never requests a PR review by itself: it turns the escalation's
 answer into a recommendation in the merge question (its "先に PR レビューを依頼"
 option) and, when the user chooses it, asks which reviewer to request
@@ -998,8 +1003,9 @@ its security rules in `docs/dev/security.md` §8.
   matches the allowlists, and any other stays `call-failed`; standard error
   and an error's `message` are never read.
   Exception: the decision tool (`internal/decide`, with the plan reading of
-  `internal/planmarker` and the model ID pattern reading of
-  `internal/modelpattern`) chooses behavior by inspecting the content of
+  `internal/planmarker`, the model ID pattern reading of
+  `internal/modelpattern`, and the "Harness model mapping" table reading of
+  `internal/harnessmapping`) chooses behavior by inspecting the content of
   commit messages, implementation plans, `_context.md`, git's output, the
   argument files of `adr-candidates`, and ADR file names. Scope: the record
   lines of the commit messages (the forms of `_lib/local-cli-review.md`,
@@ -1050,7 +1056,11 @@ its security rules in `docs/dev/security.md` §8.
   contract defines (the comment at the top of each subcommand's source),
   compared as bytes and never repaired; in `relay-inputs`, a model ID that
   matches no row of the "Model families" table maps to `unknown` and is
-  never inferred from its text.
+  never inferred from its text. The chief tool's staff reads the same
+  "Harness model mapping" table through `internal/harnessmapping` and
+  chooses behavior only by the types it returns (`Table`, `Row`, `Role`,
+  `Launch`); a table that breaks the grammar is `ErrMapping` there, never
+  repaired.
   Exception: `internal/fixprroute` chooses behavior by inspecting the
   content of a PR's diff, of implementation plans, of git's output, and of
   the PR's head branch name, to decide the routing class `/fixpr`'s
