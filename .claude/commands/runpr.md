@@ -241,7 +241,7 @@ for the other rows.
 |---|---|---|
 | `finished` | - | Read `last.items.review-state` by "Non-stopping outcomes once nothing is waiting" (step 3), then go on to `LAST_REVIEWED` |
 | `mention` | - | As "After `mention`" above says. The `finished` condition: no row of `last.items.review-state` is `waiting`, and none is `unreadable` with `reason` `call-failed` |
-| `stop-result` | - | Stop and report by the rule that matches `last`: the stops of "Mentions by other accounts" (step 3); "Errors and immediate stops" (step 3), whose `review-state` stops are a row `indeterminate` or `unreadable` with `reason` `rejected`, and a row of `<waiting-rows>` (the rows this run waited on) `unreadable` with `reason` `limit` or ended in `rate-limited`, `skipped`, `unrecognized`, or `timed-out`; or the table of "Reading `pr-state`" for `last.headMatch` |
+| `stop-result` | - | Stop and report by the rule that matches `last`: the stops of "Mentions by other accounts" (step 3); "Errors and immediate stops" (step 3), whose `review-state` stops are a row `indeterminate` or `unreadable` with `reason` `rejected`, and a row of `<waiting-rows>` (the rows that were `waiting` in the read just before the wait began) `unreadable` with `reason` `limit` or ended in `rate-limited`, `skipped`, `unrecognized`, or `timed-out`; or the table of "Reading `pr-state`" for `last.headMatch` |
 | `call-limit` | - | Call again as a continuation |
 | `wait-limit` | `call-failed` | Stop and report as after about fifteen minutes of `call-failed` results: for `limitItem` `mentions`, the `reason` and `stage` of `last.items.mentions`; for `review-state`, the row `limitProfile` names, as step 4, "Manual PR review stops", says; for `base-head`, as the `base-call-failed` row of the table of "Reading `pr-state`" says |
 
@@ -855,15 +855,20 @@ wait for CI, the merge gate, and Escalation; then step 4.
     - either reviewer has `state == "waiting"` (a manual request is in
       progress).
 
-    Start it with `<waiting-rows>` from the read just before it, the rows of
-    the reviewers this run waits on.
+    Start it with `<waiting-rows>` from the read just before it: the rows
+    that were `waiting` in that read. A row that becomes `waiting` only
+    during the wait is waited on but is not in `<waiting-rows>`, so the
+    immediate stops above do not apply to it.
   - **Non-stopping outcomes once nothing is waiting.**
     - Either reviewer `state == "unreadable"` with `reason == "limit"` (not
       waiting on a manual request): treat that reviewer's `markers` as empty,
       continue, and show `読めない（上限）` in step 4's summary.
-    - Either reviewer manual request had already ended in `rate-limited`,
-      `skipped`, `unrecognized`, or `timed-out` before this step began:
-      continue and show its state in step 4's summary.
+    - Either reviewer manual request ended in `rate-limited`, `skipped`,
+      `unrecognized`, or `timed-out` and its row was not in `<waiting-rows>`:
+      it had already ended before this step began, or its row was not
+      `waiting` in the read just before the wait (for example `unreadable`
+      with `reason == "call-failed"`) and became `waiting` and ended during
+      the wait. Continue and show its state in step 4's summary.
     - Otherwise (`completed` or `none`): continue to `LAST_REVIEWED` and the
       items after it, in the order above.
 - **LAST_REVIEWED.** Run `git fetch origin` before the ancestor checks so the
