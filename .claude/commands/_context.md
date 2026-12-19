@@ -189,6 +189,7 @@ the decision tool reads as old values.
 | `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
 | `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` | `medium` |
 | `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
+| `runpr-merge-gate` | `/runpr` sent by staff after a `/runpr` of the `runpr` row stopped without a question | Claude Code | `opus` | `medium` |
 | `mergemain` | `/mergemain` | Claude Code | `opus` | `medium` |
 | `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |
 | `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` | `medium` |
@@ -198,7 +199,7 @@ the decision tool reads as old values.
 | `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |
 
 - **Row** is the name the other tables and `chief` use for the row; `chief`
-  reads every row, so each of the thirteen rows above must stay, once. The
+  reads every row, so each of the fourteen rows above must stay, once. The
   definition of the classes the five `fixpr-` rows name is not copied here:
   it lives in `internal/fixprroute` and in the architecture document of the
   task that added them, and `fixprroute.Class.RoutingRow` is the only place
@@ -209,6 +210,15 @@ the decision tool reads as old values.
   row is the one exception to "edit its row here; nothing else changes":
   with OpenCode in it, the table is still read, and `chief` is to send no
   `/mergemain`.
+- **The `runpr-merge-gate` row** is where staff sends `/runpr` after a
+  `/runpr` of the `runpr` row ended on an open PR with no unresolved thread
+  and no question, which is how a `/runpr` that cannot launch the merge
+  gate's worker stops (`runpr.md` step 3, "Merge gate"). Its agent must be
+  able to launch the merge gate's worker of both roles (`cross-check` and
+  `cross-check-light` in "Harness model mapping" below); otherwise the
+  `/runpr` sent there stops too, and staff stops with `runpr_no_merge`.
+  `chief` reads the row but never sends to it: the `/runpr` it proposes or
+  sends goes to the `runpr` row.
 - **The `staff` row** names the agent and model ID pattern for `/staff`. With
   OpenCode in it, the table is still read so `chief`'s other rows keep working,
   and `staff` does not start.
@@ -239,7 +249,9 @@ The concrete model, launch mechanism, and model-ID verification pattern for
 each harness and role. This table is the single source of truth read by
 the `high-review` and `review-records` subcommands of the decision tool
 (`_lib/decide-tool.md`, from `origin/main`'s copy of this file), by the
-harness adapters, and by the guidance of `fixpr.md` Phase 1 (which matches the
+`chief` tool's staff (from `origin/main`'s copy, to decide whether the agent
+a `/runpr` was sent to can launch the merge gate's worker of both roles), by
+the harness adapters, and by the guidance of `fixpr.md` Phase 1 (which matches the
 session's model against the `high` and `standard` rows, and reads the
 Antigravity `low` and `high` rows to show the recommended model). It sits in its
 own section outside "PR marker conventions" and "Command routing", with

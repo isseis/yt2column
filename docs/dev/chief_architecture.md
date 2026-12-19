@@ -89,7 +89,7 @@ flowchart LR
     class SESSION,STAFF,TOOL,HERDR,GIT,GH,PS,PANES process
 ```
 
-**staff。** staff のセッションは、1 つの PR の workspace で `/fixpr` と `/runpr` を順にワーカーの pane へ依頼する Claude Code のセッションである。同じ `chief` コマンドの staff のサブコマンド（`staff-start`・`staff-next`・`staff-release`）を、自分の pane から呼ぶ。staff のサブコマンドは chief のロックを使わず、chief のセッションがなくても動く。呼び出し元は、呼んだプロセスの祖先で確かめる（2 章）。chief の送信と staff の送信は、worktree ごとの排他と staff 稼働中の記録で重ならない（3.5、6.3）。判定の細部と理由は [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3 章と [ADR-0058](adr/0058-staff-workflow.md) にある。
+**staff。** staff のセッションは、1 つの PR の workspace で `/fixpr` と `/runpr` を順にワーカーの pane へ依頼する Claude Code のセッションである。OpenCode の pane の `/runpr` がマージゲートを走らせられずに終わったときは、Claude Code の pane へ `/runpr` をもう一度依頼する（5.4.37）。同じ `chief` コマンドの staff のサブコマンド（`staff-start`・`staff-next`・`staff-release`）を、自分の pane から呼ぶ。staff のサブコマンドは chief のロックを使わず、chief のセッションがなくても動く。呼び出し元は、呼んだプロセスの祖先で確かめる（2 章）。chief の送信と staff の送信は、worktree ごとの排他と staff 稼働中の記録で重ならない（3.5、6.3）。判定の細部と理由は [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3 章と [ADR-0058](adr/0058-staff-workflow.md) にある。
 
 
 ### 1.3. `/chief` の定義（プロンプト）の概要
@@ -280,7 +280,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 | リセットの送信と、見送ったリセットの提示 | 画面、transcript、報告の控え、見送りの記録 | あたる（pane へ送る） | [chief_guide.md](guides/chief_guide.md) の 3.2 と 8 章 | [0097 設計書](../tasks/0097_chief_reset_offer/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「pane の選び方とリセット」 |
 | 送信の停止と解除 | 送信の記録、停止の記録 | あたる（送ることを止める、または解く） | [chief_guide.md](guides/chief_guide.md) の 3.2 と 5.1 | [0088 設計書](../tasks/0088_chief_of_staff/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
 | staff 稼働中と staff の pane の記録の確かめ | `staff-active.json`、`staff-pane.json`、Herdr の pane 一覧と前面のプロセスグループ | あたる（staff 稼働中・読めない・プロセス不一致では送らず削除もしない。確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外す） | [chief_guide.md](guides/chief_guide.md) の 2 章と 3.1 | [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3.5・3.6・3.13 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
-| staff のワークフロー（`staff-start`・`staff-next`・`staff-release`） | 呼んだプロセスの祖先と Herdr の pane のプロセス、GitHub の PR の状態・head・base・`mergeable`・未解決のスレッドの数、`origin/main` の送り先の表と `/fixpr`・`/runpr` の定義、worktree の状態、staff の記録、pane の画面と transcript | あたる（ワーカーの pane へ送る。staff 稼働中の記録を作るか消す） | 出力の種類と理由（5.4.36〜5.4.38） | [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3.3・3.4・3.9・3.10 章、[ADR-0058](adr/0058-staff-workflow.md) |
+| staff のワークフロー（`staff-start`・`staff-next`・`staff-release`） | 呼んだプロセスの祖先と Herdr の pane のプロセス、GitHub の PR の状態・head・base・`mergeable`・未解決のスレッドの数、`origin/main` の送り先の表と「Harness model mapping」と `/fixpr`・`/runpr` の定義、worktree の状態、staff の記録（待ちの記録を含む）、pane の画面と transcript | あたる（ワーカーの pane へ送る。staff 稼働中の記録を作るか消す） | 出力の種類と理由（5.4.36〜5.4.38） | [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3.3・3.4・3.9・3.10 章、[ADR-0058](adr/0058-staff-workflow.md) |
 | workspace の作成 | issue の番号と状態、`origin/main` の取得、作る場所のパス | あたる（worktree と workspace を作り、起動し、`/mkreq` を送る） | [chief_guide.md](guides/chief_guide.md) の 3.3 と 5.1 | [0092 設計書](../tasks/0092_chief_task_workspace/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「workspace の作成と削除」 |
 | workspace の削除 | 作ったことの記録、`origin/main` の文書、git と Herdr の状態、pane の前面のプロセス | あたる（workspace を閉じ、worktree を消す） | [chief_guide.md](guides/chief_guide.md) の 3.4 と 5.1 | [0092 設計書](../tasks/0092_chief_task_workspace/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「workspace の作成と削除」 |
 | 通知 | 通知の記録、人の判断を待つ項目 | あたらない | [.claude/commands/chief.md](../../.claude/commands/chief.md) の step 2 の項目 4（Notifications） | [0093 設計書](../tasks/0093_chief_status_sheet/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
@@ -1078,7 +1078,7 @@ PR の `/fixpr` の区分と提案である。
 |---|---|---|---|
 | `protocol` | 数 | 5.4.1 | 読まない |
 | `kind` | 文字列 | 呼び出しの結果の種類。下の表のどれか | 分岐 |
-| `step` | 文字列 | 送ったか待った依頼の手順（`fixpr`・`runpr`）。依頼がないときは空文字列 | 示す |
+| `step` | 文字列 | 送ったか待った依頼の手順（`fixpr`・`runpr`・`runpr_merge_gate`）。依頼がないときは空文字列 | 示す |
 | `pane` | 文字列 | 依頼の送り先の pane の ID | 示す |
 | `agent` | 文字列 | 送り先のエージェント（`claude_code`・`opencode`） | 示す |
 | `model` | 文字列 | 送り先の表のモデル | 示す |
@@ -1106,7 +1106,7 @@ PR の `/fixpr` の区分と提案である。
 | `runpr_no_merge` | `/runpr` が、PR をマージせずに終わった |
 | `no_class` | PR の `/fixpr` の区分が決まらない |
 | `definition_changed` | `/fixpr`・`/runpr` の定義か `.claude/settings.json` が、起動のときか `origin/main` と違う |
-| `no_pane` | 送り先のエージェントの pane がちょうど 1 つでない |
+| `no_pane` | 送り先のエージェントの pane がちょうど 1 つでない。Claude Code の runpr の手順では、`detail` が `merge_gate_pane_ambiguous` になる |
 | `routing_table` | 送り先の表を読めない |
 | `model_or_effort` | 送り先のモデルか effort が送り先の表と合わないか、切り替えを確かめられない |
 | `human_input` | 依頼のセッションに、staff が送ったもののほかの人の入力がある |
@@ -1118,6 +1118,8 @@ PR の `/fixpr` の区分と提案である。
 | `timeout` | 待ちが上限を過ぎた |
 | `conflict` | PR にマージのコンフリクトがある |
 | `drift` | ブランチ、`HEAD`、base が起動の条件から外れたか、staff 稼働中の記録が別の run を指す |
+
+**手順と依頼の結果。** runpr のワークフローの手順は、`fixpr`（`/fixpr` を PR の区分の行の送り先へ）、`runpr`（staff の `/runpr` を `runpr` の行の送り先へ）、`runpr_merge_gate`（Claude Code の runpr の手順。staff の `/runpr` を `runpr-merge-gate` の行の送り先へ）の 3 つである。依頼の終わりを待つ上限は、`fixpr` が 60 分、`runpr` が 120 分、`runpr_merge_gate` が 240 分である。PR が開いてスレッドがないときの依頼の結果は、次のように決める。run の始め（依頼の記録がない）は `no_threads` である。依頼の後は、最後の依頼の `agent` のハーネスが、`origin/main` の `_context.md` の「Harness model mapping」で `cross-check` と `cross-check-light` の両方の行を持ち、どちらの `Launch` も `none` でなければ `no_threads` である。そうでなくても、その run の待ちの記録に、場面が `assignment_end` で最後の依頼の番号を持つものがあれば `no_threads` である（依頼の間に workspace のどれかの pane が質問で止まった。どの pane のどの質問かは記録から分からないので、人が `/runpr` のマージの質問を見たものとして扱う）。どちらでもなければ `no_threads_unasked` である。ワーカーの報告は読まない。`runpr` の手順の後の `no_threads_unasked` は `runpr_merge_gate` へ進み、`fixpr` の手順の後は `no_threads` と同じく `runpr` へ進む。`runpr_merge_gate` の手順の後は、`no_threads` も `no_threads_unasked` も `runpr_no_merge` で止め、スレッドが残れば `/fixpr` の回数の上限の中で `fixpr` へ進む。`staff-next` は、送る前の判定では今の fetch の後の `origin/main` から、送り先の表と同じ `_context.md` の表を読み、依頼の終わりでは fetch せず手元の `refs/remotes/origin/main` から読む。送る前の判定で表か待ちの記録を読めなければ `unreadable` で止め、`detail` を `harness_mapping_unreadable` か `records_unreadable` にする。依頼の終わりで読めなければ、`detail` のない `unreadable` にする。
 
 入力を 1 つも打つ前に止めたときは、ふつう staff 稼働中の記録を消して解く（`released` が真）。記録を読めないとき、worktree の排他を取れないとき、終わりのない依頼の記録が残るときは、解かずに残す。送る前の待ち受けで `herdr agent list` を読めないときは読み直し続け、送る前の待ち受けの上限（30 分）を過ぎれば `timeout` で止める。待機の各回に Herdr を読めなかったとき（祖先の照合の読み取りと、依頼の終わりを待つ間の `herdr agent list`）は、連続 3 回に達するまで（連続 2 回まで）止めず、その回には何も決めずに次の回に回る。照合と一覧の失敗は同じ数で数え（一覧の失敗を数えるのは依頼の終わりを待つ間だけである）、その待機の対象の読み取りがすべて成功した回で数を 0 に戻す。連続 3 回目が一覧の失敗のときは `unreadable` で止め、記録を残し、`detail` に最後の失敗の種類の名前を示す: `herdr_exit_status`（`herdr` が自分で 0 以外の終了コードで終わった。シグナルや取り消しで止められたときは入らず、`herdr_failed` になる）、`herdr_timeout`（読み取りが時間の上限を過ぎた）、`herdr_output_unreadable`（出力が知っている形でない。大きすぎる出力を含む）、`herdr_failed`（そのほか）。連続 3 回目が照合の失敗のときは、これまでどおり `not_staff_pane` で拒む。次の回に回った回も待ちの上限の確かめは通り、上限を過ぎていれば `timeout` で止める（送る前の待ち受けでは、上限の処理が排他の中で照合をやり直し、通ったときだけ記録を書く。そこでの照合の読み取りの失敗は 1 回で拒む）。3 回目の失敗の回は、上限より先に失敗の結果で決まる。`staff-release` が Herdr を読めないときの `reason` は、これまでどおり `herdr_unreadable` である。入力を打った後に止めたときは、staff 稼働中の記録と依頼の始めの記録を残し、人が確かめて `staff-release` で解く。run の終わりの記録を書いた後に staff 稼働中の記録を消せなかった run では、次の `staff-next` は何も送らず、書いてある終わりの結果と理由を返して staff 稼働中の記録を消し直す。解いた run（`released`）では、run が替わったときと同じく `drift`（`run_changed`）を返す。記録を書く前には、排他の中で祖先の照合をやり直し、通らなければ何も書かない。
 
@@ -1199,7 +1201,7 @@ staff の記録の読み書きと送信は、chief の送信と同じ worktree �
 | `step` | 文字列 | 手順（6.4.3） |
 | `branch` | 文字列 | 送ったときの worktree のブランチ |
 | `pr` | 数（null あり） | PR の番号 |
-| `command` | 文字列 | 送ったコマンド（手順と同じ名前） |
+| `command` | 文字列 | 手順のコマンドの名前（6.4.3）。Claude Code の runpr の手順では `runpr` |
 | `pane` | 文字列 | 送り先の pane の ID |
 | `agent` | 文字列 | 送り先のエージェント（6.4.3） |
 | `model` | 文字列 | 送り先の表のモデル |
@@ -1234,15 +1236,16 @@ staff の記録の、種類を表す項目が持つ名前の一覧である。�
 | 種類 | 項目 | 名前 |
 |---|---|---|
 | ワークフロー | 依頼の始めの `workflow`、staff 稼働中の記録の `workflow` | `runpr` |
-| 手順 | 依頼の始めの `step`・`command` | `fixpr`・`runpr` |
+| 手順 | 依頼の始めの `step` | `fixpr`・`runpr`・`runpr_merge_gate` |
+| コマンド | 依頼の始めの `command` | `fixpr`・`runpr` |
 | エージェント | 依頼の始めの `agent` | `claude_code`・`opencode` |
 | `/fixpr` の区分 | 依頼の始めの `class` | `documents`・`high`・`standard+high-review`・`low`・`other` |
 | 打った入力 | 依頼の終わりと待ちの記録の `inputs` | `clear`・`model`・`effort`・`new`・`command` |
 | PR の状態 | 依頼の終わりの `state` | `open`・`merged`・`closed` |
 | 終わりの結果 | 依頼の終わりの `result` | `outcome`・`stopped`・`released` |
-| 依頼の結果 | 依頼の終わりの `outcome` | `merged`・`closed`・`threads`・`no_threads` |
+| 依頼の結果 | 依頼の終わりの `outcome` | `merged`・`closed`・`threads`・`no_threads`・`no_threads_unasked` |
 | 止めた理由 | 依頼の終わりと run の終わりの記録の `stop` | `unreadable`・`runpr_no_merge`・`no_class`・`definition_changed`・`no_pane`・`routing_table`・`model_or_effort`・`human_input`・`unknown_send`・`threads_left`・`fixpr_cap`・`input_left`・`not_started`・`timeout`・`conflict`・`drift` |
-| 次 | 依頼の終わりの `next` | `fixpr`・`runpr`・`end`・`stop` |
+| 次 | 依頼の終わりの `next` | `fixpr`・`runpr`・`runpr_merge_gate`・`end`・`stop` |
 | 待ちの場面 | 待ちの記録の `phase` | `before_send`・`assignment_end` |
 | run の結果 | run の終わりの記録の `result` | `ended`・`stopped`・`released` |
 

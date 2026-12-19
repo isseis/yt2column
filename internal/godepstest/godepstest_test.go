@@ -126,6 +126,7 @@ func TestCheckNonStandardExact(t *testing.T) {
 		module + "/internal/tasknaming",
 		module + "/internal/decide",
 		module + "/internal/modelpattern",
+		module + "/internal/harnessmapping",
 		module + "/internal/planmarker",
 		module + "/internal/cmdrunner",
 		module + "/internal/fixprroute",

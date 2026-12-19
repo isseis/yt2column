@@ -87,6 +87,18 @@ func staffRecordNames() map[string][]string {
 		steps = append(steps, s.Name())
 	}
 	names["手順"] = steps
+	// The command names are the commands the workflow's steps send, each
+	// once, in the order of the steps.
+	for _, name := range steps {
+		step, ok := parseWorkflowStep(name)
+		spec, declared := runprWorkflow().Step(step)
+		if !ok || !declared {
+			panic("staff workflow step " + name + " has no declaration")
+		}
+		if !slices.Contains(names["コマンド"], spec.command.Name()) {
+			names["コマンド"] = append(names["コマンド"], spec.command.Name())
+		}
+	}
 	for a := paneinput.AgentClaudeCode; agentLabel(a) != ""; a++ {
 		names["エージェント"] = append(names["エージェント"], agentLabel(a))
 	}
@@ -189,7 +201,7 @@ func TestRunprStaffArgumentDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := paneinput.NewStaffRunpr(pr)
+	cmd, err := paneinput.NewStaffRunpr(pr, paneinput.RouteRunpr)
 	if err != nil {
 		t.Fatal(err)
 	}

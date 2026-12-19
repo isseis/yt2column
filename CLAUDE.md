@@ -1003,8 +1003,9 @@ its security rules in `docs/dev/security.md` §8.
   matches the allowlists, and any other stays `call-failed`; standard error
   and an error's `message` are never read.
   Exception: the decision tool (`internal/decide`, with the plan reading of
-  `internal/planmarker` and the model ID pattern reading of
-  `internal/modelpattern`) chooses behavior by inspecting the content of
+  `internal/planmarker`, the model ID pattern reading of
+  `internal/modelpattern`, and the "Harness model mapping" table reading of
+  `internal/harnessmapping`) chooses behavior by inspecting the content of
   commit messages, implementation plans, `_context.md`, git's output, the
   argument files of `adr-candidates`, and ADR file names. Scope: the record
   lines of the commit messages (the forms of `_lib/local-cli-review.md`,
@@ -1055,7 +1056,11 @@ its security rules in `docs/dev/security.md` §8.
   contract defines (the comment at the top of each subcommand's source),
   compared as bytes and never repaired; in `relay-inputs`, a model ID that
   matches no row of the "Model families" table maps to `unknown` and is
-  never inferred from its text.
+  never inferred from its text. The chief tool's staff reads the same
+  "Harness model mapping" table through `internal/harnessmapping` and
+  chooses behavior only by the types it returns (`Table`, `Row`, `Role`,
+  `Launch`); a table that breaks the grammar is `ErrMapping` there, never
+  repaired.
   Exception: `internal/fixprroute` chooses behavior by inspecting the
   content of a PR's diff, of implementation plans, of git's output, and of
   the PR's head branch name, to decide the routing class `/fixpr`'s

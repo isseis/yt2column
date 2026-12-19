@@ -189,6 +189,10 @@ const (
 	RouteRunplanTakeover
 	// RouteRunpr is /runpr.
 	RouteRunpr
+	// RouteRunprMergeGate is the /runpr staff sends after a /runpr of the
+	// runpr row stopped without a question, to an agent that can launch the
+	// merge gate's worker. chief itself never sends to it.
+	RouteRunprMergeGate
 	// RouteMergemain is /mergemain.
 	RouteMergemain
 	// RouteFixprDocuments is /fixpr for a documents PR.
@@ -214,6 +218,7 @@ func RouteKeys() []RouteKey {
 		RouteRunplanLow,
 		RouteRunplanTakeover,
 		RouteRunpr,
+		RouteRunprMergeGate,
 		RouteMergemain,
 		RouteFixprDocuments,
 		RouteFixprHigh,
@@ -704,14 +709,20 @@ func NewRunpr(pr fixprguard.PRNumber) (Command, error) {
 	return Command{kind: CommandRunpr, pr: pr, route: RouteRunpr}, nil
 }
 
-// NewStaffRunpr returns /runpr <pr> --staff, the /runpr staff sends: the same
-// command and routing row as NewRunpr's, told apart by its constructor and
+// NewStaffRunpr returns /runpr <pr> --staff sent by route, the /runpr staff
+// sends: the same command as NewRunpr's, told apart by its constructor and
 // never by text, so chief, which builds only NewRunpr's, never types it.
-func NewStaffRunpr(pr fixprguard.PRNumber) (Command, error) {
+// route is RouteRunpr or RouteRunprMergeGate; any other route is ErrInvalid.
+func NewStaffRunpr(pr fixprguard.PRNumber, route RouteKey) (Command, error) {
 	if pr == (fixprguard.PRNumber{}) {
 		return Command{}, fmt.Errorf("%w: /runpr without a PR number", ErrInvalid)
 	}
-	return Command{kind: CommandRunpr, pr: pr, route: RouteRunpr, staff: true}, nil
+	switch route {
+	case RouteRunpr, RouteRunprMergeGate:
+		return Command{kind: CommandRunpr, pr: pr, route: route, staff: true}, nil
+	default:
+		return Command{}, fmt.Errorf("%w: route %d is not a staff /runpr route", ErrInvalid, int(route))
+	}
 }
 
 // NewMergemain returns /mergemain <pr>.

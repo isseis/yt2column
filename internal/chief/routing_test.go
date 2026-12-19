@@ -77,6 +77,11 @@ func TestRoutingReadsRepositoryContext(t *testing.T) {
 			t.Errorf("route %d has no effort: %v", key, err)
 		}
 	}
+	// The row staff sends its /runpr to after a stopped /runpr is a Claude
+	// Code row; its model and effort are the table's to change.
+	if gate, err := routing.Route(paneinput.RouteRunprMergeGate); err != nil || gate.Agent() != paneinput.AgentClaudeCode {
+		t.Errorf("runpr-merge-gate route = %+v, %v; want a Claude Code route", gate, err)
+	}
 	staff, err := routing.Staff()
 	if err != nil {
 		t.Fatalf("Staff(): %v", err)
@@ -105,6 +110,7 @@ func TestRoutingRowsMapToTheirKeys(t *testing.T) {
 		paneinput.RouteRunplanLow:            "runplan-low",
 		paneinput.RouteRunplanTakeover:       "runplan-takeover",
 		paneinput.RouteRunpr:                 "runpr",
+		paneinput.RouteRunprMergeGate:        "runpr-merge-gate",
 		paneinput.RouteMergemain:             "mergemain",
 		paneinput.RouteFixprDocuments:        "fixpr-documents",
 		paneinput.RouteFixprHigh:             "fixpr-high",
@@ -185,12 +191,15 @@ func TestRoutingRejects(t *testing.T) {
 	review := repositoryRow(t, "runplan-standard+high-review")
 	low := repositoryRow(t, "runplan-low")
 	runpr := repositoryRow(t, "runpr")
+	mergeGate := repositoryRow(t, "runpr-merge-gate")
 	staff := repositoryRow(t, "staff")
 	edits := map[string][2]string{
 		"missing row":                            {review + "\n", ""},
 		"missing staff row":                      {staff + "\n", ""},
 		"repeated row":                           {review, review + "\n" + review},
 		"repeated staff row":                     {staff, staff + "\n" + staff},
+		"missing runpr-merge-gate row":           {mergeGate + "\n", ""},
+		"repeated runpr-merge-gate row":          {mergeGate, mergeGate + "\n" + mergeGate},
 		"unknown row":                            {review, review + "\n| `runpr-fast` | `/runpr` | OpenCode | `a` | `high` |"},
 		"old row name":                           {review, rowWithCell(t, review, 0, "`runplan-sonnet+opus-review`")},
 		"row name not code":                      {review, rowWithCell(t, review, 0, "runplan-standard+high-review")},
@@ -398,7 +407,8 @@ func TestRoutingStaffRow(t *testing.T) {
 
 // TestRoutingChiefRowsUnchanged checks that changing the staff row's model to
 // a value outside chief's Claude model grammar (such as "haiku" or a third-party
-// model ID) or changing its agent leaves all twelve chief routes unchanged.
+// model ID) or changing its agent leaves every route unchanged: the twelve
+// chief sends to and the runpr-merge-gate row only staff sends to.
 func TestRoutingChiefRowsUnchanged(t *testing.T) {
 	t.Parallel()
 	doc := string(repoContext(t))

@@ -8,6 +8,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprroute"
+	"github.com/isseis/yt2column/internal/harnessmapping"
 	"github.com/isseis/yt2column/internal/modelpattern"
 )
 
@@ -17,6 +18,14 @@ var errRouting = errors.New("unreadable routing table")
 
 // contextPath is the repository path of _context.md.
 const contextPath = ".claude/commands/_context.md"
+
+// The Agent cells of the routing table, which are also the Harness cells of
+// the "Harness model mapping" table for the same agents, so they take their
+// values from harnessmapping.
+const (
+	agentCellClaudeCode = harnessmapping.HarnessClaudeCode
+	agentCellOpenCode   = harnessmapping.HarnessOpenCode
+)
 
 // The routing table's heading, its fixed header rows, and the staff row's name.
 const (
@@ -35,6 +44,7 @@ var routingRows = map[string]paneinput.RouteKey{
 	"runplan-low":                          paneinput.RouteRunplanLow,
 	"runplan-takeover":                     paneinput.RouteRunplanTakeover,
 	"runpr":                                paneinput.RouteRunpr,
+	"runpr-merge-gate":                     paneinput.RouteRunprMergeGate,
 	"mergemain":                            paneinput.RouteMergemain,
 	fixprroute.ClassDocuments.RoutingRow(): paneinput.RouteFixprDocuments,
 	fixprroute.ClassHigh.RoutingRow():      paneinput.RouteFixprHigh,
@@ -259,9 +269,9 @@ func parseStaffRoutingRow(agentCell, model, effort string) (StaffRoute, error) {
 	}
 	var agent paneinput.AgentKind
 	switch agentCell {
-	case "Claude Code":
+	case agentCellClaudeCode:
 		agent = paneinput.AgentClaudeCode
-	case "OpenCode":
+	case agentCellOpenCode:
 		agent = paneinput.AgentOpenCode
 	default:
 		return zero, fmt.Errorf("%w: agent %q", errRouting, agentCell)
@@ -273,7 +283,7 @@ func parseRouteCells(agentCell, model, effort string) (paneinput.Route, error) {
 	var route paneinput.Route
 	var err error
 	switch agentCell {
-	case "Claude Code":
+	case agentCellClaudeCode:
 		var m paneinput.ClaudeModel
 		var e paneinput.ClaudeEffort
 		if m, err = paneinput.ParseClaudeModel(model); err == nil {
@@ -281,7 +291,7 @@ func parseRouteCells(agentCell, model, effort string) (paneinput.Route, error) {
 				route, err = paneinput.NewClaudeRoute(m, e)
 			}
 		}
-	case "OpenCode":
+	case agentCellOpenCode:
 		var m paneinput.OpenCodeModel
 		var e paneinput.OpenCodeEffort
 		if m, err = paneinput.ParseOpenCodeModel(model); err == nil {
@@ -334,4 +344,20 @@ func ReadRoutingAt(ctx context.Context, cmds Commands, worktree string, commit f
 		return Routing{}, err
 	}
 	return ParseRouting(out)
+}
+
+// ReadHarnessMappingAt reads the "Harness model mapping" table of commit's
+// _context.md in the worktree, as ReadRoutingAt reads the routing table, so
+// staff reads both tables from the same commit and never from the work tree.
+// Contract: only a table harnessmapping.Parse accepts whole is returned; a
+// table it cannot read, or a file git cannot show, is an error.
+func ReadHarnessMappingAt(ctx context.Context, cmds Commands, worktree string, commit fixprroute.CommitID) (harnessmapping.Table, error) {
+	if commit.IsZero() {
+		return harnessmapping.Table{}, fmt.Errorf("%w: no commit", harnessmapping.ErrMapping)
+	}
+	out, err := cmds.git(ctx, worktree, "show", commit.String()+":"+contextPath)
+	if err != nil {
+		return harnessmapping.Table{}, err
+	}
+	return harnessmapping.Parse(out)
 }
