@@ -18,7 +18,7 @@
 
 **なぜ大事か:** 守り（AC-10、AC-13、AC-28）を `/fixpr` と同じにするには、同じ手順と同じガードツールの呼び出しを通す必要がある。`fixprguard` を変えるならプロトコル番号が上がり、`fixpr.md`・`runpr.md` の `--protocol` も揃えて変える。`cmd/fixprguard/docs_test.go` などの、`fixprguard` の呼び出し箇所を確かめるガードテストの対象も広がる。
 
-**候補:** `/fixpr` を宣言付きで呼ぶ形（`/runpr` の中の実行と同じく Phase 0 を飛ばすかは、AC-09 で作成コマンドが同じ確かめを済ませるかで決める）。
+**候補:** `/fixpr` を宣言付きで呼ぶ形（`/runpr` の中の実行と同じく Phase 0 を飛ばすかは、AC-10 と AC-12 で作成コマンドが同じ確かめを済ませるかで決める）。
 
 **関係する ID:** F-003、F-007、AC-10〜AC-15、AC-28
 
@@ -74,7 +74,7 @@
 
 ## H-08: 文書のガードテストと用語集
 
-**論点:** `CLAUDE.md`、`_context.md`（「Rejected mentions」「Guard tool」「PR reviewers」の説明文）、`runpr.md`、`_lib/pr-review-escalation.md`、作成コマンド 4 つ、`_lib/task-pr-handoff.md` の変更が、どのガードテスト（`cmd/fixprguard/docs_test.go`、`cmd/yt2column/*_docs_test.go` など）に当たるか。用語集に「要否の判定」などの用語を足すか。
+**論点:** `CLAUDE.md`、`_context.md`（「Rejected mentions」「Guard tool」「PR reviewers」の説明文）、`runpr.md`、`fixpr.md`、`_lib/pr-review-escalation.md`、作成コマンド 4 つ、`_lib/task-pr-handoff.md`、`docs/dev/guides/fixprguard_guide.md` の変更が、どのガードテスト（`cmd/fixprguard/docs_test.go`、`cmd/yt2column/*_docs_test.go` など）に当たるか。用語集に「要否の判定」などの用語を足すか。
 
 **なぜ大事か:** CLAUDE.md の「Document tests check values, structure, and executable examples, never prose」の例外として、エージェントが信頼の境界で走らせるコマンド（`fixprguard` の呼び出し箇所、メンションの確かめ）はテストで確かめる。依頼のコメントを投稿する場所が増えるので、その確かめも広がる。
 
