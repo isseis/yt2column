@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-20 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-21 |
+| Reviewer | isseis |
 | Comments | - |
 
 対応する要件定義書: [01_requirements.md](01_requirements.md)。設計への申し送り: [design_handoff.md](design_handoff.md)。
@@ -804,3 +804,7 @@ CLAUDE.md の「Document tests check values, structure, and executable examples,
 | AC-30 | 3.8 節 |
 | AC-31 | 3.2 節、3.8 節 |
 | AC-32 | 3.8 節 |
+
+## 変更履歴
+
+- 2026-12-21 承認（isseis、#1454）
