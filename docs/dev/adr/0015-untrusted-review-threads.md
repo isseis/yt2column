@@ -51,7 +51,7 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **fix round の push:** fix round の push はすべてガードツールが行う。修正を確定する Phase 4 のコミットでは、セッションからの引数を信じずガードツールが git の状態から対象を求める。`/runpr` がマージの質問の前に走らせるマージの前のクロスチェック（fix round のない PR でも走る）は、決定 2 の守りの下で走る。
     -   理由: Phase 4 の後に書き換えられた hooks や config を実行させないためである。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章・7.1「保証すること」、[0076 要件定義書](../../tasks/0076_fixpr_local_review_guard/01_requirements.md) §3、[0076 設計書](../../tasks/0076_fixpr_local_review_guard/02_architecture.md) §3。
--   **fork の PR の拒否:** fork の PR では、`/fixpr` と `/runpr` は何もせずに止まる。PR を作るコマンドは、手動の PR レビューの要否を判定せず、依頼もしない（決定 6）。
+-   **fork の PR の拒否:** fork の PR では、`/fixpr` と `/runpr` は何もせずに止まる。PR を作るコマンドが fork の PR に依頼することもない（決定 6）。
     -   理由: head を外部の人が管理すると、チェックアウトした `CLAUDE.md` や `.claude/commands/` そのものが攻撃者のものになり、本 ADR のどの守りも働かないためである。
     -   正本: [.claude/commands/runpr.md](../../../.claude/commands/runpr.md) の step 1、[fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `head`・`begin`。
 
@@ -91,9 +91,9 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 
 ### 6. PR を作るコマンドは、依頼のコメントの投稿とスレッドの処理を、今の `/runpr`・`/fixpr` と同じ守りの下で行う（論点 6）
 
--   **選んだもの：** 依頼のコメント（`_context.md` の「PR reviewers」の `Post request`。文面が自動レビュアーへのメンションを含むので、文面のメンションの確かめから外れる）を投稿してよい場所を、`/runpr` の step 4 に加えて、[ADR-0013](0013-review-setup.md) の決定 5 の (A) の手順に広げる。(A) では、依頼の前と待つあいだに、`/runpr` と同じく interaction limits とほかのアカウントのメンションを確かめる（決定 1。自動レビュアーの投稿を人に確かめる問いを含む）。同じ PR で待ちの状態にある依頼があれば、新しく投稿しない。スレッドの著者の判定、想定外のスレッドの除外、修正の範囲の確認、ガードツールを通した書き込みと push を `/fixpr` と同じにする。スレッドの処理を始めた後の git の操作（実装の PR のローカルの CLI レビューの修正と記録のコミットを含む）は、決定 2 の基準値との比較の下で行う。fork の PR では、判定も依頼もしない。
--   **理由：** 守りを緩めずに、守りを受けるコマンドだけを広げるためである（[0168 要件定義書](../../tasks/0168_pre_human_web_review/01_requirements.md)「要件定義の際に決めたこと（2026-12-19）」）。
--   **食い違い：** 今のコマンドの定義と `_context.md` の「Rejected mentions」「PR reviewers」は、依頼のコメントを投稿してよい場所を `runpr.md` の step 4 だけとしている。合わせるのは [#1233](https://github.com/isseis/yt2column/issues/1233) である。
+-   **選んだもの：** 依頼のコメント（`_context.md` の「PR reviewers」の `Post request`。文面が自動レビュアーへのメンションを含むので、文面のメンションの確かめから外れる）を投稿してよい場所を、`/runpr` の step 4 に加えて、[ADR-0013](0013-review-setup.md) の決定 5 の (A) の手順に広げる。(A) では、依頼の前と待つあいだに、`/runpr` と同じく interaction limits とほかのアカウントのメンションを確かめる（決定 1。自動レビュアーの投稿を人に確かめる問いを含む）。同じ PR で待ちの状態にある依頼があれば、新しく投稿しない。スレッドの著者の判定、想定外のスレッドの除外、修正の範囲の確認、ガードツールを通した書き込みと push を `/fixpr` と同じにする。スレッドの処理は、`/fixpr` を作成コマンドの宣言付きで呼んで行う（直接実行の確かめも走らせる）。処理を始める前に、PR の head の `fixpr.md`・`runpr.md`・`_lib/pr-review-request.md`・`_lib/local-cli-review.md`・`_context.md`・`_lib/harness.md`・`_lib/harness-claude.md`・`_lib/triage-pattern.md`・`_lib/decide-tool.md`・`fixprguard_guide.md` と最上位の `CLAUDE.md`・`AGENTS.md` が `origin/main` との分岐点とバイト列まで一致し、どの階層でも指示ファイルを、`.claude/` の下で `.claude/commands/` の外にあるファイル（`.claude/settings.json` を含む）を足しも変えも消しもしていない（PR がこれらを変えていない）ことを確かめ、違えば処理せずに人に渡す（ハーネスが自動で読む指示ファイルと設定は読み込みを防げないので、変えたと分かった時点で処理を止める。[ADR-0046](0046-chief-of-staff.md) の決定 4 に近い形。ただし PR の差分を人がまだ見ていないので、`/fixpr` が作業ツリーから読む `_context.md` やトリアージの規則と、(A) が走らせるハーネスの手順書も比べる。`main` が先に進んだだけで人に渡らないよう、比べる相手は分岐点にする）。スレッドの処理を始めた後の git の操作（実装の PR のローカルの CLI レビューの修正と記録のコミットを含む）は、決定 2・3 の、スレッドを取らない基準値（`review-begin`）との比較（`review-check`）の下で行い、`review-push` で push する。ローカルの CLI レビューの修正には、マージの前のクロスチェックの修正と同じく範囲の確かめがない。ガードツールのコードは変えない。PR を作るコマンドが開く PR は、その作りからして fork の PR にならないので、fork の PR で判定し依頼する場面はない。万一、依頼の前の確かめが同じリポジトリのブランチでないと答えたときは、依頼せずに止まる。
+-   **理由：** 守りを緩めずに、守りを受けるコマンドだけを広げるためである（[0168 要件定義書](../../tasks/0168_pre_human_web_review/01_requirements.md)「要件定義の際に決めたこと（2026-12-19）」）。`/fixpr` を宣言付きで呼び、マージの前のクロスチェックと同じ基準値の比較と push を使うのは、同じ手順と同じガードツールの呼び出しを通せば守りが同じになり、ガードツールのコードもプロトコル番号も変えずに済むためである（[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」）。
+-   **食い違い：** 今のコマンドの定義と `_context.md` の「Rejected mentions」「PR reviewers」は、依頼のコメントを投稿してよい場所を `runpr.md` の step 4 だけとしている。`fixpr.md` には作成コマンドの宣言がない。合わせるのは [#1233](https://github.com/isseis/yt2column/issues/1233) である。
 
 ## 採らなかった案
 
@@ -174,7 +174,7 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **守りの状態の読み方:** 後続の #1381（ツール側の待機）と #1384（次の 1 手を返すサブコマンド）は、複合サブコマンドを前提にする。項目ごとの結果と保証は、単独のサブコマンドと同じに保つ（決定 4）。
 -   **待機:** `/runpr` の待機の止まる条件と上限は、`wait` の戻る理由と、戻った後の手順書の規則で保たれる。CI の待機の間に新しいスレッドに気づくようになる代わりに、未解決のスレッドの読み取りで GitHub の API の呼び出しが増える（決定 5）。後続の #1384（次の 1 手を返すサブコマンド）は、`wait` を前提にする。
 -   **PR を作るコマンドの守り:** 依頼のコメントを投稿し、スレッドを処理するコマンドが、`/runpr` と `/fixpr` に PR を作るコマンドを加えたものになる。守りの層は変わらないが、手順書のうち守りの呼び出しを持つ箇所が増え、それを確かめるガードテストの対象も広がる（決定 6）。
--   **マージの前のクロスチェックの残余リスク:** この修正は、範囲外のファイルを変えても利用者の確認に回らず、比較が検出するのは git の状態（hooks・config・info・対象のファイル・ブランチ・HEAD の系列）の書き換えだけである。
+-   **マージの前のクロスチェックの残余リスク:** この修正は、範囲外のファイルを変えても利用者の確認に回らず、比較が検出するのは git の状態（hooks・config・info・対象のファイル・ブランチ・HEAD の系列）の書き換えだけである。PR を作るコマンドの (A) で実装の PR にかけるローカルの CLI レビューの修正も、同じ残余リスクを持つ（決定 6）。
 
 ## 経緯
 
@@ -197,3 +197,5 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 - 2026-12-12 `/runpr` と直接実行した `/fixpr` の手順書を、決定 4 のとおり、守りの状態を `fixprguard pr-state` の項目で読む形に切り替えた。interaction limits とメンションの確かめ（決定 1 を含む）も `pr-state` の項目で行う（[0158 実装計画書](../../tasks/0158_runpr_state_batch/03_implementation_plan.md) のステップ 3-3）
 - 2026-12-14 `/runpr` の待機を、ガードツールに足すサブコマンド `wait` で行うことにした。1 回の呼び出しは 8 分以内に戻り、呼び出しにまたがる待機全体の上限は、手順が写す値で `wait` が数え、CI の待機では新しいスレッドにも気づいてステップ 3 の最初に戻る（[0161 要件定義書](../../tasks/0161_runpr_wait/01_requirements.md)「要件定義の際に決めたこと（2026-12-14）」）
 - 2026-12-19 PR を作るコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）が、人のレビューより前に CodeRabbit に手動の PR レビューを頼み、そのスレッドを処理するとき、依頼のコメントの投稿とスレッドの処理を今の `/runpr`・`/fixpr` と同じ守りの下で行うことにした（[0168 要件定義書](../../tasks/0168_pre_human_web_review/01_requirements.md)「要件定義の際に決めたこと（2026-12-19）」）
+- 2026-12-20 PR を作るコマンドのスレッドの処理を、`/fixpr` を作成コマンドの宣言付きで呼んで行い、PR を開いた後のコミットを `review-begin`・`review-check`・`review-push` の下で作って push することにした。処理の前に確かめの手順の定義を PR が変えていない（`origin/main` との分岐点と一致する）ことを確かめる。ガードツールのコードは変えない（[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」）
+- 2026-12-21 PR を作るコマンドのスレッドの処理の前の確かめを、最上位の `CLAUDE.md`・`AGENTS.md`、どの階層の指示ファイル、`.claude/` の下で `.claude/commands/` の外にあるファイル（`.claude/settings.json` を含む）に広げた。ハーネスがそれらを作業ツリーから指示や設定として自動で読むためである（[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」）
