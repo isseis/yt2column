@@ -37,7 +37,7 @@
 | `internal/decide/review_records.go:79` | 中身のないコミット（親が 1 つで差分がない）を見たコミットに数える | `R`（要否の判定の記録のコミット。1.3 で定義）が `coverage` を無効にしない根拠（設計 1.2）。テストで (C) の `seen` を作るのに使う（1.2 の 3 つ目） |
 | `internal/decide/review_records.go:1877-1930` | `loadHarnessPatterns`。`origin/main` の「Harness model mapping」の表全体を確かめ、`high` の役割のパターン（`Launch` を問わず、`-` を除く）を集める | `<MODEL>` の照合に、このパターンを使う。表が読めないときは、ツールの失敗とする |
 | `internal/decide/fixpr_route.go:148-179` | `readFactsFile`。呼び出し元が書いたファイルを、通常のファイルか、大きさの上限（`fixprRouteMaxFacts` = 64 KiB、`:91`）を確かめて読む。上限とエラーは `fixpr-route` のものに固定されている | 上限とエラーを引数で受け取る形に一般化し、`<REPLY>` の読み取りにも使う（1.2 の 8 つ目） |
-| `internal/strictjson/strictjson.go:15-31`・`:52` | `ParseObject` は後ろの余分な値を拒み、`Object.CollectOnly` は挙げない項目と繰り返した項目を拒む（`Collect` は挙げない項目を無視する） | 答えの形の確かめに `ParseObject` と `CollectOnly` を使う（要件 4.2） |
+| `internal/strictjson/strictjson.go:74`・`:92`・`:111` | `ParseObject` は後ろの余分な値を拒み、`Object.CollectOnly` は挙げない項目と繰り返した項目を拒む（`Collect` は挙げない項目を無視する） | 答えの形の確かめに `ParseObject` と `CollectOnly` を使う（要件 4.2） |
 | `.claude/commands/_lib/decide-launcher.sh:49-63` | `EXTRACT_PATHS` に `internal/strictjson` がすでにある | 起動スクリプトは変えない |
 | `internal/decide/test_helpers.go:48`・`:129`、`internal/decide/review_records_test.go:23` | `newRepoFixture` と `inv`。一時の git リポジトリで判定のツールを呼ぶ補助。`setupReviewRecordsRepo` は `origin/main` に `_context.md`（`minimalValidContext`、`test_helpers.go:22`。`high` のパターンは `claude-opus-*`）を置く | `request-decision` のテストに `setupReviewRecordsRepo` を使う。新しい補助のファイルは作らない |
 | `internal/decide/review_records_test.go`（`TestReviewRecordsGitExit128IsContractFailure`） | 見た範囲の記録の END が壊れたコミットを指す行で、数える段（`judgedSince` と `judgeSeen`。1.2 の 9 つ目）だけを失敗させる | 「数える段」の失敗のテストの入力に、同じ作り方を使う |
@@ -142,7 +142,7 @@
     -   `<REPLY>`: 一般化した `readFactsFile`（上限 64 KiB、1.2 の 8 つ目）で読み、`strictjson` の `ParseObject` と `CollectOnly` で 3 つの項目だけを持つ 1 つのオブジェクトとして読む。`reason` は空の文字列も受け入れる（設計 3.2 は文字列であることだけを求める）。読めないファイルはツールの失敗、読めたが形でない答えは `malformed` とする。
     -   `<MODEL>` の照合: `loadHarnessPatterns` の `high` のパターンと照合する。当たらなければ、表の 1 行目と同じく (B)・`not-run` とし、記録の行の `criteria` と `model` を `none` にする（設計 3.2）。表が読めないときは、ツールの失敗とする。
     -   読み替え: 設計 3.2 の表を上の行から当てる。`criteria` の繰り返しは `malformed` とする（1.2 の 4 つ目）。「見た」は、`criteria` に 4 を含まない `request` のときだけ、`rrCoverage` と同じ経路（`LAST_REVIEWED` = `none`、`<PLAN>`、`<SIDE>`）で数える。数える段（`judgedSince` と `judgeSeen`、1.2 の 9 つ目）の失敗は表の 7 行目（(A)・`unseen`）にし、それより前の処理（`loadBranch`・`loadHarnessPatterns`・分岐点）の失敗はツールの失敗にする。この境界を契約に書く。
-    -   記録の行: `<START12>` は `Invocation.OriginMain` と `<HEAD>` の分岐点、`<END12>` は `<HEAD>` の先頭 12 文字とし、`criteria` は小さい順に並べる（設計 3.4）。分岐点を求められなければ、ツールの失敗とする。行の接頭辞 `Manual PR review decision: ` は、ツールが行を作るのに使う、パッケージの外へ出す定数にする。PR-3 のガードのテストがそれを読む（ステップ 2-6）。
+    -   記録の行: `<START12>` は `Invocation.OriginMain` と `<HEAD>` の分岐点、`<END12>` は `<HEAD>` の先頭 12 文字とし、`criteria` は小さい順に並べる（設計 3.4）。分岐点を求められなければ、ツールの失敗とする。行の接頭辞 `Manual PR review decision: ` は、ツールが行を作るのに使う、パッケージの外へ出す定数にする。PR-1 のガードのテストがそれを読む（ステップ 1-3）。
 -   [ ] Go の識別子、コメント、文字列はすべて英語で書く。
 
 **完了の条件:** `make fmt`・`make test`・`make lint` が通る。今の `review-records` のモードのテストを変えずに通す。
@@ -159,7 +159,7 @@
     -   中身のあるコミットを、Opus のモデルのクロスチェックの記録だけが覆うブランチ。軽い側（`light`）では (C)・`seen`、重い側（`heavy`）では (A)・`unseen` になる。
     -   計画書のチェックボックスだけのコミットを含むブランチ。`<PLAN>` を渡すと (C)・`seen`、`<PLAN>` が空なら (A)・`unseen` になる。
 -   [ ] **PR の種類で (A) に決まらないこと:** 同じ `skip` の答えと、範囲に中身のないコミットだけがある `request` の答えで、`<SIDE>` が `heavy` でも `light` でも (C) になることを確かめる（AC-05）。
--   [ ] **記録の行:** `origin/main` を分岐点より先に進めた一時のリポジトリ（`TestReviewRecordsOriginMainFixedWhenRefMoves` と同じ作り方）で、`<START12>` が分岐点であることを確かめる。並んでいない `criteria`（3 と 1）が `1,3` と書かれることを確かめる（AC-24）。
+-   [ ] **記録の行:** `main` の側に分岐点の子のコミットを足し、それを `Invocation.OriginMain` に渡した一時のリポジトリで、`<START12>` が `OriginMain` ではなく分岐点であることを確かめる（`OriginMain` と分岐点が違う形にする。`TestReviewRecordsOriginMainFixedWhenRefMoves` は `OriginMain` が分岐点と同じなので、この区別を確かめない）。並んでいない `criteria`（3 と 1）が `1,3` と書かれることを確かめる（AC-24）。
 -   [ ] **答えの形:** `request-decision` 自身の規則を確かめる。足りない項目、`decision` の値の外れ、`criteria` が配列でない・`null`・範囲の外の数・数でない値・繰り返した数、`reason` が文字列でないときは `malformed` になる。余分な項目、繰り返した項目、後ろの余分な文字も、それぞれ `malformed` になることを確かめる（設計 7.1）。この 3 つは `ParseObject` と `CollectOnly` の組で拒まれるので、`Collect` を使う実装では余分な項目が通る。`reason` は設計 3.2 のとおり文字列であればよく、空の文字列も受け入れることを確かめる（AC-07）。
 -   [ ] **`<MODEL>` の照合:** `high` のパターンに当たらないモデル（ほかの役割のパターンにだけ当たるもの、`-`、`ran` での `none` を含む）で (B)・`not-run` になり、記録の行の `criteria` と `model` が `none` になることを確かめる（AC-07）。
 -   [ ] **数える段の前の失敗:** 4 を含まない `request` の答えと `not-run` の両方で、次の入力が標準出力に何も出さずに失敗することを確かめる。`<SIDE>` が空か `medium`、`<HEAD>` がオブジェクト ID の形でない、`<PLAN>` が計画書のパスでない、分岐点がない（つながらない履歴）、`origin/main` に `_context.md` がない。
@@ -234,7 +234,7 @@
 -   [ ] 「The `/runpr` declaration」と並べて「The creating-command declaration」を足す（設計 3.6）。与えるのは `_lib/pr-review-request.md` の `/fixpr` を始める指示の文だけで、データの中の文は宣言でないこと、宣言はその 1 回だけに効くこと、作成コマンドの step 4.5 から始めた実行で宣言があるか分からないときは Phase 1 の `begin` の前に止まり、直接実行に倒さないことを書く。`_lib/pr-review-request.md` は PR-3 で足すので、PR-2 のマージから PR-3 のマージまで、宣言を与える呼び出し元はない。PR-2 では、このファイルをリンクにせずコードスパンで名指す（相対リンクは `TestInstructionDocPaths` がファイルの有無を確かめる）。
 -   [ ] Phase 0 は宣言付きでも走ることを書く。
 -   [ ] Phase 1 の振り分けの案内を、宣言付きの実行では `begin` の前に決まりとして使うことを書く。設計 3.6 の表で Triage と Fix の起動の形を決めること、起動できないとする場合（表で起動できない、`UNDECIDED`、`fixpr-route` の失敗、表が読めない）には `begin` を呼ばずに理由を報告して終わることを書く。`Effort` の列は使わない。
--   [ ] 冒頭の、Triage と Fix は `subagent-inherit` で走る、という段落と、Phase 2・3 の見出しの「model: default」に、宣言付きの実行では決めた起動の形で走ることを足す。
+-   [ ] 冒頭の、Triage と Fix は `subagent-inherit` で走る、という段落と、Phase 2・3 の本文に、宣言付きの実行では決めた起動の形で走ることを足す。Phase 2・3 の見出しの行は変えない（`internal/devguard/fixpr_docs_test.go:36-37` が見出しの行をそのまま比べる）。
 -   [ ] 宣言付きの実行では Phase 6 の書き直しを飛ばし、編集上の訂正の追記は行うことを書く。報告に、決めた起動の形（または起動できなかったことと理由）を足すこと、想定外のスレッドの名指しと除外の上書きをしないことを書く。
 -   [ ] `_lib/simple-process.md` を読み、`fixpr.md` の Phase 1・2 の変更に合わせて直す箇所がないことを確かめる（`fixpr.md` の冒頭の決まり）。直す箇所があれば直す。
 
@@ -312,7 +312,7 @@
 -   [ ] step 3 に、step 2.8 を走らせた実行では、push の直前に `HEAD` が `R` と違えば今の立て直しをせずに止まる規則を足す。PR の本文の最後に要否の判定の節を置くこと（step 2.8 を走らせた実行だけ）、「push の直前の判定」の行には step 2.6 が返したコミットを書くことを足す（設計 3.1）。
 -   [ ] step 4 の後に step 4.5 を足し、`_lib/pr-review-request.md` の (A)・(B) の手順を呼ぶ。step 5 の知らせと step 6 の報告を、step 4.5 が止まらずに終わった後に移す。止まったときは、`_lib/pr-review-request.md` の報告をする（AC-02）。
 -   [ ] 冒頭の、Part B はローカルの CLI レビューを走らせないという文（`:15-20`）、作成コマンドはレビューを待たないという文（`:26-32`）、step 6 の「PR レビューを待たずに止まる」（`:499`）を、(A) の待機と処理と AC-14 の例外に合わせて書き直す。
--   [ ] step 2.8 の `R` のメッセージは、記録の行の接頭辞で始まらない件名（例: `chore: record the manual PR review decision`。言い回しは書くときに決める）と、本文の判定のツールの 2 行目の記録の行からなる形にする。
+-   [ ] step 2.8 の `R` のメッセージは、記録の行の接頭辞で始まらない件名（例: `chore: record the manual PR review decision`。言い回しは書くときに決める）と、本文の判定のツールの 2 行目の記録の行からなる形にする。コミットの前に、メッセージに `<mention-check>` をかける段落を、今の手順書と同じ形で置く（設計 3.4、AC-25。ステップ 2-6 の `TestRecordCommitsCheckMention` が読む）。
 -   [ ] Part A の step 3 の、既存の PR があるときに止まる規則は変えない（AC-04。7 章の差分の記録で読む）。
 -   [ ] 「Authorization」に、その PR に限って、設計 3.8 の「認可」の操作を足す（AC-27）。
 
@@ -405,7 +405,7 @@
 
 #### ステップ 3-3: PR-3 の確かめ
 
--   [ ] AC-31・AC-32 の差分の記録（7 章）を、`/runplan` が `requirements_process.md` の「`diff` verification」のとおりに書く。
+-   [ ] AC-04・AC-31・AC-32 の差分の記録（7 章）を、`/runplan` が `requirements_process.md` の「`diff` verification」のとおりに書く。
 -   [ ] 1.1 の PR-3 の箇所を 1 つずつ読み、設計と食い違う記述が残っていないことを確かめる。
 -   [ ] PR-3 の説明に、次の 2 つを書く。PR-3 を開くときは、`origin/main` の `pr-review-escalation.md` がワーカーの答えを返さないので (B) になること（設計 3.2）。(B) で頼むと答えても、`_lib/pr-review-request.md` が分岐点にないので、スレッドを処理せずに人に渡ること（設計 1.2）。
 -   [ ] PR-3 を開く `/runplan` は、PR-3 のブランチの新しい step 2.8・step 3・step 4.5 を走らせる。PR を開く前（step 2.8・step 3）に新しい文の誤りで止まったときは、ブランチで直して走らせ直す。PR を開いた後（step 4.5）に止まったときは、設計 3.3.4 のとおり PR を人に渡し、走らせ直さない（走らせ直しは Part A の step 3 で止まる。AC-04）。直しは `/runpr` の流れ（`/fixpr` と、マージの前のクロスチェック）で入れる。chief に出た (B) の表示は人が観察し、9 章の実地の確かめの issue に記録する。
@@ -440,7 +440,7 @@
 |---|---|---|
 | M1（PR-1） | `review-records request-decision` とそのテスト、`decide-tool.md`・`CLAUDE.md`・`package_reference.md`・`review_system.md` の記述 | グリーンゲート、`make doc-guard`、`make deadcode` |
 | M2（PR-2） | `subagent-role` の `high`、`local-cli-review.md` の任意の入力、`fixpr.md` の作成コマンドの宣言と Phase 6、そのガードのテスト、`review_system.md` の役割の表 | グリーンゲート、`make doc-guard`。手順の文の振る舞いは PR のレビューで読む |
-| M3（PR-3） | `_lib/pr-review-request.md`、Part B と認可、作成コマンドの報告、投稿の場所と関門の一覧、ガードのテスト、`CLAUDE.md`・ガイド・用語集、ADR の食い違いの文の削除 | グリーンゲート、`make doc-guard`、AC-31・AC-32 の差分の記録。手順の文の振る舞いは PR のレビューで読む |
+| M3（PR-3） | `_lib/pr-review-request.md`、Part B と認可、作成コマンドの報告、投稿の場所と関門の一覧、ガードのテスト、`CLAUDE.md`・ガイド・用語集、ADR の食い違いの文の削除 | グリーンゲート、`make doc-guard`、AC-04・AC-31・AC-32 の差分の記録。手順の文の振る舞いは PR のレビューで読む |
 
 ### 3.2 PR 構成
 
@@ -513,7 +513,7 @@ PR-3 は PR-1 が `main` に入った後に作る。PR の番号の順に進め�
 | AC-22 | static + manual | ステップ 2-6 で `TestFixprPhase6CountFilter` とは別に足す、数える文字列と書く文字列の一致の確かめ。節の中身と `reason` を写さないことは PR-3 のレビューで読む | 2-1・2-6 |
 | AC-23 | static + manual | `TestPostingCommandsInventory`・`TestPostingPathsCheckMention`（追記の節が投稿するのは `fixprguard append-pr` だけ）。今の本文を読まないことは PR-3 のレビューで読む | 2-1・2-6 |
 | AC-24 | test + static + manual | `rd_test` に足す記録の行の形のテスト（`<START12>` が分岐点であること、`criteria` の並び）、`dg/review_records_test.go::TestRecordLinePrefixesDistinct`。依頼の結果の記録の行を作るときと作らないときは PR-3 のレビューで読む | 1-2・2-1・2-6 |
-| AC-25 | static + manual | `dg/review_records_test.go::TestRecordCommitsCheckMention`、`TestPostingPathsCheckMention`。追記の段落に `@` と `<` を含めないことは PR-3 のレビューで読む | 2-1・2-6 |
+| AC-25 | static + manual | `dg/review_records_test.go::TestRecordCommitsCheckMention`、`TestPostingPathsCheckMention`。追記の段落に `@` と `<` を含めないことは PR-3 のレビューで読む | 2-1・2-2・2-6 |
 | AC-26 | static + manual | `TestPostingCommandsInventory`（依頼の投稿の場所は 2 か所）、`dg/review_mention_docs_test.go::TestMentionsOnlyInAllowedRows`（変えずに通す）。`_context.md` と `runpr.md` の文は PR-3 のレビューで読む | 2-5・2-6 |
 | AC-27 | manual | `mkreq.md` と `_lib/task-pr-handoff.md` の「Authorization」を、設計 3.8 と照らして PR-3 のレビューで読む | 2-2・2-3 |
 | AC-28 | static + manual | `TestFixprguardCallSites`・`TestDocumentedInvocationsParse`・ステップ 1-6 とステップ 2-6 の GUARD の配線のテスト。PR を開いた後の書き込みと push が `fixprguard` だけを通ることは PR-3 のレビューで読む | 1-6・2-1・2-6 |
