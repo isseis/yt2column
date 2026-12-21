@@ -19,10 +19,10 @@
 ### 1.1. 設計原則
 
 -   **判定の手順は 1 か所に置く:** 作成コマンド 4 つ（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く手順を `_lib/task-pr-handoff.md` の Part B で共有している。要否の判定の結果は、(A) 人のレビューより前に CodeRabbit に手動の PR レビューを依頼する、(B) 依頼するかを人に問う、(C) 依頼しない、の 3 つである（要件定義書の F-002）。要否の判定と (A)・(B) の手順は、新しい共有の手順書 `_lib/pr-review-request.md` に置き、Part B から呼ぶ。4 つのコマンドの定義には、手順を書き写さない（要件定義書 4.5 節）。
--   **今ある守りと部品を、そのまま使う:** 判定のワーカーには `_lib/pr-review-escalation.md` の基準と「Procedure」を使い、依頼の前の確かめと待機には `fixprguard pr-state` と `fixprguard wait --for chosen-review` を使う。スレッドの処理と直すモデルの振り分けには `/fixpr` を使い、PR を開いた後のコミットの push には `fixprguard review-begin`・`review-check`・`review-push` を使う。どれも `/runpr` と `/fixpr` が今使っている形のまま呼ぶ。`fixprguard` のコードは変えないので、プロトコル番号は上がらない（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の決定 6）。
--   **`/runpr` から見た手順は変えない:** `runpr.md` で変えるのは、依頼のコメントを投稿してよい場所の記述だけである。`_lib/pr-review-escalation.md` の「Procedure」と基準も変えない。作成コマンドは、LAST_REVIEWED を `none`、FINDINGS を `none` として呼ぶ（AC-31）。
+-   **今ある守りと部品を、そのまま使う:** 判定のワーカーには `_lib/pr-review-escalation.md` の基準と「Procedure」を使い、依頼の前の確かめと待機には `fixprguard pr-state` と `fixprguard wait --for chosen-review` を使う。スレッドの処理と直すモデルの振り分けには `/fixpr` を使い、PR を開いた後のコミットの push には `fixprguard review-begin`・`review-check`・`review-push` を使う。どれも `/runpr` と `/fixpr` が今使っている形のまま呼ぶ。例外として、判定のワーカーの答えを (A)〜(C) に読み替える規則は、判定のツールに新しいモード `review-records request-decision` として足す（1.2 節）。`fixprguard` のコードは変えないので、プロトコル番号は上がらない（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の決定 6）。
+-   **`/runpr` から見た手順は変えない:** `runpr.md` で変えるのは、依頼のコメントを投稿してよい場所の記述だけである。`_lib/pr-review-escalation.md` の基準と「Procedure」の手順 1・2 も変えない（手順 3 には、求める呼び出し元へワーカーの答えそのものと起動の結果を返すことだけを足す。`/runpr` は求めない）。作成コマンドは、LAST_REVIEWED を `none`、FINDINGS を `none` として呼ぶ（AC-31）。
 -   **PR を開く前に決めて、記録してから開く:** 要否の判定は push の前に終える。要否の判定の記録の行は、push するコミットに入れる。判定した範囲と push する範囲は一致させ、ずれたら push しない。PR を開いた後に行うのは、(A) の依頼と待機とスレッドの処理、(B) の問い、それらの結果の記録だけである。
--   **信頼しないものは読まずに足す:** PR を開いた後の PR の説明へは、`fixprguard append-pr` で末尾に足すだけで書き、今の本文を読まない（AC-23）。判定のワーカーの答えは、決まった形でなければ (B) にし、直して読まない（AC-07）。
+-   **信頼しないものは読まずに足す:** PR を開いた後の PR の説明へは、`fixprguard append-pr` で末尾に足すだけで書き、今の本文を読まない（AC-23）。判定のワーカーの答えは、判定のツールが決まった形かを確かめ、形でなければ (B) にし、直して読まない（AC-07）。
 -   **迷ったら直さない:** (A) でスレッドを直すモデルを決められないとき、起動できないとき、`/fixpr` が作成コマンドの宣言を受けたか分からないときは、スレッドを処理せずに人に渡すか止まる。セッションのモデルで直す側には倒さない（AC-13）。
 
 ### 1.2. 設計の際に決めたこと（2026-12-20）
@@ -31,6 +31,10 @@
     -   理由: 空のコミットは、クロスチェックの記録の有効性の判定で「中身のないコミット」に当たり、記録を無効にしない（`.claude/commands/_lib/cross-check-review.md:200-203`）。判定のツールの `coverage` も、空のコミットを見たコミットに数える（`internal/decide/review_records.go:79`）。そのため、`CHECKS` も push の直前の判定もやり直さずに push できる。`HEAD` が `R` から動いたときに止まるのは、`R` の後のコミットを要否の判定が見ていないためである（Part B の step 3 は、`HEAD` が `D` と違うと `CHECKS` と判定をやり直して push するが、要否の判定はやり直さない。`.claude/commands/_lib/task-pr-handoff.md:308-320`）。依頼が完了して修正がないときにコミットを足すと、head が手動の PR レビューの完了の印より先に進み、`/runpr` のエスカレーションがまた走る（`.claude/commands/runpr.md:1208-1216`）。依頼が完了しなかったときと (B) で頼まないと答えたときは、完了の印がないので、この問題は起きない。この 2 つの場合は結果を記録の行に残す。そうすれば、[#1234](https://github.com/isseis/yt2column/issues/1234) の `/runpr` が「頼まないと答えた」と「答えがない」を記録から見分けられる（AC-24）。
     -   採らなかった案: すべての記録の行を PR を開いた後の 1 つの記録のコミットに置く案は、(C) でも push と CI がもう 1 回走り、依頼が完了して修正がないときに上の問題が残る。
     -   ADR: [ADR-0013](../../dev/adr/0013-review-setup.md) の決定 5 を更新する。
+-   **(A)〜(C) への読み替えを判定のツールに置く:** 判定のワーカーの答えから (A)〜(C) を決める規則（3.2 節の表）は、手順書に書いてセッションに当てはめさせず、判定のツールの新しいモード `review-records request-decision` に置く。セッションは、ワーカーが走ったかどうかを宣言し、ワーカーの答えをそのまま、照合したモデル ID とともにツールに渡す。ツールは、答えの形の確かめ、表の読み替え、必要なときの「見た」の数え方（`coverage` と同じ規則）を行い、結果と `cause` と要否の判定の記録の行を出す。セッションは、その記録の行をそのまま `R` のメッセージに書く。
+    -   理由: 表の入力は、ワーカーが走ったかどうか、ワーカーの答え、「見た」の数え方の答えだけで、どれも形の決まった値である。そのため、表は決定的なプログラムにでき、各行をテストで固定できる。手順書の表をセッションが当てはめる形では、セッションのモデルが軽い `/runplan` が表を読み違えて (C) に倒す余地が残る。判定のツールは `origin/main` から作って走らせるので（`_lib/decide-tool.md`）、PR のブランチで表を緩めても、その PR の判定には効かない。信頼しない答えの読み取りも、Go の厳密な JSON の読み取り（`internal/strictjson`）に任せられる。ワーカーが走ったかどうかをセッションが宣言するのは、「Procedure」が走らなかった原因を `ask` の理由の文にまとめるので、その文から原因を読み分けると、文の中身で振る舞いを選ぶことになるためである（CLAUDE.md の「Declare, don't infer」）。
+    -   採らなかった案: 表を `_lib/pr-review-request.md` に書き、セッションが当てはめる案は、上の読み違えの余地が残る。基準 4 の関門の一覧のうちファイルの名前で書かれた項目を、ワーカーの前にパスの照合で調べ、当たれば (A) にする案は、基準 4 の文とパスの一覧という 2 つの正本ができてずれやすく、決定的に言えるのも「当たれば (A)」の片側だけである。関門の一覧には、ファイルの中の節で書かれた項目（`runpr.md` の step 3 の規則など）もあり、パスでは決められない。基準 1・2・3・5 と基準 4 の前半（秘密の値、ネットワーク、信頼しない文字列）は差分の意味の判定なので、ワーカーに残す。
+    -   ADR: ADR-0013 の決定 5 を更新する。
 -   **スレッドの処理と直すモデル（H-02）:** (A) のスレッドの処理は、`/fixpr` を新しい「作成コマンドの宣言」付きで呼んで行う。宣言付きの実行は、Phase 1 の振り分けを案内ではなく決まりとして使い、振り分けが指すモデルで Triage と Fix のエージェントを起動する。起動できないときは、`/fixpr` はスレッドを読まずに終わり、作成コマンドはスレッドを処理せずに人に渡す（`not-processed`）。Phase 6 の説明の書き直しは飛ばす。Phase 0 を含むほかの Phase は、直接実行と同じである。
     -   理由: 守り（AC-13・AC-28）を `/fixpr` と同じにするには、同じ手順と同じガードツールの呼び出しを通すのが確かである。振り分けの仕組み（判定のツールの `fixpr-route`、送り先の表、モデルから役割への読み替え）はすでに `/fixpr` の Phase 1 にあり（`.claude/commands/fixpr.md:517-579`）、`fixpr-route` を走らせてよいのは `fixpr.md` だけである（`internal/devguard/review_records_test.go:372-393`）。振り分けを `/fixpr` の中に置けば、読み替えは 1 か所に残り、宣言は引数を持たずに済む（`/runpr` の宣言と同じ）。`fixprguard wait --for chosen-review` は、`runpr.md` の step 4 に固有の値を引数に取らず、`--approved-urls` と `--posted-request` は呼び出し元が保つ値なので、作成コマンドからそのまま呼べる（`docs/dev/guides/fixprguard_guide.md` の 5 章、`wait`）。Phase 0 を飛ばさないのは、待機が終わってから `begin` がスレッドを取るまでのあいだにも、interaction limits とメンションを確かめるためである。
     -   採らなかった案: 作成コマンドの手順書で振り分けを求め、起動の形を宣言で `/fixpr` に渡す案は、読み替えが 2 か所に生まれ、宣言に形の決まらない引数が生じる。`fixpr.md` の Phase 1〜5 を共有のファイルへ移す案は、変更が大きく、`/runpr` の中の `/fixpr` から見た手順も変わる。
@@ -59,7 +63,7 @@
     -   理由: 依頼の待機は `fixprguard wait` の 1 回 9 分以内の呼び出しの繰り返しなので、応答を終えずに待てる。穴が開くのは、バックグラウンドの処理の数分ずつであり、chief を直すのは、要件定義書 2.3 節が対象外とした chief の振る舞いの変更になる。#1290 はこの穴を扱う issue である。
     -   採らなかった案: chief の行の判定に、staff が持つバックグラウンドの処理の読み取り（`internal/chief/staff.go:1703-1730`）を足す案は、対象外の chief の変更をこのタスクに含める。
     -   ADR: [ADR-0046](../../dev/adr/0046-chief-of-staff.md) の決定 6 を更新する。
--   **記録の行の形と読み取り（H-03）:** 記録の行の形は、本書の 3.4 節で 1 行の決まった形に定める。要否の判定の記録の行は、判定した範囲とワーカーのモデルを持つ。記録の行を読む仕組み（判定のツールへの追加）は、読む側が生まれる #1234 で足す。
+-   **記録の行の形と読み取り（H-03）:** 記録の行の形は、本書の 3.4 節で 1 行の決まった形に定める。要否の判定の記録の行は、判定した範囲とワーカーのモデルを持ち、判定のツールの `request-decision` が出す（上の「(A)〜(C) への読み替えを判定のツールに置く」）。記録の行を読む仕組み（判定のツールへの追加）は、読む側が生まれる #1234 で足す。
     -   理由: 今は記録の行を読む判定がない（`/runpr` の `LAST_REVIEWED` は GitHub の完了の印から求める。`.claude/commands/runpr.md:873-880`）。形をこのタスクで定めれば、#1234 の前に作られた PR にも読める記録が残る。範囲とモデルを持たせるのは、ほかの関門の記録の行と同じく、古い行や違う役割の行を読む側が見分けられるようにするためである。
     -   採らなかった案: このタスクで判定のツールに読み取りのモードを足す案は、使う側のない読み取りのコードと、そのテストを持つことになる。
     -   ADR: ADR-0013 の決定 5 を更新する。
@@ -70,7 +74,7 @@
 
 今の作成コマンドは、PR を開いたら止まる（`.claude/commands/_lib/task-pr-handoff.md:499`）。手動の PR レビューを頼むのは `/runpr` の step 4 だけで、利用者がマージの質問で選んだときに限る（`.claude/commands/runpr.md:1990-2050`）。この形のままでは、人の指摘と手動の PR レビューの指摘を直す回が分かれ、手動の PR レビューの指摘は `/runpr` の中の OpenCode の Flash が直す（要件定義書 1 章の背景）。そのため、作成コマンドの中に、判定と依頼とスレッドの処理を足す必要がある。
 
-ただし、新しく作るのは、判定を (A)〜(C) に読み替える規則、(A)・(B) の手順の順序、記録の行の形、`/fixpr` の新しい宣言だけである。判定、確かめ、待機、振り分け、スレッドの処理、push は、今ある部品を呼ぶ。
+ただし、新しく作るのは、判定を (A)〜(C) に読み替える規則（判定のツールのモード）、(A)・(B) の手順の順序、記録の行の形、`/fixpr` の新しい宣言だけである。判定、確かめ、待機、振り分け、スレッドの処理、push は、今ある部品を呼ぶ。
 
 ### 1.4. 概念モデル
 
@@ -148,7 +152,7 @@ flowchart TB
     HANDOFF["_lib/task-pr-handoff.md<br>（Part B）"]
     PRR["_lib/pr-review-request.md"]
     ESC["_lib/pr-review-escalation.md<br>（基準と Procedure）"]
-    DECIDE["判定のツール<br>（review-records coverage・fixpr-route）"]
+    DECIDE["判定のツール<br>（review-records request-decision・fixpr-route）"]
     GUARD["fixprguard<br>（pr-state・wait・append-pr・<br>review-begin・review-check・review-push）"]
     FIXPR["fixpr.md<br>（作成コマンドの宣言）"]
     CLI["_lib/local-cli-review.md"]
@@ -171,8 +175,8 @@ flowchart TB
     RUNPR --> ESC
     RUNPR --> FIXPR
 
-    class DECIDE,GUARD process
-    class CMDS,HANDOFF,ESC,FIXPR,CLI,HARNESS,RUNPR enhanced
+    class GUARD process
+    class CMDS,HANDOFF,ESC,DECIDE,FIXPR,CLI,HARNESS,RUNPR enhanced
     class PRR newpkg
     class CTX data
 
@@ -188,7 +192,7 @@ flowchart TB
     class L4 data
 ```
 
-`runpr.md` と `_lib/pr-review-escalation.md` は変える文書に分けたが、変えるのは依頼のコメントを投稿してよい場所の記述、基準 4（信頼の境界・安全・耐久性に触れる変更）の関門の一覧（変えると基準 4 に当たる文書の一覧）、入力の PR を任意とする書き方だけで、手順は変えない（3.8 節）。`_context.md` は、説明の文だけを変える。
+`runpr.md` と `_lib/pr-review-escalation.md` は変える文書に分けたが、変えるのは依頼のコメントを投稿してよい場所の記述、基準 4（信頼の境界・安全・耐久性に触れる変更）の関門の一覧（変えると基準 4 に当たる文書の一覧）、入力の PR を任意とする書き方、「Procedure」の手順 3 が求める呼び出し元へ答えそのものと起動の結果を返すことだけで、手順は変えない（3.8 節）。`_context.md` は、説明の文だけを変える。判定のツールは、`review-records` に `request-decision` のモードを足し、今あるモードは変えない（3.2 節）。
 
 ### 2.2. コンポーネント配置
 
@@ -201,23 +205,26 @@ flowchart TB
 | `.claude/commands/fixpr.md` | 変更 | 「作成コマンドの宣言」を足す（3.6 節）。Phase 1 の振り分けを、宣言付きの実行では決まりとして使う。Phase 6 の書き直しに、要否の判定の節を残す規則を足す（3.7 節）。「Convergence policy」の、手動の PR レビューを頼むのは `runpr.md` の step 4 だけ、という記述を直す | AC-13・AC-28、H-09 |
 | `.claude/commands/_lib/simple-process.md` | 確認 | `fixpr.md` の Phase 1 を変えるので、同じ PR で読み合わせる（`fixpr.md` の冒頭の決まり）。簡易の進め方の PR の見分け方は変えない | — |
 | `.claude/commands/_lib/local-cli-review.md` | 変更 | 任意の入力 FIXER（トリアージと修正をするエージェントの起動の形）、GUARD・ROOT・BEGIN_HEAD（`_lib/cross-check-review.md` の「Entry 5: merge gate」と同じ契約）を足し、呼び出し元の表に `_lib/pr-review-request.md` を足す | AC-14・AC-28 |
-| `.claude/commands/_lib/pr-review-escalation.md` | 変更 | 冒頭の、依頼は `runpr.md` の step 4 で利用者が選んだときだけ、という記述と、答えを使う呼び出し元の記述を直す。入力の PR を任意とする。基準 4 の関門の一覧（3.8 節）に、作成コマンドの手順と記録の行を足す。「Procedure」と基準は変えない | AC-30・AC-31 |
+| `.claude/commands/_lib/pr-review-escalation.md` | 変更 | 冒頭の、依頼は `runpr.md` の step 4 で利用者が選んだときだけ、という記述と、答えを使う呼び出し元の記述を直す。入力の PR を任意とする。基準 4 の関門の一覧（3.8 節）に、作成コマンドの手順と記録の行と `request-decision` を足す。「Procedure」の手順 3 に、求める呼び出し元へワーカーの答えそのもの（1 行目のモデルの宣言より後）と起動の結果（`ran` か `not-run`）を返すことを足す。基準と手順 1・2 は変えない | AC-30・AC-31 |
 | `.claude/commands/runpr.md` | 変更 | 依頼のコメントを投稿してよい場所の記述（`.claude/commands/runpr.md:2032-2034`）だけを直す | AC-26・AC-31 |
 | `.claude/commands/_context.md` | 変更 | 「Rejected mentions」の行、「PR reviewers」の説明文、「Guard tool」の行に、(A) の手順を足す | AC-26 |
 | `.claude/commands/_lib/harness.md`（OpenCode の規則を含む）・`harness-claude.md`・`harness-antigravity.md` | 変更 | `subagent-role` の役割に `high` を足す（3.9 節） | AC-13 |
-| `CLAUDE.md` | 変更 | 「Claude Commands」の、作成コマンドが PR を開いて止まること、`/runpr` だけが依頼を投稿すること、PR を作成した後の変更をマージの前のクロスチェックが見ることの記述を、新しい流れに合わせる | 要件定義書 4.5 節 |
+| `internal/decide/review_records.go` | 変更 | `review-records` に `request-decision` のモードを足す（3.2 節）。今のモードは変えない | AC-05〜AC-08 |
+| `internal/decide/review_records_test.go` | 変更 | `request-decision` の表の各行、答えの形の確かめ、引数の拒否、記録の行の形のテスト（7.1 節） | AC-06・AC-07 |
+| `.claude/commands/_lib/decide-tool.md` | 変更 | 冒頭のサブコマンドの説明に、要否の判定の読み替え（`review-records request-decision`）を足す | — |
+| `CLAUDE.md` | 変更 | 「Claude Commands」の、作成コマンドが PR を開いて止まること、`/runpr` だけが依頼を投稿すること、PR を作成した後の変更をマージの前のクロスチェックが見ることの記述を、新しい流れに合わせる。「Declare, don't infer」の判定のツールの例外の範囲に、`request-decision` が読むワーカーの答えのファイルを足す | 要件定義書 4.5 節 |
 | `docs/dev/guides/fixprguard_guide.md` | 変更 | 呼び出すコマンドに作成コマンドを足し、`review-begin`・`review-check`・`review-push` と `wait` の説明に (A) の使い方を足す | 要件定義書 2.2 節 |
 | `docs/dev/guides/review_system.md` | 変更 | レビューが走る段階に、作成コマンドの要否の判定と (A) を足す | 要件定義書 4.5 節 |
 | `docs/dev/guides/chief_guide.md` | 変更 | #1290 の既知の穴の項に、(A) のバックグラウンドの処理のあいだも当たることを足す | H-04 |
 | `docs/dev/adr/0013-review-setup.md`・`0015-untrusted-review-threads.md`・`0046-chief-of-staff.md`・`0055-harness-independent-commands.md` | 変更 | 本書の決定を足し、経緯に記録する | 5 章（制約条件） |
 | `docs/translation_glossary.md` | 変更 | 「作成コマンド」「要否の判定」「作成コマンドの宣言」を足す | 要件定義書 6 章 |
 | `internal/devguard/review_mention_docs_test.go` | 変更 | 依頼の投稿の場所の規則と数を広げ、投稿する節の一覧に追記の節を足す（7.3 節） | AC-26 |
-| `internal/devguard/review_records_test.go` | 変更 | 記録の行の接頭辞、記録のコミットのメンションの確かめ、`coverage` の呼び出しの場所に、新しい手順を足す（7.3 節） | AC-24・AC-25 |
+| `internal/devguard/review_records_test.go` | 変更 | 記録の行の接頭辞、記録のコミットのメンションの確かめ、判定のツールの呼び出しの場所に、新しい手順を足す（7.3 節） | AC-24・AC-25 |
 | `internal/devguard/fixpr_docs_test.go` | 変更 | `TestFixprPhase6CountFilter` が走らせる Phase 6 の数の数え方を、新しい行の数え方に合わせる。`TestFixprguardCallSites` の場面の割り当てに `_lib/pr-review-request.md` を足す。`TestLocalReviewGuard` にならい、新しい GUARD の配線を確かめる（7.3 節） | H-09・AC-28 |
 | `internal/devguard/local_cli_callers_test.go` | 変更 | `TestLocalCLIReviewCallers` に新しい呼び出し元を足す（7.3 節） | AC-14 |
 | `cmd/fixprguard/docs_test.go` | 変更 | `TestDocumentedInvocationsParse` の文書の一覧に `_lib/pr-review-request.md` を足す | AC-28 |
 
-変えないもの: `fixprguard` のコード（`cmd/fixprguard`・`internal/fixprguard`）、判定のツール（`internal/decide`）、chief と staff（`internal/chief`）、`runpr.md` の手順。
+変えないもの: `fixprguard` のコード（`cmd/fixprguard`・`internal/fixprguard`）、判定のツールの今のモード、chief と staff（`internal/chief`）、`runpr.md` の手順。
 
 ### 2.3. データの流れ
 
@@ -234,12 +241,10 @@ sequenceDiagram
 
     S->>S: step 2.6 push の直前の判定（D）
     S->>W: 基準で merge-base..D を判定
-    W-->>S: decision・criteria・reason
-    opt 基準 4 を含まない request
-        S->>T: review-records coverage
-        T-->>S: ALL または PARTIAL
-    end
-    S->>S: (A)・(B)・(C) を決め、R を作る（D := R）
+    W-->>S: 答え（そのまま）
+    S->>T: review-records request-decision（走ったか・答え・モデル）
+    T-->>S: 結果・cause・要否の判定の記録の行
+    S->>S: 記録の行で R を作る（D := R）
     S->>H: HEAD が R なら push、PR を作る（本文に判定の節）
     S->>S: AFTER_CREATE（/runplan だけ）
     alt (B)
@@ -290,26 +295,30 @@ Part B の今の手順（`.claude/commands/_lib/task-pr-handoff.md` の「Part B
 
 ### 3.2. 要否の判定（F-002、AC-05〜AC-09、H-06）
 
--   **ワーカー:** `_lib/pr-review-escalation.md` の「Procedure」を、PR なし、LAST_REVIEWED = `none`、HEAD = `D`、FINDINGS = `none` で走らせる。手順 1 は `none` なので範囲の始まりを `git merge-base origin/main HEAD` にし、手順 2 で `high` の役割に固定したワーカーを、状態の確かめ（`_lib/cross-check-review.md` の「The state check」）の下で走らせる（AC-09）。基準とプロンプトは書き写さず、その手順を呼ぶ（H-06）。「Procedure」は PR の番号を使わないので、入力の PR を任意とする書き方に直すだけで走る。
--   **見たコミット:** ワーカーの答えが基準 4 を含まない `request` のときだけ、判定のツールの `review-records coverage none <HEAD> <PLAN> <SIDE>` を、`<HEAD>` = `D` として、`origin/main` の起動スクリプトから走らせる（`_lib/decide-tool.md`）。`<PLAN>` は `/runplan` では計画書、ほかの作成コマンドでは空の引数 `''`、`<SIDE>` は `_lib/cross-check-review.md` の「The PR kind」のコマンドの行の側である。タスク文書の PR では、Part B の step 3 が本文のために走らせる呼び出し（`.claude/commands/_lib/task-pr-handoff.md` の step 3 の COMMAND `mkreq`・`mkarch`・`mkplan` の項）と同じ形である。`/runplan` の step 3 は `unreviewed` を走らせるので、`/runplan` では `coverage` はこの呼び出しで初めて走る。
--   **読み替え:** 結果は次の表で、上の行から順に最初に当たる行で決まる（AC-06・AC-07）。「答えの形」は、`decision`・`criteria`・`reason` の 3 つの項目だけを持つ 1 つの JSON のオブジェクトで、`decision` が `request`・`skip`・`ask` のどれか、`criteria` が 1〜5 の数の配列、`reason` が文字列であることをいう。
+-   **ワーカー:** `_lib/pr-review-escalation.md` の「Procedure」を、PR なし、LAST_REVIEWED = `none`、HEAD = `D`、FINDINGS = `none` で走らせる。手順 1 は `none` なので範囲の始まりを `git merge-base origin/main HEAD` にし、手順 2 で `high` の役割に固定したワーカーを、状態の確かめ（`_lib/cross-check-review.md` の「The state check」）の下で走らせる（AC-09）。基準とプロンプトは書き写さず、その手順を呼ぶ（H-06）。「Procedure」は PR の番号を使わないので、入力の PR を任意とする書き方に直すだけで走る。作成コマンドは、「Procedure」の手順 3 から、判定の代わりに、ワーカーの答えそのもの（アダプタが求める 1 行目のモデルの宣言より後の部分）と起動の結果を受け取る。
+-   **読み替えの呼び出し:** 状態の確かめが通った後（ワーカーが走らなかったときも）、判定のツールの `review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>` を、`origin/main` の起動スクリプトから 1 回走らせる（`_lib/decide-tool.md`）。
+    -   `<WORKER>` は、ワーカーが走って答えを返したとき `ran`、下の表の 1 行目のどれかに当たったとき `not-run` である。セッションは、ハーネスの `pinned-worker` の結果からこれを宣言し、「Procedure」の理由の文を読み分けない。
+    -   `<REPLY>` は、`ran` のときワーカーの答えをそのまま書いたスクラッチパッドのファイル、`not-run` のとき空の引数 `''` である。`<MODEL>` は、`ran` のとき `pinned-worker` が照合したモデル ID、`not-run` のとき `none` である。この組み合わせのほかは、ツールの失敗である。
+    -   `<HEAD>` は `D`、`<PLAN>` は `/runplan` では計画書、ほかの作成コマンドでは空の引数 `''`、`<SIDE>` は `_lib/cross-check-review.md` の「The PR kind」のコマンドの行の側である。この 3 つは `coverage` と同じ意味で、タスク文書の PR では Part B の step 3 が本文のために走らせる `coverage` の呼び出し（`.claude/commands/_lib/task-pr-handoff.md` の step 3 の COMMAND `mkreq`・`mkarch`・`mkplan` の項）と同じ値である。
+-   **ツールの出力:** 終了コード `0` で、標準出力に 2 行を出す。1 行目は `<result> <cause>`（`<result>` は `A`・`B`・`C`、`<cause>` は下の表の値）、2 行目は要否の判定の記録の行（3.4 節）である。失敗では、判定のツールの今の決まりのとおり、標準出力に何も出さない。セッションは、2 行を読み替えずにそのまま使う。
+-   **読み替え（ツールの契約）:** ツールは次の表で、上の行から順に最初に当たる行で結果を決める（AC-06・AC-07）。「答えの形」は、`decision`・`criteria`・`reason` の 3 つの項目だけを持つ 1 つの JSON のオブジェクトで、`decision` が `request`・`skip`・`ask` のどれか、`criteria` が 1〜5 の数の配列、`reason` が文字列であることをいう。
 
     | ワーカーの答えと見たコミット | 結果 | 記録の行の `cause` |
     |---|---|---|
-    | ワーカーを起動できない文脈、`high` のモデルがないか利用枠を使い切った、モデルの照合が合わない、起動が 2 回失敗した、時間切れ | (B) | `not-run` |
+    | `<WORKER>` が `not-run`（ワーカーを起動できない文脈、`high` のモデルがないか利用枠を使い切った、モデルの照合が合わない、起動が 2 回失敗した、時間切れ） | (B) | `not-run` |
     | 答えが答えの形でない | (B) | `malformed` |
     | `request` で `criteria` が空、または `skip` で `criteria` が空でない | (B) | `inconsistent` |
     | `ask` | (B) | `ask` |
     | `request` で `criteria` に 4 を含む | (A) | `criterion-4` |
-    | `request` で、`coverage` が終了コード `0` で `ALL` | (C) | `seen` |
-    | `request` で、`coverage` が `PARTIAL <n>`、ほかの形、`0` と `3` 以外の終了コード、起動スクリプトの取り出しの失敗 | (A) | `unseen` |
+    | `request` で、`coverage` と同じ規則で数えて、範囲のすべてのコミットを見たと分かる | (C) | `seen` |
+    | `request` で、範囲のすべてのコミットを見たとは分からない（数える途中の失敗を含む） | (A) | `unseen` |
     | `skip` で `criteria` が空 | (C) | `skip` |
 
-    「Procedure」は、表の 1 行目と 2 行目の場合を `ask` にまとめ、その原因を理由として返す（`.claude/commands/_lib/pr-review-escalation.md:156-162`）。セッションは、その原因から 1 行目・2 行目・4 行目を分ける。ワーカーの答えが返らない 1 行目では、記録の行の `criteria` は `none` である。
--   **止まるとき:** `coverage` が終了コード `3`（ビルドの失敗）で終わったときは、`_lib/decide-tool.md` の「A build failure」のとおり止まり、push しない。状態の確かめが違いを見つけたとき、その呼び出しが失敗したとき、許されていない補助のワーカーが見つかったときは、「Procedure」のとおり答えを使わずに止まり、違った部分を報告する（AC-09）。
--   **OpenCode の `/runplan`:** OpenCode はワーカーを起動できない（`.claude/commands/_lib/harness.md:261`）ので、表の 1 行目で (B) になる。(C) にはならない（AC-08）。
+    「Procedure」は、表の 1 行目と 2 行目の場合を `ask` にまとめ、その原因を理由として返す（`.claude/commands/_lib/pr-review-escalation.md:156-162`）。作成コマンドはその判定を使わず、1 行目は `<WORKER>` の宣言で、2 行目はツールの答えの形の確かめで分ける。1 行目では、記録の行の `criteria` と `model` は `none` である。ツールは、「見た」の数え方を、基準 4 を含まない `request` のときだけ行う。
+-   **止まるとき:** `request-decision` が終了コード `3`（ビルドの失敗）で終わったときは、`_lib/decide-tool.md` の「A build failure」のとおり止まり、push しない。そのほかの失敗（`0` と `3` 以外の終了コード、出力が上の 2 行の形でない、起動スクリプトの取り出しの失敗）でも、同じく止まり、push しない。表を当てる主体が走らないので、ビルドの失敗と同じ扱いにする。要件定義書の AC-06 の「判定のツールがビルドの失敗以外の理由で失敗したとき」の (A) は、ツールの中で「見た」を数える部分の失敗（表の 7 行目）として満たす。状態の確かめが違いを見つけたとき、その呼び出しが失敗したとき、許されていない補助のワーカーが見つかったときは、「Procedure」のとおり答えを使わずに止まり、違った部分を報告する（AC-09）。
+-   **OpenCode の `/runplan`:** OpenCode はワーカーを起動できない（`.claude/commands/_lib/harness.md:261`）ので、`<WORKER>` は `not-run` で、表の 1 行目で (B) になる。(C) にはならない（AC-08）。
 -   **PR の種類で決めない:** 表は PR の種類を読まない（AC-05）。
--   **`/runpr` の読み替えとの違い:** `/runpr` の読み替え（`.claude/commands/runpr.md:1312-1340`）は、推奨を `PR レビュー` か `マージ` に決める。上の表は (A)〜(C) に決め、迷ったときは人に問う (B) に倒す。ワーカーと基準と「見た」の数え方は同じで、表は `/runpr` の読み替えを書き換えずに別に置く（AC-31）。
+-   **`/runpr` の読み替えとの違い:** `/runpr` の読み替え（`.claude/commands/runpr.md:1312-1340`）は、推奨を `PR レビュー` か `マージ` に決める。上の表は (A)〜(C) に決め、迷ったときは人に問う (B) に倒す。ワーカーと基準と「見た」の数え方は同じで、表は `/runpr` の読み替えを書き換えずに別に置く（AC-31）。`/runpr` の読み替えは今のとおり `runpr.md` の手順に残り、`request-decision` を使わない。
 
 ### 3.3. (A) と (B) の手順（F-003〜F-005）
 
@@ -382,6 +391,7 @@ Part B の今の手順（`.claude/commands/_lib/task-pr-handoff.md` の「Part B
 
 -   `<result>` は `A`・`B`・`C` のどれかである。`<START12>..<END12>` は判定した範囲（`main` との分岐点から `D` まで）のコミット ID の先頭 12 文字である。`<list>` は、ワーカーの答えの `criteria` を小さい順に `,` で区切った数の並び、ないとき（答えの形でないとき、ワーカーが走らなかったときを含む）は `none` である。`<cause>` は 3.2 節の表の値である。`<model>` は、ワーカーが走ったときは `pinned-worker` が照合したモデル ID、走らなかったときは `none` である。
 -   `<outcome>` は `completed`・`not-processed`・`rate-limited`・`skipped`・`timed-out`・`unrecognized`・`call-failed`・`request-absent`・`post-failed`・`not-requested` のどれかである。`not-processed` は、完了したが直すモデルを起動できずスレッドを処理しなかったことを表す。`<answer>` は (B) の人の答えで、`request`・`decline`、(A) では `none` である。
+-   **書く主体:** 要否の判定の記録の行は、判定のツールの `request-decision` が出力の 2 行目として出し（3.2 節）、セッションはそれをそのまま `R` のメッセージに書く。`<START12>` は、ツールが、起動スクリプトが解決した `origin/main` のコミットと `<HEAD>` の分岐点から求める。`<model>` は `<MODEL>` の値で、ツールは、記録の行を壊す字（空白、`;`、`)` など）を含む値を失敗として拒む。依頼の結果の記録の行は、決まった値だけからセッションが書く。
 -   **依頼の結果の記録のコミットを作るとき:** 依頼の後に修正のコミットができたとき（`completed`）、完了したがスレッドを処理しなかったとき（`not-processed`）、依頼が完了しなかったとき（渡すとき）、(B) で人が頼まないと答えたとき（`not-requested`）に作る。(C) のとき、依頼が完了して処理したが修正のコミットがないとき、止まったときは作らない（1.2 節の「要否の判定と記録の行の置き場所」）。`not-processed` で head が完了の印より先に進むのは受け入れる。未解決のスレッドが残るので、`/runpr` はどのみちスレッドを処理し、エスカレーションを走らせ直すためである。
 -   **依頼の結果の記録のコミットの作り方:** 空のコミットに、依頼の結果の記録の行と、`/runplan` の CLI の記録の行（3.3.3 節の RECORD `return`）を書く。件名は記録の行の接頭辞で始めない。基準値は、ローカルの CLI レビューを走らせたときはその前に取った `review-begin` の基準値、ほかのときはこのとき取る `review-begin` の基準値である。コミットの前に `review-check` を呼び、`review-push` で push する（AC-28）。
 -   **メンション:** 記録の行は決まった値だけでできているので、メンションを含まない。コミットの前に、メッセージに `<mention-check>` をかける（AC-25）。
@@ -431,8 +441,8 @@ Phase 6 のエージェントへの指示に、見出し `## 手動の PR レビ
 
 -   **投稿してよい場所（AC-26）:** `_context.md` の「Rejected mentions」の行、「PR reviewers」の説明文、`runpr.md` の step 4 の「This is the sole posting command exempt from `<mention-check>`, and is allowed only here in step 4」を、「`runpr.md` の step 4 と `_lib/pr-review-request.md` の依頼の投稿（(B) から入るものを含む）だけ」に直す。`fixpr.md` の「Convergence policy」と `_lib/pr-review-escalation.md` の冒頭の同じ趣旨の記述も直す。
 -   **認可（AC-27）:** `mkreq.md` の「Authorization」と `_lib/task-pr-handoff.md` の「Authorization」に、その PR に限って、次の操作を挙げる。依頼のコメントの投稿（`gh pr comment`）、`fixprguard` の `pr-state`・`wait`・`append-pr`・`review-begin`・`review-check`・`review-push` が行う読み取りと書き込み、`/fixpr` の「Authorization」が挙げる操作（作成コマンドの宣言付きの実行で行うもの）、実装の PR のローカルの CLI レビュー（`coderabbit review`）。chief がマージの後に自動で送った実行も、この認可で (A) を行う（[ADR-0046](../../dev/adr/0046-chief-of-staff.md) の決定 6）。
--   **関門の一覧（AC-30）:** `_lib/pr-review-escalation.md` の基準 4 の関門の一覧と ADR-0013 の「PR レビューを勧める判定」の関門の一覧に、次を足す。`_lib/pr-review-request.md` の全体（判定の手順、読み替えの表、記録の行の形と読み方、(A) と (B) の手順、止まるか渡すかの表、(B) の答えの扱い）、`task-pr-handoff.md` の step 2.8・step 3 の `HEAD` の確かめ・step 4.5、`fixpr.md` の作成コマンドの宣言（振り分けを決まりとして使う表を含む）、`local-cli-review.md` の FIXER と GUARD、ハーネスの `subagent-role` の役割 `high` とその実現。
--   **`/runpr` を変えない（AC-31・AC-32）:** `runpr.md` で変えるのは上の投稿の場所の文だけである。`_lib/pr-review-escalation.md` の「Procedure」と基準の文は変えない。作成コマンドの (A) で完了した手動の PR レビューは、CodeRabbit の完了の印として、`/runpr` の `LAST_REVIEWED` の今の規則のまま数えられる（`.claude/commands/runpr.md:873-880`）。
+-   **関門の一覧（AC-30）:** `_lib/pr-review-escalation.md` の基準 4 の関門の一覧と ADR-0013 の「PR レビューを勧める判定」の関門の一覧に、次を足す。`_lib/pr-review-request.md` の全体（判定の手順、読み替えの呼び出し、記録の行の形と読み方、(A) と (B) の手順、止まるか渡すかの表、(B) の答えの扱い）、判定のツールの `request-decision`（読み替えの表。`internal/decide` は今も関門の一覧にある）、`task-pr-handoff.md` の step 2.8・step 3 の `HEAD` の確かめ・step 4.5、`fixpr.md` の作成コマンドの宣言（振り分けを決まりとして使う表を含む）、`local-cli-review.md` の FIXER と GUARD、ハーネスの `subagent-role` の役割 `high` とその実現。
+-   **`/runpr` を変えない（AC-31・AC-32）:** `runpr.md` で変えるのは上の投稿の場所の文だけである。`_lib/pr-review-escalation.md` の基準と「Procedure」の手順 1・2 の文は変えない。手順 3 に足すのは、求める呼び出し元へ答えそのものと起動の結果を返すことだけで、`/runpr` は求めない。作成コマンドの (A) で完了した手動の PR レビューは、CodeRabbit の完了の印として、`/runpr` の `LAST_REVIEWED` の今の規則のまま数えられる（`.claude/commands/runpr.md:873-880`）。
 
 ### 3.9. ハーネスの `subagent-role`（AC-13）
 
@@ -448,7 +458,7 @@ Phase 6 のエージェントへの指示に、見出し `## 手動の PR レビ
 
 | 場面 | 報告に示すもの | push と PR |
 |---|---|---|
-| step 2.8 の判定で止まった（状態の確かめの違い、判定のツールのビルドの失敗、要否の判定の記録のコミットの確かめの失敗） | 止まった理由、違った部分、`D`、今の `HEAD` | push しない、PR を開かない |
+| step 2.8 の判定で止まった（状態の確かめの違い、判定のツールのビルドの失敗とそのほかの失敗、要否の判定の記録のコミットの確かめの失敗） | 止まった理由、違った部分、`D`、今の `HEAD` | push しない、PR を開かない |
 | step 3 で `HEAD` が `R` と違った | `R`、今の `HEAD`、`R` から `HEAD` までのコミット | push しない、PR を開かない |
 | (A)・(B) で止まった（3.3.4 節） | 止まった理由、PR の URL、依頼のコメントの URL、push したコミットと手元にだけあるコミット、書けなかった記録 | PR はある。止まった時点のまま |
 | (A) で渡した（3.3.4 節） | 完了しなかったことと種類、依頼のコメントの URL、`/runpr` で頼み直せること | PR はある |
@@ -531,6 +541,7 @@ flowchart LR
 -   守りは今の `/runpr` と `/fixpr` と同じで、作成コマンドのための別の守りは置かない（ADR-0015 の決定 6）。
 -   PR を開いた後の GitHub への書き込みは、依頼のコメントの投稿を除き、`fixprguard` を通す（`/fixpr` の返信と解決、`append-pr`）。push は、`/fixpr` の `push` か `review-push` だけで行う（AC-28）。
 -   PR の説明は読まない（3.5 節）。
+-   判定のワーカーの答えは、`origin/main` から作った判定のツールだけが読む。セッションは答えを読み替えに使わず、ツールの出力の 2 行だけを使う（3.2 節）。
 
 ### 5.4. 残る危険
 
@@ -568,10 +579,11 @@ flowchart TD
     START["step 2.6 が D を返す"]
     RUN["判定のワーカー<br>（pr-review-escalation の Procedure）"]
     STATE{"状態の確かめ"}
-    FORM{"答えの形と<br>食い違い"}
+    TOOL{"判定のツール<br>request-decision"}
+    FORM{"走ったか・答えの形と<br>食い違い"}
     ANS{"decision"}
     C4{"criteria に 4"}
-    COV{"coverage"}
+    COV{"見た数え方<br>（coverage と同じ規則）"}
     A["(A)"]
     B["(B)"]
     C["(C)"]
@@ -580,8 +592,10 @@ flowchart TD
 
     START --> RUN --> STATE
     STATE -->|"違い・失敗"| STOP
-    STATE -->|"同じ"| FORM
-    FORM -->|"起動できない・形でない・食い違う"| B
+    STATE -->|"同じ"| TOOL
+    TOOL -->|"ビルドの失敗・そのほかの失敗"| STOP
+    TOOL -->|"2 行を出す"| FORM
+    FORM -->|"not-run・形でない・食い違う"| B
     FORM -->|"形どおり"| ANS
     ANS -->|"ask"| B
     ANS -->|"skip"| C
@@ -590,13 +604,12 @@ flowchart TD
     C4 -->|"含まない"| COV
     COV -->|"ALL"| C
     COV -->|"PARTIAL・失敗"| A
-    COV -->|"ビルドの失敗"| STOP
     A --> REC
     B --> REC
     C --> REC
 
     class START,RUN process
-    class STATE,FORM,ANS,C4,COV,A,B,C,REC newpkg
+    class STATE,TOOL,FORM,ANS,C4,COV,A,B,C,REC newpkg
     class STOP problem
 
     subgraph Legend["Legend"]
@@ -684,7 +697,7 @@ flowchart TD
 
 ### 7.1. 単体テスト
 
-Go のコードは変えないので、新しい単体テストはない。`fixprguard` と判定のツールの今のテストが、使う部品の振る舞いを確かめている。
+判定のツールの `request-decision` に、`internal/decide/review_records_test.go` で表駆動のテストを足す。3.2 節の表の各行に、その行だけが当たる入力を作り、結果と `cause` と記録の行を確かめる。答えの形のテストは、余分な項目、足りない項目、`criteria` の範囲の外の数と数でない値、JSON の後ろの余分な文字を含む。引数のテストは、`<WORKER>`・`<REPLY>`・`<MODEL>` の合わない組み合わせと、記録の行を壊す字を含む `<MODEL>` を失敗として拒むことを確かめる。「見た」の数え方は、今の `coverage` のテストの仕組み（git の履歴を作る補助）を使い、`ALL` で (C)、`PARTIAL` と数える途中の失敗で (A) になることを確かめる。各テストは、対象の行や確かめを外して落ちることを確かめてから入れる。`fixprguard` と判定のツールの今のモードのテストは、そのまま使う部品の振る舞いを確かめている。
 
 ### 7.2. 結合テスト
 
@@ -700,7 +713,7 @@ CLAUDE.md の「Document tests check values, structure, and executable examples,
 | `TestPostingPathsCheckMention`（同 `:167`）と `postingSections`（同 `:60`） | 追記の節を足す | 追記の前にメンションの確かめがある |
 | `TestRecordLinePrefixesDistinct`（`internal/devguard/review_records_test.go:203`） | `Manual PR review decision:` と `Manual PR review outcome:` を比べる接頭辞に足す | 新しい接頭辞が、ほかの記録の行の接頭辞と重ならない |
 | `TestRecordCommitsCheckMention`（同 `:268`） | 2 つの記録のコミットの場所を足す | 記録のコミットの前にメンションの確かめがある |
-| `TestReviewRecordsCallSite`・`TestDecideToolCallForm`（同 `:170`・`:32`） | `_lib/pr-review-request.md` の `coverage` の呼び出しを、許す呼び出しの場所に足す | 呼び出しが決まった形（`<HEAD>` の字句のまま）である |
+| `TestReviewRecordsCallSite`・`TestDecideToolCallForm`（同 `:170`・`:32`） | `_lib/pr-review-request.md` の `request-decision` の呼び出しを、許す呼び出しの場所に足す | 呼び出しが決まった形（`<HEAD>` の字句のまま）である |
 | `TestFixprRouteCallSite`（同 `:372`） | 変えない | `fixpr-route` を走らせるのが今のとおり `fixpr.md` の Phase 1 だけである（振り分けを `/fixpr` に置いたので当たる） |
 | `TestLocalCLIReviewCallers`（`internal/devguard/local_cli_callers_test.go:245`） | 呼び出し元の一覧と RECORD の表に `_lib/pr-review-request.md` を足す | 呼び出し元の一覧、表、実際の呼び出しが合う |
 | `TestLocalReviewGuard`（`internal/devguard/fixpr_docs_test.go:1191`） | 同じ形のテストを、`local-cli-review.md` の GUARD の入力に足す | GUARD を渡す呼び出しで、git の各操作の前に GUARD がある |
@@ -721,12 +734,12 @@ CLAUDE.md の「Document tests check values, structure, and executable examples,
 
 ## 8. 実装の優先順位 (Implementation Priorities)
 
-1.  **部品の準備:** `_lib/harness.md` とアダプタの `subagent-role` の `high`、`_lib/local-cli-review.md` の FIXER と GUARD、`fixpr.md` の作成コマンドの宣言と Phase 6 の残す規則（とそのテスト）。今の呼び出し元の振る舞いは変わらない。
+1.  **部品の準備:** 判定のツールの `request-decision`（とそのテスト）、`_lib/harness.md` とアダプタの `subagent-role` の `high`、`_lib/local-cli-review.md` の FIXER と GUARD、`fixpr.md` の作成コマンドの宣言と Phase 6 の残す規則（とそのテスト）。今の呼び出し元の振る舞いは変わらない。
 2.  **共有の手順:** `_lib/pr-review-request.md` を足し、`_lib/task-pr-handoff.md` の Part B から呼ぶ。認可の段落、`_context.md`、`runpr.md` の投稿の場所、`_lib/pr-review-escalation.md` の冒頭と入力と関門の一覧を、同じ PR で直す（投稿してよい場所と手順が食い違わないため）。ガードのテストも同じ PR で広げる。
 3.  **文書の追随:** `CLAUDE.md`、ガイド（`fixprguard_guide.md`・`review_system.md`・`chief_guide.md`）、ADR-0013・0015・0046 の、今のコマンドの定義がこの決定をまだ持たないと注記した「食い違い」の文の削除、用語集。
 4.  **実地の確かめ:** 7.4 節。
 
-1 と 2 を分けるのは、1 だけでは何も呼ばれず振る舞いが変わらないので、レビューを分けやすいためである。PR の切り方は実装計画書で決める。
+1 と 2 を分けるのは、1 だけでは何も呼ばれず振る舞いが変わらないので、レビューを分けやすいためである。判定のツールは `origin/main` から作って走らせるので、2 は `request-decision` が `main` にマージされた後でなければ走らない。走らせると、ツールが知らないモードとして失敗し、step 2.8 で止まる（3.2 節）。PR の切り方は実装計画書で決める。
 
 ## 9. 将来の拡張性 (Future Extensibility)
 
