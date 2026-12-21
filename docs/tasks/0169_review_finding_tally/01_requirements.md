@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-19 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：AC-35 の載せてよいものに、集計の入力を識別する値（リポジトリの名前、時刻、ファイルの中身のダイジェスト）を加えた |
+| Review date | 2026-12-21 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 概要 (Overview)
 
@@ -365,3 +365,4 @@ issue のコメント（2026-11-30）は、#1057 の切り替え（タスク 013
 
 - 2026-12-19 承認（isseis、#1451）
 - 2026-12-21 draft への戻し：AC-35 の載せてよいものに、集計の入力を識別する値（リポジトリの名前、時刻、ファイルの中身のダイジェスト）を加えた（#1453）
+- 2026-12-21 承認（isseis、#1453）
