@@ -104,8 +104,10 @@ type CountRecord struct {
 
 // recordLine is the place of a line of a commit message.
 type recordLine struct {
-	Commit string // the first 12 characters of the commit ID
-	Line   int    // from 1
+	Commit        string // the first 12 characters of the commit ID
+	Line          int    // from 1
+	Source        Source // told by the line's prefix and the rest of its commit
+	AfterCreation bool   // of a cross-check line: after the PR was created
 }
 
 // prRecords is what the record lines of a PR's commits say.
@@ -132,9 +134,12 @@ type record struct {
 	relay     *relayCounts
 }
 
-// linePrefix gives the forms of the lines that start with one of prefixes.
+// linePrefix gives the forms of the lines that start with one of prefixes, and
+// the source they are material of. The merge gate's lines are cross-check lines
+// here: only the rest of the commit tells them apart.
 type linePrefix struct {
 	prefixes []string
+	source   Source
 	forms    []lineForm
 }
 
@@ -170,52 +175,53 @@ func form(pattern string, read func(m []string) (record, bool)) lineForm {
 // line with a prefix of the table and none of its forms cannot be read. A new
 // record line is added here, with the source it is material of.
 var recordForms = []linePrefix{
-	{[]string{"Cross-check review:", "Fable review:"}, []lineForm{
+	{[]string{"Cross-check review:", "Fable review:"}, SourceCrossCheck, []lineForm{
 		form(`run <range> \(model <model>; <handled>; <cost>\)`, readRun(SourceCrossCheck, RunStateRan)),
 		form(`not run <range> \(no-target(?:; model <model>; <cost>|; <cost>)?\)`, readRun(SourceCrossCheck, RunStateNoTarget)),
 		form(`not run <range> \((?:unavailable|timeout|wrong-model|not-fable|unreadable|agent-cannot-call)(?:; <cost>)?\)`, readRun(SourceCrossCheck, RunStateNotRun)),
 		form(`merge-gate`, func([]string) (record, bool) { return record{mergeGate: true}, true }),
 		form(`checkpoint|handoff`, nil),
 	}},
-	{[]string{"Cross-check finding:", "Fable finding:"}, []lineForm{
+	{[]string{"Cross-check finding:", "Fable finding:"}, SourceCrossCheck, []lineForm{
 		form(`<location> criterion=(?:trust-boundary|prior-docs|external-claim|undecided-choice|exclusion-error|resolution|main-reference|unreadable)`+
 			` kind=(?:command|agent-config|task-doc|adr|go-test|go|extension-test|extension|script|doc|other|unreadable)`+
 			` severity=<severity> local=(?:same|n/a|none) handling=<handling><notes>`, readFinding(SourceCrossCheck)),
 	}},
-	{[]string{"Cross-check scope:", "Fable scope:"}, []lineForm{form(`(?:in|out) .+`, nil)}},
-	{[]string{"Cross-check fixes:", "Merge gate fixes:"}, []lineForm{form(`<range>`, nil)}},
-	{[]string{"Merge check:"}, []lineForm{
+	{[]string{"Cross-check scope:", "Fable scope:"}, SourceCrossCheck, []lineForm{form(`(?:in|out) .+`, nil)}},
+	{[]string{"Cross-check fixes:", "Merge gate fixes:"}, SourceCrossCheck, []lineForm{form(`<range>`, nil)}},
+	{[]string{"Merge check:"}, SourceMergeCheck, []lineForm{
 		form(`run <merge> \(model <model>; <handled>; <cost>\)`, readRun(SourceMergeCheck, RunStateRan)),
 		form(`not run <merge> \((?:unavailable|timeout|wrong-model|not-opus|unreadable|agent-cannot-call)(?:; <cost>)?\)`, readRun(SourceMergeCheck, RunStateNotRun)),
 	}},
-	{[]string{"Merge check finding:"}, []lineForm{
+	{[]string{"Merge check finding:"}, SourceMergeCheck, []lineForm{
 		form(`<location> criterion=(?:resolution|main-reference|exclusion-error|unreadable)`+
 			` severity=<severity> handling=<handling><notes>`, readFinding(SourceMergeCheck)),
 	}},
-	{[]string{"Merge check scope:"}, []lineForm{form(`.+`, nil)}},
-	{[]string{"High review:", "Opus review:"}, []lineForm{
+	{[]string{"Merge check scope:"}, SourceMergeCheck, []lineForm{form(`.+`, nil)}},
+	{[]string{"High review:", "Opus review:"}, SourceHighReview, []lineForm{
 		form(`done <range> \(critical <n>, major <n>, minor <n>\)`, readDone),
 		form(`kept <location> \((critical|major); (rejected by human|decision change declined)\)(?: .+)?`, readKept),
 	}},
-	{[]string{"Relay review:"}, []lineForm{
+	{[]string{"Relay review:"}, SourceRelay, []lineForm{
 		form(`run <range> \(prompt relay-[0-9a-f]{16}; kind (?:code|docs|instructions)(?:\+(?:code|docs|instructions))*`+
 			`; reviewer (?:Anthropic|Gemini|DeepSeek|OpenAI|Other); author <compared>; cross-check <compared>`+
 			`; necessary <n>, optional <n>, rejected <n>, unverified <n>, malformed <n>; fixed (F[1-9][0-9]*(?:,F[1-9][0-9]*)*)\)`, readRelay),
 	}},
-	{[]string{"CodeRabbit local review:"}, []lineForm{
+	{[]string{"CodeRabbit local review:"}, SourceLocalCLI, []lineForm{
 		form(`not run`, readRun(SourceLocalCLI, RunStateNotRun)),
 		form(`(.*[^\s].*)`, readLocalFinding),
 	}},
-	{[]string{"Local CLI reviewed:"}, []lineForm{form(`<range> \(coderabbit\)`, readRun(SourceLocalCLI, RunStateRan))}},
-	{[]string{"Local CLI review:"}, []lineForm{
+	{[]string{"Local CLI reviewed:"}, SourceLocalCLI, []lineForm{form(`<range> \(coderabbit\)`, readRun(SourceLocalCLI, RunStateRan))}},
+	{[]string{"Local CLI review:"}, SourceLocalCLI, []lineForm{
 		form(`not run <range> \(.*\)`, readRun(SourceLocalCLI, RunStateNotRun)),
 		form(`attempt started`, nil),
 	}},
 }
 
 // parseRecordLine reads a line of a commit message. isRecord reports whether it
-// starts with a prefix of recordForms, and ok whether it could be read.
-func parseRecordLine(line string) (r record, isRecord, ok bool) {
+// starts with a prefix of recordForms, whose source is source, and ok whether
+// it could be read.
+func parseRecordLine(line string) (r record, source Source, isRecord, ok bool) {
 	for _, p := range recordForms {
 		for _, prefix := range p.prefixes {
 			rest, found := strings.CutPrefix(line, prefix)
@@ -224,7 +230,7 @@ func parseRecordLine(line string) (r record, isRecord, ok bool) {
 			}
 			rest, found = strings.CutPrefix(rest, " ")
 			if !found || strings.ContainsAny(line, "\r\x00") {
-				return record{}, true, false
+				return record{}, p.source, true, false
 			}
 			for _, f := range p.forms {
 				m := f.pattern.FindStringSubmatch(rest)
@@ -232,15 +238,15 @@ func parseRecordLine(line string) (r record, isRecord, ok bool) {
 					continue
 				}
 				if f.read == nil {
-					return record{}, true, true
+					return record{}, p.source, true, true
 				}
 				r, ok = f.read(m)
-				return r, true, ok
+				return r, p.source, true, ok
 			}
-			return record{}, true, false
+			return record{}, p.source, true, false
 		}
 	}
-	return record{}, false, false
+	return record{}, "", false, false
 }
 
 // readRun reads a run or not-run record whose only submatch, if any, is the
@@ -413,8 +419,14 @@ func readRecords(roles roleReader, pr prItem, m prMaterial) (prRecords, error) {
 	done, reviewed := map[Severity]int{}, false
 	for _, c := range m.Commits {
 		records, unreadable := readMessage(c)
-		all.Unreadable = append(all.Unreadable, unreadable...)
-		runs, findings, err := attribute(roles, records, c.CommittedAt.After(pr.CreatedAt))
+		source, afterCreation := crossCheckSource(records, c.CommittedAt.After(pr.CreatedAt))
+		for _, l := range unreadable {
+			if l.Source == SourceCrossCheck {
+				l.Source, l.AfterCreation = source, afterCreation
+			}
+			all.Unreadable = append(all.Unreadable, l)
+		}
+		runs, findings, err := attribute(roles, records, source, afterCreation)
 		if err != nil {
 			return prRecords{}, &StopError{Rule: ErrMapping, PR: pr.Number}
 		}
@@ -458,28 +470,33 @@ func readMessage(c commitItem) (records []record, unreadable []recordLine) {
 	line := 0
 	for text := range strings.SplitSeq(c.Message, "\n") {
 		line++
-		r, isRecord, ok := parseRecordLine(text)
+		r, source, isRecord, ok := parseRecordLine(text)
 		switch {
 		case ok:
 			records = append(records, r)
 		case isRecord:
-			unreadable = append(unreadable, recordLine{Commit: c.OID[:commitIDLen], Line: line})
+			unreadable = append(unreadable, recordLine{Commit: c.OID[:commitIDLen], Line: line, Source: source})
 		}
 	}
 	return records, unreadable
 }
 
-// attribute returns the runs and the findings of one commit's records with the
-// source, the role, and the time of the cross-check ones set. The merge-gate
-// mark anywhere in the commit makes them the merge gate's.
+// crossCheckSource returns the source of the cross-check lines of one commit and
+// whether they count as made after the PR was created. The merge-gate mark
+// anywhere in the commit makes them the merge gate's.
+func crossCheckSource(records []record, afterCreation bool) (Source, bool) {
+	if slices.ContainsFunc(records, func(r record) bool { return r.mergeGate }) {
+		return SourceMergeGate, false
+	}
+	return SourceCrossCheck, afterCreation
+}
+
+// attribute returns the runs and the findings of one commit's records, with
+// source, afterCreation, and the role set on the cross-check ones.
 //
 // Contract: a finding gets the role of the cross-check records of its commit
 // that tell one, and RoleUnknown when they disagree or there is none.
-func attribute(roles roleReader, records []record, afterCreation bool) ([]ReviewRun, []Finding, error) {
-	source := SourceCrossCheck
-	if slices.ContainsFunc(records, func(r record) bool { return r.mergeGate }) {
-		source, afterCreation = SourceMergeGate, false
-	}
+func attribute(roles roleReader, records []record, source Source, afterCreation bool) ([]ReviewRun, []Finding, error) {
 	var runs []ReviewRun
 	var found []Role
 	for _, r := range records {

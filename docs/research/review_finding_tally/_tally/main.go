@@ -63,7 +63,7 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // the collection the rule stopped at
-	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
+	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found; ErrOutInWorktree, ErrOutWrite: the flag of the directory
 	File       string // the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // the offending row numbers of a table file
 }

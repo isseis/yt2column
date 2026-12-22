@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -166,6 +165,11 @@ func (r prRecords) of(row sourceRow) prRecords {
 			part.Counts = append(part.Counts, c)
 		}
 	}
+	for _, l := range r.Unreadable {
+		if l.Source == row.source && l.AfterCreation == row.afterCreation {
+			part.Unreadable = append(part.Unreadable, l)
+		}
+	}
 	return part
 }
 
@@ -202,9 +206,15 @@ func (r prRecords) handled() map[Handling]int {
 	return n
 }
 
-// noLocation counts the findings whose path is unknown.
+// noLocation counts the findings whose path is unknown, those known only from
+// a count included.
 func (r prRecords) noLocation() int {
 	n := 0
+	for _, c := range r.Counts {
+		for _, count := range c.Handling {
+			n += count
+		}
+	}
 	for _, f := range r.Findings {
 		if f.Location.Path == "" {
 			n++
@@ -232,8 +242,23 @@ func (r prRecords) handlingCells(source Source) []string {
 			cells = append(cells, strconv.Itoa(counts[h]))
 		}
 	}
-	return append(cells, strconv.Itoa(total), strconv.Itoa(r.noLocation()))
+	noLocation := strconv.Itoa(r.noLocation())
+	if source == SourceRelay { // its record only counts the findings
+		noLocation = string(RunStateNoRecord)
+	}
+	return append(cells, strconv.Itoa(total), noLocation)
 }
+
+// unreadableCell returns the number of record lines of the row source that
+// could not be read.
+func (r prRecords) unreadableCell(source Source) string {
+	if !recordsRuns(source) {
+		return string(RunStateNoRecord)
+	}
+	return strconv.Itoa(len(r.Unreadable))
+}
+
+const unreadableHeader = "unreadable lines"
 
 func handlingHeader(before ...string) []string {
 	for _, h := range handlings {
@@ -280,7 +305,7 @@ func merge(tallies []prTally) prRecords {
 func sourceSection(tallies []prTally) string {
 	all := merge(tallies)
 	states := []RunState{RunStateRan, RunStateNoTarget, RunStateNotRun, RunStateNoRecord}
-	header := handlingHeader("source", "run records")
+	header := append(handlingHeader("source", "run records"), unreadableHeader)
 	for _, state := range states {
 		header = append(header, "PRs "+string(state))
 	}
@@ -292,6 +317,7 @@ func sourceSection(tallies []prTally) string {
 			runs = strconv.Itoa(part.runs(RunStateRan))
 		}
 		cells := append([]string{row.label(), runs}, part.handlingCells(row.source)...)
+		cells = append(cells, part.unreadableCell(row.source))
 		prs := map[RunState]int{}
 		for _, t := range tallies {
 			if !t.Unexpected {
@@ -304,8 +330,9 @@ func sourceSection(tallies []prTally) string {
 		rows = append(rows, cells)
 	}
 	return section("Findings by source", table(header, rows),
-		"no-record in a cell: the source's material never tells this value. PRs no-record: PRs without any material of the source. unknown: the material does not tell how the finding was handled.",
+		"no-record in a cell: the source's material never tells this value. PRs no-record: PRs without material of the source that could be read. unknown: the material does not tell how the finding was handled.",
 		"run records counts the runs that left a record line. A relay review that fixed nothing leaves none.",
+		"no location counts the findings known only from a high-review count too.",
 	)
 }
 
@@ -377,17 +404,18 @@ func prSourceSection(tallies []prTally) string {
 		for _, row := range sourceRows {
 			part := t.Records.of(row)
 			state := part.state()
-			if row.afterCreation && state == RunStateNoRecord {
+			if row.afterCreation && state == RunStateNoRecord && len(part.Unreadable) == 0 {
 				continue
 			}
 			cells := part.handlingCells(row.source)
 			if state != RunStateRan {
 				cells = slices.Repeat([]string{notCounted}, len(cells))
 			}
+			cells = append(cells, part.unreadableCell(row.source))
 			rows = append(rows, append([]string{strconv.Itoa(t.Number), row.label(), string(state)}, cells...))
 		}
 	}
-	return section("Findings by PR and source", table(handlingHeader("PR", "source", "state"), rows),
+	return section("Findings by PR and source", table(append(handlingHeader("PR", "source", "state"), unreadableHeader), rows),
 		"The state tells why a row has no counts. A row for the records after creation is there only when the PR has one.")
 }
 
@@ -404,7 +432,7 @@ func prOtherSection(tallies []prTally) string {
 		})
 	}
 	return section("Other counts by PR",
-		table([]string{"PR", "kind", "unreadable lines", "unexpected threads", "kept over done", "relay runs over"}, rows))
+		table([]string{"PR", "kind", unreadableHeader, "unexpected threads", "kept over done", "relay runs over"}, rows))
 }
 
 func unreadableSection(tallies []prTally) string {
@@ -473,7 +501,9 @@ const (
 // for the work lists, work.
 //
 // Contract: it changes nothing unless each directory is new, empty, or holds
-// only files run writes, and work is outside every work tree. The files get
+// only files run writes, and work is outside every work tree. It also stops,
+// though the directories may then exist, when one directory is inside the other
+// or is the same. The files get
 // their names only after all of them are written, so an earlier failure leaves
 // the earlier results as they were. A failure among the renames can mix the two,
 // and its error says so.
@@ -494,13 +524,16 @@ func writeResults(ctx context.Context, git gitClient, before func(writeStep, str
 	}()
 	for _, d := range dirs {
 		if err := d.check(files); err != nil {
-			return err
+			return d.named(err)
 		}
 	}
 	for _, d := range dirs {
 		if err := d.open(); err != nil {
-			return err
+			return d.named(err)
 		}
+	}
+	if err := checkSeparate(dirs[0].path, dirs[1].path); err != nil {
+		return err
 	}
 	for _, d := range dirs {
 		if err := d.writeTemps(files, before); err != nil {
@@ -532,6 +565,29 @@ type resultDir struct {
 	work    bool
 	root    *os.Root
 	pending []pendingFile
+}
+
+// named adds the flag that gave the directory to a stop that has no cause.
+func (d *resultDir) named(err error) error {
+	if stop, ok := errors.AsType[*StopError](err); ok && stop.Cause == "" {
+		stop.Cause = "--out"
+		if d.work {
+			stop.Cause = "--work"
+		}
+	}
+	return err
+}
+
+// checkSeparate stops when one of two directories is the other or inside it,
+// however they are spelled.
+func checkSeparate(a, b string) error {
+	for _, pair := range [][2]string{{a, b}, {b, a}} {
+		outer, err := statWorktrees(pair[:1])
+		if err != nil || checkOutside(pair[1], outer) != nil {
+			return &StopError{Rule: ErrOutWrite, Cause: "--out and --work must be separate directories"}
+		}
+	}
+	return nil
 }
 
 // pendingFile is a written file that does not have its name yet.
@@ -568,7 +624,7 @@ func (d *resultDir) check(files []resultFile) error {
 // open creates the directory when it does not exist, and removes the temporary
 // files an earlier run left.
 func (d *resultDir) open() error {
-	stop := &StopError{Rule: ErrOutWrite, File: filepath.Base(d.path)}
+	stop := &StopError{Rule: ErrOutWrite, File: d.path}
 	if _, err := createDir(d.path, d.trees); err != nil {
 		return err
 	}

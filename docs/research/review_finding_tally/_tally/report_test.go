@@ -77,6 +77,7 @@ func newFullFixture(t *testing.T) *fixture {
 		"High review: done "+testRange+" (critical 0, major 0, minor 0)", "High review: kept a.go:4 (major; decision change declined)",
 		relayLine("necessary 1, optional 0, rejected 0, unverified 0, malformed 0; fixed F1,F2"),
 		relayLine("necessary 0, optional 1, rejected 0, unverified 0, malformed 0; fixed F1,F2")), nil)
+	f.addCommit(m, at(10, 1), lines("Cross-check review: run "+bodyMark), nil)
 	f.save()
 	return f
 }
@@ -230,7 +231,10 @@ func TestRunOutputDir(t *testing.T) {
 	work := f.work
 	for _, inside := range []string{f.repo, linked} {
 		f.work = filepath.Join(inside, "work")
-		stops("work in "+inside, ErrOutInWorktree)
+		r := f.run(f.repo)
+		if stop, ok := errors.AsType[*StopError](r.err); !ok || stop.Rule != ErrOutInWorktree || stop.Cause != "--work" {
+			t.Errorf("work in %s: %v", inside, r.err)
+		}
 		if _, err := os.Lstat(f.work); !os.IsNotExist(err) {
 			t.Errorf("%s was created", f.work)
 		}
@@ -268,6 +272,23 @@ func TestRunOutputDir(t *testing.T) {
 	if r := f.run(f.repo); r.code != exitOK || f.results() == first || len(names()) != 3 {
 		t.Errorf("a run after a failed one: exit %d, stderr %q, files %q", r.code, r.stderr, names())
 	}
+
+	out, both := f.out, t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(both, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, dirs := range [][2]string{{both, link}, {both, filepath.Join(both, "in")}, {filepath.Join(both, "in"), both}} {
+		f.out, f.work = dirs[0], dirs[1]
+		stops("out "+f.out+" and work "+f.work, ErrOutWrite)
+		if err := os.RemoveAll(filepath.Join(both, "in")); err != nil {
+			t.Fatal(err)
+		}
+		if got := fileNames(t, both); len(got) != 0 {
+			t.Errorf("a stopped run wrote %q", got)
+		}
+	}
+	f.out, f.work = out, work
 
 	// The results are committed, so their directory is in a work tree.
 	t.Chdir(f.repo)

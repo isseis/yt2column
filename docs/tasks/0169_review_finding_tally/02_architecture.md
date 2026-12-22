@@ -140,6 +140,9 @@ classDiagram
 -   **`CodeRabbit local review:` の行の場所の語:** 接頭辞の後の始めの語が対応の結果の語（`rejected`・`deferred`・`unclear`）なら、次の語を場所の語とし、場所の語の前後の括弧と句読点を除く（4.2 節の「場所」）。
     -   **理由:** 始めの語だけを読む前の規則は、場所が始めにあることを前提にしていた。PR-1 で取得した材料では、284 件のうち 25 件しか場所を読めなかった。多くの行は、対応の結果の語の後に場所を書いていたからである。この規則では 249 件で読める。場所のない指摘は F-004 の候補にならない（4.5 節）ので、前の規則のままでは、ローカルの CLI レビューが前に見つけた指摘の多くが候補から漏れる。パスが PR の変更したファイルにあるときだけ場所とする条件は変えない。
     -   **ADR:** なし（この研究の数え方の細部で、後のタスクもほかのコンポーネントも縛らない）。
+-   **止まるときに示すパス:** `run` が止まるとき、読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパスと、原因のフラグの名前も示す（5.2 節）。
+    -   **理由:** 規則の名前だけでは、2 つの出力先と 2 つの表のどれを直せばよいかが、走らせた人に分からない。示すのは、走らせた人が指定したパスとリポジトリの中のパスだけで、材料の本文は示さない。要件 4.2 の「規則と PR の番号だけ」は、材料の本文を出さないための規則なので、その目的は変わらない。
+    -   **ADR:** なし（この研究のスクリプトの表示の細部で、後のタスクもほかのコンポーネントも縛らない）。
 
 ## 2. システム構成 (System Structure)
 
@@ -881,7 +884,7 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // AC-03: the collection whose count differs
-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
+	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found; ErrOutInWorktree, ErrOutWrite: the flag of the directory
 	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // AC-22, AC-29: the offending row numbers
 }
@@ -890,7 +893,7 @@ type StopError struct {
 ### 5.2. 止まるときの出力
 
 -   **終了コード:** 成功は `0`、止まったときは `1`、使い方の誤り（フラグ）は `2` とする。
--   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、読み書きに失敗したファイルかディレクトリ（保存先・出力・入力の表・`_tally/` のコード）の名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
+-   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先と結果のファイルの名前、`run` が読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパス、原因の `run` のフラグの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
 -   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消す。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
 
 ## 6. テスト戦略 (Test Strategy)
@@ -1050,3 +1053,4 @@ PR の分け方は実装計画書で決める。
 - 2026-12-22 draft への戻し：一覧にある作業ツリーがそのパスにないときも `fetch` が止まることにし、検査が見分けない場合を 4.1 に書いた（#1460）
 - 2026-12-22 承認（isseis、#1460）
 - 2026-12-23 セッション中の再承認：`CodeRabbit local review:` の行で、始めの語が対応の結果の語なら次の語を場所の語とし、前後の括弧と句読点を除く（isseis、#未記入）
+- 2026-12-23 セッション中の再承認：`run` が止まるときに示す値に、読み書きに失敗したか受け入れないファイルとディレクトリのパスと、原因のフラグの名前を足す（isseis、#未記入）

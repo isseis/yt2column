@@ -11,36 +11,37 @@
 
 ## Findings by PR and source
 
-| PR | source | state | fixed | rejected | deferred | unclear | invalid | unknown | total | no location |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | self-review | no-record | - | - | - | - | - | - | - | - |
-| 1 | local-cli | no-record | - | - | - | - | - | - | - | - |
-| 1 | cross-check | no-record | - | - | - | - | - | - | - | - |
-| 1 | merge-gate | no-record | - | - | - | - | - | - | - | - |
-| 1 | merge-check | no-record | - | - | - | - | - | - | - | - |
-| 1 | high-review | no-record | - | - | - | - | - | - | - | - |
-| 1 | relay | no-record | - | - | - | - | - | - | - | - |
-| 1 | pr-review | no-record | - | - | - | - | - | - | - | - |
-| 1 | human | no-record | - | - | - | - | - | - | - | - |
-| 3 | self-review | no-record | - | - | - | - | - | - | - | - |
-| 3 | local-cli | ran | no-record | 1 | 0 | 0 | no-record | 1 | 2 | 1 |
-| 3 | cross-check | ran | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 |
-| 3 | cross-check (after creation) | ran | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 |
-| 3 | merge-gate | ran | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 |
-| 3 | merge-check | ran | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
-| 3 | high-review | ran | no-record | 1 | 0 | no-record | no-record | 2 | 3 | 0 |
-| 3 | relay | ran | 1 | 1 | 1 | 1 | 1 | 0 | 5 | 0 |
-| 3 | pr-review | ran | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 |
-| 3 | human | ran | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 |
-| 4 | self-review | no-record | - | - | - | - | - | - | - | - |
-| 4 | local-cli | not-run | - | - | - | - | - | - | - | - |
-| 4 | cross-check | no-target | - | - | - | - | - | - | - | - |
-| 4 | merge-gate | no-record | - | - | - | - | - | - | - | - |
-| 4 | merge-check | no-record | - | - | - | - | - | - | - | - |
-| 4 | high-review | ran | no-record | 0 | 1 | no-record | no-record | 0 | 1 | 0 |
-| 4 | relay | ran | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 0 |
-| 4 | pr-review | no-record | - | - | - | - | - | - | - | - |
-| 4 | human | no-record | - | - | - | - | - | - | - | - |
+| PR | source | state | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | unreadable lines |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | self-review | no-record | - | - | - | - | - | - | - | - | no-record |
+| 1 | local-cli | no-record | - | - | - | - | - | - | - | - | 0 |
+| 1 | cross-check | no-record | - | - | - | - | - | - | - | - | 0 |
+| 1 | merge-gate | no-record | - | - | - | - | - | - | - | - | 0 |
+| 1 | merge-check | no-record | - | - | - | - | - | - | - | - | 0 |
+| 1 | high-review | no-record | - | - | - | - | - | - | - | - | 0 |
+| 1 | relay | no-record | - | - | - | - | - | - | - | - | 0 |
+| 1 | pr-review | no-record | - | - | - | - | - | - | - | - | no-record |
+| 1 | human | no-record | - | - | - | - | - | - | - | - | no-record |
+| 3 | self-review | no-record | - | - | - | - | - | - | - | - | no-record |
+| 3 | local-cli | ran | no-record | 1 | 0 | 0 | no-record | 1 | 2 | 1 | 0 |
+| 3 | cross-check | ran | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 | 1 |
+| 3 | cross-check (after creation) | ran | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 |
+| 3 | merge-gate | ran | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 |
+| 3 | merge-check | ran | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
+| 3 | high-review | ran | no-record | 1 | 0 | no-record | no-record | 2 | 3 | 2 | 0 |
+| 3 | relay | ran | 1 | 1 | 1 | 1 | 1 | 0 | 5 | no-record | 0 |
+| 3 | pr-review | ran | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | no-record |
+| 3 | human | ran | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record |
+| 4 | self-review | no-record | - | - | - | - | - | - | - | - | no-record |
+| 4 | local-cli | not-run | - | - | - | - | - | - | - | - | 0 |
+| 4 | cross-check | no-target | - | - | - | - | - | - | - | - | 0 |
+| 4 | cross-check (after creation) | no-record | - | - | - | - | - | - | - | - | 1 |
+| 4 | merge-gate | no-record | - | - | - | - | - | - | - | - | 0 |
+| 4 | merge-check | no-record | - | - | - | - | - | - | - | - | 0 |
+| 4 | high-review | ran | no-record | 0 | 1 | no-record | no-record | 0 | 1 | 0 | 0 |
+| 4 | relay | ran | 0 | 0 | 0 | 0 | 0 | 2 | 2 | no-record | 0 |
+| 4 | pr-review | no-record | - | - | - | - | - | - | - | - | no-record |
+| 4 | human | no-record | - | - | - | - | - | - | - | - | no-record |
 
 The state tells why a row has no counts. A row for the records after creation is there only when the PR has one.
 
@@ -51,4 +52,4 @@ The state tells why a row has no counts. A row for the records after creation is
 | 1 | expected | 0 | 0 | 0 | 0 |
 | 2 | unexpected | 0 | 0 | 0 | 0 |
 | 3 | expected | 1 | 1 | 0 | 0 |
-| 4 | expected | 0 | 0 | 1 | 2 |
+| 4 | expected | 1 | 0 | 1 | 2 |

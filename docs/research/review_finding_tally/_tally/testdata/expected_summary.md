@@ -11,22 +11,24 @@
 
 ## Findings by source
 
-| source | run records | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | PRs ran | PRs no-target | PRs not-run | PRs no-record |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| self-review | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | 0 | 0 | 0 | 3 |
-| local-cli | 1 | no-record | 1 | 0 | 0 | no-record | 1 | 2 | 1 | 1 | 0 | 1 | 1 |
-| cross-check | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 | 1 | 1 | 0 | 1 |
-| cross-check (after creation) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
-| merge-gate | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
-| merge-check | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
-| high-review | 2 | no-record | 1 | 1 | no-record | no-record | 2 | 4 | 0 | 2 | 0 | 0 | 1 |
-| relay | 3 | 1 | 1 | 1 | 1 | 1 | 2 | 7 | 0 | 2 | 0 | 0 | 1 |
-| pr-review | no-record | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | 1 | 0 | 0 | 2 |
-| human | no-record | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
+| source | run records | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | unreadable lines | PRs ran | PRs no-target | PRs not-run | PRs no-record |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| self-review | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | 0 | 0 | 0 | 3 |
+| local-cli | 1 | no-record | 1 | 0 | 0 | no-record | 1 | 2 | 1 | 0 | 1 | 0 | 1 | 1 |
+| cross-check | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 | 1 | 1 | 1 | 0 | 1 |
+| cross-check (after creation) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 0 | 2 |
+| merge-gate | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 2 |
+| merge-check | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 2 |
+| high-review | 2 | no-record | 1 | 1 | no-record | no-record | 2 | 4 | 2 | 0 | 2 | 0 | 0 | 1 |
+| relay | 3 | 1 | 1 | 1 | 1 | 1 | 2 | 7 | no-record | 0 | 2 | 0 | 0 | 1 |
+| pr-review | no-record | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | no-record | 1 | 0 | 0 | 2 |
+| human | no-record | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record | 1 | 0 | 0 | 2 |
 
-no-record in a cell: the source's material never tells this value. PRs no-record: PRs without any material of the source. unknown: the material does not tell how the finding was handled.
+no-record in a cell: the source's material never tells this value. PRs no-record: PRs without material of the source that could be read. unknown: the material does not tell how the finding was handled.
 
 run records counts the runs that left a record line. A relay review that fixed nothing leaves none.
+
+no location counts the findings known only from a high-review count too.
 
 ## Cross-check findings by role
 
@@ -66,6 +68,6 @@ high-review counts the findings of the done records; its kept findings are among
 | PRs in the store | 4 |
 | unexpected PRs | 1 |
 | unexpected threads | 1 |
-| unreadable record lines | 1 |
+| unreadable record lines | 2 |
 | high-review severities with more kept than done findings | 1 |
 | relay runs that fixed more than they judged necessary or optional | 2 |

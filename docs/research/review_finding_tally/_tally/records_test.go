@@ -125,7 +125,7 @@ func TestRecordForms(t *testing.T) {
 		"Local CLI review: not run":                                                                             {unreadable: true},
 	} {
 		r := readMessages(t, "subject\n\n"+line)
-		_, isRecord, ok := parseRecordLine(line)
+		_, source, isRecord, ok := parseRecordLine(line)
 		if isRecord == tc.noRecord || ok != (!tc.noRecord && !tc.unreadable) {
 			t.Errorf("%q: a record: %v, read: %v", line, isRecord, ok)
 		}
@@ -139,7 +139,7 @@ func TestRecordForms(t *testing.T) {
 		}
 		var unreadable []recordLine
 		if tc.unreadable {
-			unreadable = []recordLine{{Commit: testOID[:12], Line: 3}}
+			unreadable = []recordLine{{Commit: testOID[:12], Line: 3, Source: source}}
 		}
 		if !reflect.DeepEqual(r.Runs, runs) || !reflect.DeepEqual(r.Findings, findings) || !reflect.DeepEqual(r.Unreadable, unreadable) || (len(r.Counts) > 0) != tc.counted {
 			t.Errorf("%q: got %+v", line, r)
@@ -158,7 +158,7 @@ func TestRecordValues(t *testing.T) {
 	} {
 		for _, value := range strings.Fields(values) {
 			line := strings.Replace(form, "%", value, 1)
-			if _, _, ok := parseRecordLine(line); !ok {
+			if _, _, _, ok := parseRecordLine(line); !ok {
 				t.Errorf("%q cannot be read", line)
 			}
 		}
@@ -237,7 +237,7 @@ func TestRecordRole(t *testing.T) {
 // commit give to its cross-check finding.
 func TestRecordSource(t *testing.T) {
 	const (
-		finding = "Cross-check finding: a/b.go criterion=prior-docs kind=go severity=major local=none handling=fixed\n"
+		finding = "Cross-check finding: a/b.go criterion=prior-docs kind=go severity=major local=none handling=fixed\nCross-check review: unreadable\n"
 		gate    = "Cross-check review: merge-gate\n"
 	)
 	heavy := strings.Replace(testRun, "claude-opus-5-5", "claude-fable-5-1", 1)
@@ -254,8 +254,26 @@ func TestRecordSource(t *testing.T) {
 		"not-run record besides": {[]string{finding + testRun + "\nCross-check review: not run " + testRange + " (timeout)"}, Finding{Source: SourceCrossCheck, Role: RoleLight}},
 	} {
 		tc.want.Location, tc.want.Severity, tc.want.Handling = Location{Path: "a/b.go"}, SeverityMajor, HandlingFixed
-		if got := readMessages(t, tc.messages...).Findings; len(got) != 1 || got[0] != tc.want {
+		r := readMessages(t, tc.messages...)
+		if got := r.Findings; len(got) != 1 || got[0] != tc.want {
 			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
+		}
+		if got := r.Unreadable; len(got) != 1 || got[0].Source != tc.want.Source || got[0].AfterCreation != tc.want.AfterCreation {
+			t.Errorf("%s: got the unreadable lines %+v", name, got)
+		}
+	}
+
+	for source, prefixes := range map[Source][]string{
+		SourceCrossCheck: {"Cross-check review:", "Fable review:", "Cross-check finding:", "Fable finding:", "Cross-check scope:", "Fable scope:", "Cross-check fixes:", "Merge gate fixes:"},
+		SourceMergeCheck: {"Merge check:", "Merge check finding:", "Merge check scope:"},
+		SourceHighReview: {"High review:", "Opus review:"},
+		SourceRelay:      {"Relay review:"},
+		SourceLocalCLI:   {"CodeRabbit local review:", "Local CLI reviewed:", "Local CLI review:"},
+	} {
+		for _, prefix := range prefixes {
+			if got := readMessages(t, prefix).Unreadable; len(got) != 1 || got[0].Source != source {
+				t.Errorf("%q alone: got %+v, want one unreadable line of %s", prefix, got, source)
+			}
 		}
 	}
 }
