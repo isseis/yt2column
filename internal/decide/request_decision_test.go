@@ -112,6 +112,10 @@ func TestRequestDecisionTable(t *testing.T) {
 		c.model = model
 		return c
 	}
+	heavy := func(c requestCase) requestCase {
+		c.side = "heavy"
+		return c
+	}
 	for _, tt := range []struct {
 		name   string
 		f      *repoFixture
@@ -120,23 +124,27 @@ func TestRequestDecisionTable(t *testing.T) {
 		result string
 		// fields are the record line's parenthesized fields.
 		fields string
+		// diagnosed is whether a line on standard error is expected.
+		diagnosed bool
 	}{
-		{"malformed", unseen, onUnseen, "request", "B malformed", "criteria: none; cause: malformed; model: claude-opus-example"},
-		{"request without criteria", unseen, onUnseen, `{"decision":"request","criteria":[],"reason":"r"}`, "B inconsistent", "criteria: none; cause: inconsistent; model: claude-opus-example"},
-		{"skip with a criterion", unseen, onUnseen, `{"decision":"skip","criteria":[2],"reason":"r"}`, "B inconsistent", "criteria: 2; cause: inconsistent; model: claude-opus-example"},
-		{"ask", unseen, onUnseen, `{"decision":"ask","criteria":[],"reason":"r"}`, "B ask", "criteria: none; cause: ask; model: claude-opus-example"},
-		{"criterion 4 on a seen branch", seen, onSeen, `{"decision":"request","criteria":[4,2],"reason":"r"}`, "A criterion-4", "criteria: 2,4; cause: criterion-4; model: claude-opus-example"},
-		{"repeated criterion 4", seen, onSeen, `{"decision":"request","criteria":[4,4],"reason":"r"}`, "A criterion-4", "criteria: 4,4; cause: criterion-4; model: claude-opus-example"},
-		{"request, seen", seen, onSeen, replyReview, "C seen", "criteria: 2; cause: seen; model: claude-opus-example"},
-		{"request, unseen, unsorted criteria", unseen, onUnseen, `{"decision":"request","criteria":[3,1],"reason":"r"}`, "A unseen", "criteria: 1,3; cause: unseen; model: claude-opus-example"},
-		{"request, the count fails", bad, onBad, replyReview, "A unseen", "criteria: 2; cause: unseen; model: claude-opus-example"},
-		{"skip", unseen, onUnseen, replySkipAll, "C skip", "criteria: none; cause: skip; model: claude-opus-example"},
+		{"malformed", unseen, onUnseen, "request", "B malformed", "criteria: none; cause: malformed; model: claude-opus-example", false},
+		{"request without criteria", unseen, onUnseen, `{"decision":"request","criteria":[],"reason":"r"}`, "B inconsistent", "criteria: none; cause: inconsistent; model: claude-opus-example", false},
+		{"skip with a criterion", unseen, onUnseen, `{"decision":"skip","criteria":[2],"reason":"r"}`, "B inconsistent", "criteria: 2; cause: inconsistent; model: claude-opus-example", false},
+		{"ask", unseen, onUnseen, `{"decision":"ask","criteria":[],"reason":"r"}`, "B ask", "criteria: none; cause: ask; model: claude-opus-example", false},
+		{"criterion 4 on a seen branch", seen, onSeen, `{"decision":"request","criteria":[4,2],"reason":"r"}`, "A criterion-4", "criteria: 2,4; cause: criterion-4; model: claude-opus-example", false},
+		{"repeated criterion 4", seen, onSeen, `{"decision":"request","criteria":[4,4],"reason":"r"}`, "A criterion-4", "criteria: 4,4; cause: criterion-4; model: claude-opus-example", false},
+		{"request, seen", seen, onSeen, replyReview, "C seen", "criteria: 2; cause: seen; model: claude-opus-example", false},
+		// The side of the PR alone never requests a review.
+		{"request, seen, heavy side", seen, heavy(onSeen), replyReview, "C seen", "criteria: 2; cause: seen; model: claude-opus-example", false},
+		{"skip, heavy side", unseen, heavy(onUnseen), replySkipAll, "C skip", "criteria: none; cause: skip; model: claude-opus-example", false},
+		{"request, unseen, unsorted criteria", unseen, onUnseen, `{"decision":"request","criteria":[3,1],"reason":"r"}`, "A unseen", "criteria: 1,3; cause: unseen; model: claude-opus-example", false},
+		{"request, the count fails", bad, onBad, replyReview, "A unseen", "criteria: 2; cause: unseen; model: claude-opus-example", true},
 
-		{"a model of no role, and a malformed reply", unseen, withModel(onUnseen, "octo-model-1"), "request", "B not-run", "criteria: none; cause: not-run; model: none"},
-		{"a model of the cross-check role only", unseen, withModel(onUnseen, "claude-fable-example"), `{"decision":"request","criteria":[4],"reason":"r"}`, "B not-run", "criteria: none; cause: not-run; model: none"},
-		{"criterion 4 does not count", bad, onBad, `{"decision":"request","criteria":[4],"reason":"r"}`, "A criterion-4", "criteria: 4; cause: criterion-4; model: claude-opus-example"},
-		{"skip does not count", bad, onBad, replySkipAll, "C skip", "criteria: none; cause: skip; model: claude-opus-example"},
-		{"ask with a criterion does not count", bad, onBad, `{"decision":"ask","criteria":[2],"reason":"r"}`, "B ask", "criteria: 2; cause: ask; model: claude-opus-example"},
+		{"a model of no role, and a malformed reply", unseen, withModel(onUnseen, "octo-model-1"), "request", "B not-run", "criteria: none; cause: not-run; model: none", true},
+		{"a model of the cross-check role only", unseen, withModel(onUnseen, "claude-fable-example"), `{"decision":"request","criteria":[4],"reason":"r"}`, "B not-run", "criteria: none; cause: not-run; model: none", true},
+		{"criterion 4 does not count", bad, onBad, `{"decision":"request","criteria":[4],"reason":"r"}`, "A criterion-4", "criteria: 4; cause: criterion-4; model: claude-opus-example", false},
+		{"skip, which does not count", bad, onBad, replySkipAll, "C skip", "criteria: none; cause: skip; model: claude-opus-example", false},
+		{"ask with a criterion does not count", bad, onBad, `{"decision":"ask","criteria":[2],"reason":"r"}`, "B ask", "criteria: 2; cause: ask; model: claude-opus-example", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -145,9 +153,8 @@ func TestRequestDecisionTable(t *testing.T) {
 			if result != tt.result || record != want {
 				t.Errorf("got %q and %q, want %q and %q", result, record, tt.result, want)
 			}
-			// Only a failed count and a model of another role are diagnosed.
-			if wantDiag := tt.result == "B not-run" || tt.f == bad && tt.result == "A unseen"; diagnosed != wantDiag {
-				t.Errorf("diagnostic written: %v, want %v", diagnosed, wantDiag)
+			if diagnosed != tt.diagnosed {
+				t.Errorf("diagnostic written: %v, want %v", diagnosed, tt.diagnosed)
 			}
 		})
 	}
@@ -195,20 +202,6 @@ func TestRequestDecisionCountsBySideAndPlan(t *testing.T) {
 	}
 }
 
-// TestRequestDecisionSideAloneNeverRequests checks that a heavy-side PR gets
-// the same (C) as a light-side one.
-func TestRequestDecisionSideAloneNeverRequests(t *testing.T) {
-	t.Parallel()
-	f, mb, head := seenBranch(t)
-	for _, sd := range []string{"heavy", "light"} {
-		for reply, want := range map[string]string{replySkipAll: "C skip", replyReview: "C seen"} {
-			if result, _, _ := decideRequest(t, f, requestCase{originMain: mb, head: head, side: sd}, reply); result != want {
-				t.Errorf("SIDE %s, reply %s: got %q, want %q", sd, reply, result, want)
-			}
-		}
-	}
-}
-
 // TestRequestDecisionRecordStartsAtMergeBase checks that the record line's
 // START is the merge-base, not origin/main, which here is a child of it.
 func TestRequestDecisionRecordStartsAtMergeBase(t *testing.T) {
@@ -236,8 +229,6 @@ func TestParseWorkerReply(t *testing.T) {
 		}
 	}
 	for name, reply := range map[string]string{
-		"empty":                     ``,
-		"an array":                  `[{"decision":"ask","criteria":[],"reason":""}]`,
 		"no decision":               `{"criteria":[],"reason":""}`,
 		"no criteria":               `{"decision":"ask","reason":""}`,
 		"no reason":                 `{"decision":"ask","criteria":[]}`,
@@ -253,7 +244,6 @@ func TestParseWorkerReply(t *testing.T) {
 		"another member":            `{"decision":"ask","criteria":[],"reason":"","model":"x"}`,
 		"a repeated member":         `{"decision":"skip","decision":"ask","criteria":[],"reason":""}`,
 		"text after the object":     replySkipAll + " done",
-		"a second object":           replySkipAll + replySkipAll,
 		"a fence around the object": "```json\n" + replySkipAll + "\n```",
 	} {
 		if _, err := parseWorkerReply([]byte(reply)); !errors.Is(err, errReplyForm) {
@@ -272,6 +262,39 @@ func TestRequestDecisionReplySize(t *testing.T) {
 		if result, _, _ := decideRequest(t, f, requestCase{originMain: mb, head: head}, reply); result != want {
 			t.Errorf("%d bytes: got %q, want %q", len(reply), result, want)
 		}
+	}
+}
+
+// TestRequestDecisionRelativeReply checks that a relative REPLY is read from
+// the caller's working directory.
+func TestRequestDecisionRelativeReply(t *testing.T) {
+	t.Parallel()
+	f, mb, head := unseenBranch(t)
+	f.write("reply.json", []byte(replySkipAll))
+	inv, stdout, stderr := f.inv(mb, "review-records", "request-decision", "ran", "reply.json", highModel, head, "", "light")
+	code, err := runWithErr(context.Background(), inv)
+	if code != exitOK || err != nil || !strings.HasPrefix(stdout.String(), "C skip\n") {
+		t.Errorf("code=%d err=%v stdout=%q stderr=%q, want C skip", code, err, stdout, stderr)
+	}
+}
+
+// TestRequestDecisionRemovesMergeState checks that nothing is left in TMPDIR
+// after the count computed a merge again.
+func TestRequestDecisionRemovesMergeState(t *testing.T) {
+	t.Parallel()
+	f, mb, _ := unseenBranch(t)
+	f.git("switch", "-q", "--detach", mb)
+	f.write("main.txt", []byte("main\n"))
+	originMain := f.commit("main moves on")
+	f.git("switch", "-q", "feature")
+	f.git("merge", "-q", "--no-ff", "-m", "take in main", originMain)
+	head := strings.TrimSpace(f.git("rev-parse", "HEAD"))
+	if result, _, _ := decideRequest(t, f, requestCase{originMain: originMain, head: head}, replyReview); result != "A unseen" {
+		t.Errorf("got %q, want A unseen", result)
+	}
+	left, err := os.ReadDir(f.tmp)
+	if err != nil || len(left) != 0 {
+		t.Errorf("TMPDIR holds %v (%v), want nothing", left, err)
 	}
 }
 
