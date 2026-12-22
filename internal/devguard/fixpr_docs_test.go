@@ -598,21 +598,32 @@ func prStateReadSets(section string) []string {
 var bodyRead = regexp.MustCompile(`--json\s+\S*\bbody\b`)
 
 // countFilterCommand is the form of the command fixpr.md Phase 6 runs to
-// count the correction paragraphs of the PR description; the filter holds no
-// single quote.
+// count the lines of the PR description a rewrite must keep; the filter holds
+// no single quote.
 var countFilterCommand = regexp.MustCompile(`^gh pr view <number> --json body --jq '([^']*)'$`)
 
 // correctionOpener starts the line of a correction paragraph in a PR
 // description. It is a bold marker of the Japanese rule text.
 const correctionOpener = "**編集上の訂正（"
 
+// decisionHeading is the heading of the section of a PR description that
+// records whether a manual PR review was needed, and outcomeOpener starts the
+// paragraph that records how its request ended. Both are Japanese text of the
+// PR description.
+const (
+	decisionHeading = "## 手動の PR レビューの要否の判定"
+	outcomeOpener   = "**手動の PR レビューの依頼の結果（"
+)
+
 // TestFixprPhase6CountFilter checks the one command of fixpr.md that this
 // session runs to read the PR description: it is the only command line
 // starting with gh whose --json field list holds body (agent prompts are
 // blockquotes, whose lines start with >), it is in
-// Phase 6, and its --jq filter prints the number of correction paragraphs and
-// never the body, so the description does not enter the session. jq must be installed: a
-// missing jq fails the test instead of skipping it.
+// Phase 6, and its --jq filter prints three numbers and never the body, so
+// the description does not enter the session: the correction paragraphs, the
+// review decision headings, and the request outcome paragraphs, each counted
+// by itself. jq must be installed: a missing jq fails the test instead of
+// skipping it.
 func TestFixprPhase6CountFilter(t *testing.T) {
 	t.Parallel()
 	jq, err := exec.LookPath("jq")
@@ -647,11 +658,19 @@ func TestFixprPhase6CountFilter(t *testing.T) {
 		body any
 		want string
 	}{
-		{"two_paragraphs", bodyMarker + "\n\n" + paragraph + "\n\n" + paragraph, "2"},
-		{"lookalikes_not_counted", bodyMarker + "\n  " + correctionOpener + "x\nsee " + correctionOpener + "x\n\n" + paragraph, "1"},
-		{"crlf", bodyMarker + "\r\n" + correctionOpener + "PR の作成、2026-11-02）:**\r\n", "1"},
-		{"empty", "", "0"},
-		{"null", nil, "0"},
+		// Each kind has its own count, so a filter that adds the kinds up,
+		// swaps them, or misses one prints something else.
+		{"each_kind_by_itself", strings.Join([]string{
+			bodyMarker, paragraph, decisionHeading, bodyMarker, decisionHeading,
+			outcomeOpener + "2026-12-22）** " + bodyMarker, outcomeOpener + "x", outcomeOpener + "x",
+		}, "\n\n"), "1\n2\n3"},
+		{"lookalikes_not_counted", strings.Join([]string{
+			bodyMarker, "  " + correctionOpener + "x", "see " + correctionOpener + "x",
+			"#" + decisionHeading, "see " + decisionHeading, " " + outcomeOpener + "x", "see " + outcomeOpener + "x",
+		}, "\n"), "0\n0\n0"},
+		{"crlf", strings.Join([]string{bodyMarker, correctionOpener + "x", decisionHeading, outcomeOpener + "x", ""}, "\r\n"), "1\n1\n1"},
+		{"empty", "", "0\n0\n0"},
+		{"null", nil, "0\n0\n0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Every body holds bodyMarker, so an exact count also shows
