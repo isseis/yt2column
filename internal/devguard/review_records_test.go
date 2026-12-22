@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/isseis/yt2column/internal/decide"
 	"github.com/isseis/yt2column/internal/doctestutil"
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
@@ -199,7 +200,8 @@ func TestReviewRecordsCallSite(t *testing.T) {
 // "Record lines", which the decision tool's high-review subcommand and the
 // local CLI review's readers read, and the legacy prefixes the readers still accept
 // (legacyRecordPrefixes); the new ones are those of cross-check-review.md's
-// "Record lines" table and the seen-range line.
+// "Record lines" table, the seen-range line, and those the tools that write
+// the relay review's and the manual PR review decision's lines export.
 func TestRecordLinePrefixesDistinct(t *testing.T) {
 	t.Parallel()
 	const seenPrefix = "Local CLI reviewed:"
@@ -237,8 +239,9 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 			added = append(added, prefix)
 		}
 	}
-	// The relay review's record line: decide must count none of it.
-	added = append(added, fixprguard.RelayRecordPrefix)
+	// The relay review's record line and the manual PR review decision's:
+	// decide must count none of them.
+	added = append(added, fixprguard.RelayRecordPrefix, decide.ManualReviewDecisionPrefix)
 	// The lower bounds keep a table the reading misses from passing with
 	// nothing compared.
 	if localCount < 3 || highCount < 2 || len(families[false]) < 5 || len(families[true]) < 3 ||
@@ -431,7 +434,8 @@ var decideToolNames = []string{
 	"internal/decide/relay_inputs.go", "internal/decide/worktree_state.go",
 	"${TMPDIR:-/tmp}/decide-launcher-cache-<uid>", "${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<command-run>",
 	"decide-launcher: build failed: <reason>",
-	"review-records", "high-review", "adr-candidates", "fixpr-route", "relay-inputs", "worktree-state",
+	"review-records", "review-records request-decision", "high-review", "adr-candidates", "fixpr-route",
+	"relay-inputs", "worktree-state",
 }
 
 // namesDecideTool reports whether code names the decision tool: its

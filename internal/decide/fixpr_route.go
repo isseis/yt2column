@@ -113,7 +113,7 @@ func runFixprRoute(ctx context.Context, inv Invocation, args []string) (int, err
 	if err != nil {
 		return fail(fmt.Errorf("%w: origin/main: %w", errUsage, err))
 	}
-	raw, err := readFactsFile(inv.Dir, args[0])
+	raw, err := readCallerFile(inv.Dir, args[0], fixprRouteMaxFacts, errFixprRouteFacts, errFixprRouteFacts)
 	if err != nil {
 		return fail(err)
 	}
@@ -143,36 +143,38 @@ func classifyHead(ctx context.Context, git fixprroute.GitRunner, pr fixprroute.P
 	return fixprroute.Classify(ctx, git, pr, head, originMain)
 }
 
-// readFactsFile reads the PR facts file at path, relative to dir when it is
-// not absolute: a regular file of at most fixprRouteMaxFacts bytes.
-func readFactsFile(dir, path string) ([]byte, error) {
+// readCallerFile reads the file at path, which the caller wrote and names,
+// relative to dir when it is not absolute: a regular file of at most limit
+// bytes. The error wraps errTooLarge when the file is longer, and errRead when
+// it cannot be read for any other reason.
+func readCallerFile(dir, path string, limit int64, errRead, errTooLarge error) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(dir, path)
 	}
 	// Check the kind before opening: opening a FIFO would wait for a writer.
 	if info, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("%w: %w", errFixprRouteFacts, err)
+		return nil, fmt.Errorf("%w: %w", errRead, err)
 	} else if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: not a regular file", errFixprRouteFacts)
+		return nil, fmt.Errorf("%w: not a regular file", errRead)
 	}
 	f, err := os.Open(path) //nolint:gosec // the caller names the file it wrote
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errFixprRouteFacts, err)
+		return nil, fmt.Errorf("%w: %w", errRead, err)
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errFixprRouteFacts, err)
+		return nil, fmt.Errorf("%w: %w", errRead, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: not a regular file", errFixprRouteFacts)
+		return nil, fmt.Errorf("%w: not a regular file", errRead)
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, fixprRouteMaxFacts+1))
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errFixprRouteFacts, err)
+		return nil, fmt.Errorf("%w: %w", errRead, err)
 	}
-	if len(raw) > fixprRouteMaxFacts {
-		return nil, fmt.Errorf("%w: larger than %d bytes", errFixprRouteFacts, fixprRouteMaxFacts)
+	if int64(len(raw)) > limit {
+		return nil, fmt.Errorf("%w: larger than %d bytes", errTooLarge, limit)
 	}
 	return raw, nil
 }

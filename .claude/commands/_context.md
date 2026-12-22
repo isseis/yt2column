@@ -295,10 +295,11 @@ Strict grammar (validated fail-closed across the whole table by the decision too
   `Role` = `high` and `Launch` = `agent` (self-verifying harnesses).
   The `review-records` subcommand validates the whole table in its partial-review
   modes (`cross-check`, its compatibility alias `fable`, and
-  `review-range`) and in its `coverage` and `merge-gate` modes, collects non-`-`
+  `review-range`) and in its `coverage`, `merge-gate`, and
+  `request-decision` modes, collects non-`-`
   rows for `Role` = `cross-check` and `Role` = `cross-check-light` (for
   partial-review run records) and for `Role` = `high` (for merge check run
-  records), and fails closed if any of the three sets is empty or if a
+  records, and for the escalation worker's model in `request-decision`), and fails closed if any of the three sets is empty or if a
   `cross-check` pattern and a `cross-check-light` pattern can match the same
   model ID (so a run record's model names one role).
 

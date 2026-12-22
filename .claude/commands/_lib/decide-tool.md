@@ -9,7 +9,9 @@ decisions a procedure must not take from the branch under review: from the
 records of the local CLI review and of the cross-check partial review,
 whether a review saw the commits, and also what the merge gate of `/runpr`
 reviews and the fix commits of a task-document PR (`review-records`),
-whether the high-model
+from the escalation worker's reply and those records, whether a command that
+opens a PR requests a manual PR review before the human review
+(`review-records request-decision`), whether the high-model
 review runs (`high-review`), which ADR files an editorial correction may
 name (`adr-candidates`), the routing class of a PR that `/fixpr` shows
 as guidance when it is run directly (`fixpr-route`), the inputs of
@@ -86,7 +88,7 @@ there.
 | Exit | Meaning | Reading |
 |---|---|---|
 | `0`, `1` | `decide` ran and exited with that status; standard output is its output | As the caller says, by the subcommand's contract |
-| `2` | The launch or the run failed (bad arguments, a git failure, a rejected tree entry, an abnormal exit of `decide` such as a panic, or a signal) | As the caller reads any other failure: its safe-side outcome (for `relay-inputs`, which has no safe-side outcome, stop and report) |
+| `2` | The launch or the run failed (bad arguments, a git failure, a rejected tree entry, an abnormal exit of `decide` such as a panic, or a signal) | As the caller reads any other failure: its safe-side outcome (for `relay-inputs` and `review-records request-decision`, which have no safe-side outcome, stop and report) |
 | `3` | The tool could not be built; standard output is empty, and the first line of standard error is `decide-launcher: build failed: <reason>` | A build failure: stop, as below |
 
 ## A build failure

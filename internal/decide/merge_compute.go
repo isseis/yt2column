@@ -29,11 +29,12 @@ type scratchObjects struct {
 // object's content changes (git may still refresh the modification time of
 // an object or pack it already holds, which no setting turns off); the
 // directory is made at the first call of a run and removed by close. A TMPDIR
-// that is empty or relative is a failure of the mode, not a fallback to the
-// environment's default: the tool's working directory is the caller's, which
-// may be inside the work tree. So is a common git directory that git cannot
-// name as one absolute path, or whose object directory holds ':', which
-// GIT_ALTERNATE_OBJECT_DIRECTORIES cannot carry.
+// that is empty or relative is an error, not a fallback to the environment's
+// default: the tool's working directory is the caller's, which may be inside
+// the work tree. So is a common git directory that git cannot name as one
+// absolute path, or whose object directory holds ':', which
+// GIT_ALTERNATE_OBJECT_DIRECTORIES cannot carry. What the error fails is the
+// caller's to say (recomputedSame).
 func (s *rrState) mergeGit(ctx context.Context) (gitClient, error) {
 	if s.scratch != nil {
 		return s.scratch.g, nil
@@ -103,7 +104,8 @@ func (s *rrState) soleMergeBase(ctx context.Context, a, b string) (string, bool)
 // applies, git merge-tree fails or prints another form, or m's tree cannot
 // be read. A conflicted merge is not the same. err reports only that
 // mergeGit fails (the temporary object directory cannot be made, or the
-// object directory cannot be an alternate), which fails the mode.
+// object directory cannot be an alternate), which fails the mode, or in
+// request-decision the count of the seen commits.
 func (s *rrState) recomputedSame(ctx context.Context, m, p1, p2 string) (same, ok bool, err error) {
 	base, ok := s.soleMergeBase(ctx, p1, p2)
 	if !ok {
@@ -158,9 +160,8 @@ type mergeVerdict struct {
 }
 
 // classifyMerge returns (once per run) the verdict of the merge commit id.
-// err reports only that mergeGit fails (recomputedSame), which fails the
-// mode; every other failure makes the merge
-// unconfirmable.
+// err reports only that mergeGit fails (recomputedSame); every other failure
+// makes the merge unconfirmable.
 func (s *rrState) classifyMerge(ctx context.Context, id string) (mergeVerdict, error) {
 	if v, ok := s.verdicts[id]; ok {
 		return v, nil
@@ -212,9 +213,10 @@ func (s *rrState) classifyMergeOnce(ctx context.Context, id string) (mergeVerdic
 }
 
 // closeInto removes the temporary object directory and, when that fails and
-// *errp holds no error yet, reports the failure through *errp, so a run that
-// leaves the directory behind fails. A mode that may compute a merge defers
-// it.
+// *errp holds no error yet, reports the failure through *errp, so no run
+// leaves the directory behind silently. A mode that may compute a merge
+// defers it, and fails on the error, except request-decision after a failed
+// count, which only writes it to standard error.
 func (s *rrState) closeInto(errp *error) {
 	if err := s.close(); err != nil && *errp == nil {
 		*errp = err
