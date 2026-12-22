@@ -77,7 +77,7 @@ the human review. It says so in the instructions that start the run: the
   only for the one run those instructions start, and ends with it.
 - **When it is unclear.** When this run was started from step 4.5 of
   `_lib/task-pr-handoff.md`, Part B, and it is unclear whether it has the
-  declaration, stop before Phase 1's `begin`: read no thread, fix nothing,
+  declaration, or it is unclear whether it was started from there, stop before Phase 1's `begin`: read no thread, fix nothing,
   and give the Final report with that reason. Unlike the `/runpr`
   declaration, never go on as a direct run without it: that would triage and
   fix on this session's model and rewrite the PR description. A run a person
@@ -505,8 +505,8 @@ pushed.
 First run `git fetch origin main`, so the PR kind below reads a current
 `origin/main`; when it fails, report it and stop. When this run was started
 from step 4.5 of `_lib/task-pr-handoff.md`, Part B, and it is unclear whether
-it has the creating-command declaration, stop here, as that section says: do
-not call `begin`. On a run with the
+it has the creating-command declaration, or it is unclear whether it was
+started from there, stop here, as that section says: do not call `begin`. On a run with the
 creating-command declaration, then choose the launch form ("The launch form"
 at the end of this phase), and go on only when there is one. Then run:
 
