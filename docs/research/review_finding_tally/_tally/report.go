@@ -280,7 +280,7 @@ func merge(tallies []prTally) prRecords {
 func sourceSection(tallies []prTally) string {
 	all := merge(tallies)
 	states := []RunState{RunStateRan, RunStateNoTarget, RunStateNotRun, RunStateNoRecord}
-	header := handlingHeader("source", "runs")
+	header := handlingHeader("source", "run records")
 	for _, state := range states {
 		header = append(header, "PRs "+string(state))
 	}
@@ -304,7 +304,8 @@ func sourceSection(tallies []prTally) string {
 		rows = append(rows, cells)
 	}
 	return section("Findings by source", table(header, rows),
-		"no-record: the source's material never tells this value. unknown: the material does not tell how the finding was handled.",
+		"no-record in a cell: the source's material never tells this value. PRs no-record: PRs without any material of the source. unknown: the material does not tell how the finding was handled.",
+		"run records counts the runs that left a record line. A relay review that fixed nothing leaves none.",
 	)
 }
 
@@ -324,7 +325,7 @@ func roleSection(tallies []prTally) string {
 		}
 	}
 	return section("Cross-check findings by role",
-		table(handlingHeader("source", "role", "runs", "no-target records", "not-run records"), rows))
+		table(handlingHeader("source", "role", "run records", "no-target records", "not-run records"), rows))
 }
 
 func severitySection(tallies []prTally) string {

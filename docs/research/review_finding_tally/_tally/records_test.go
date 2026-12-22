@@ -103,6 +103,9 @@ func TestRecordForms(t *testing.T) {
 		"Local CLI review: not run " + testRange + " (coderabbit: rate_limit)":                           run(SourceLocalCLI, RunStateNotRun, RoleNone),
 		"Local CLI review: not run " + testRange + " (after the second attempt, reviewed by coderabbit)": run(SourceLocalCLI, RunStateNotRun, RoleNone),
 
+		"Merge check: not run " + merge + " (timeout; 1800s, tokens unknown)":                                       run(SourceMergeCheck, RunStateNotRun, RoleNone),
+		"Cross-check finding: a/b.go:3-5 criterion=main-reference kind=go severity=major local=none handling=fixed": finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMajor, Handling: HandlingFixed}),
+		"High review: kept a/b.go:42-43 (major; rejected by human)":                                                 {unreadable: true},
 		testRun + "\r":                                                                                    {unreadable: true},
 		"CodeRabbit local review: rejected\r":                                                             {unreadable: true},
 		"CodeRabbit local review: rejected\x00":                                                           {unreadable: true},

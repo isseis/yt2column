@@ -154,7 +154,16 @@ func TestRunDeterministic(t *testing.T) {
 		seen = append(seen, got)
 	}
 
-	want := seen[len(seen)-1]
+	if err := os.Remove(filepath.Join(code, "extra.go")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(code, "main.go")); err != nil {
+		t.Fatal(err)
+	}
+	want := run(f.repo)
+	if !strings.Contains(want, "after the commit: sha256") {
+		t.Errorf("the output does not show that a code file is missing:\n%s", want)
+	}
 	for _, setting := range [][2]string{
 		{"log.showSignature", "true"},
 		{"diff.orderFile", filepath.Join(f.repo, "missing")},
@@ -206,12 +215,24 @@ func TestRunOutputDir(t *testing.T) {
 			}
 		}
 	}
+	// A name run writes, but not a file.
+	perPR, aside := filepath.Join(f.out, perPRFile), filepath.Join(t.TempDir(), "aside")
+	if err := errors.Join(os.Rename(perPR, aside), os.Mkdir(perPR, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	stops("a directory named "+perPRFile, ErrOutNotEmpty)
+	if err := errors.Join(os.Remove(perPR), os.Rename(aside, perPR)); err != nil {
+		t.Fatal(err)
+	}
 	work := f.work
 	for _, inside := range []string{f.repo, linked} {
 		f.work = filepath.Join(inside, "work")
 		stops("work in "+inside, ErrOutInWorktree)
 		if _, err := os.Lstat(f.work); !os.IsNotExist(err) {
 			t.Errorf("%s was created", f.work)
+		}
+		if !slices.Contains(fileNames(t, f.out), tempPrefix+"1") {
+			t.Errorf("a stopped run removed a file of %s", f.out)
 		}
 	}
 	f.work = work

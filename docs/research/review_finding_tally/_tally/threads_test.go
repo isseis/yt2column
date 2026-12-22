@@ -38,6 +38,7 @@ func TestThreadHandling(t *testing.T) {
 		"no path":                         {"", true, []threadComment{reply(11)}, HandlingUnknown},
 		"fix before the reply":            {"a.go", true, []threadComment{reply(11)}, HandlingFixed},
 		"fix before the last reply":       {"a.go", false, []threadComment{reply(6), reply(11)}, HandlingFixed},
+		"fix at the reply":                {"a.go", true, []threadComment{reply(10)}, HandlingFixed},
 		"fix after the reply":             {"a.go", true, []threadComment{reply(9)}, HandlingRejected},
 		"fix before only the bot's reply": {"a.go", true, []threadComment{reply(9), comment(coderabbit, at(10, 11))}, HandlingRejected},
 		"fix of another path":             {"b.go", true, []threadComment{reply(11)}, HandlingRejected},
@@ -55,10 +56,12 @@ func TestThreadHandling(t *testing.T) {
 			t.Errorf("%s: got %+v, want %q", name, got, tc.want)
 		}
 	}
-	// The fix of hour 10 is older than this thread.
-	m.Threads = []threadItem{{Path: "a.go", Resolved: true, Comments: []threadComment{comment(coderabbit, at(10, 11)), reply(12)}}}
-	if got := readTestThreads(t, f, *m); got[0].Handling != HandlingRejected {
-		t.Errorf("fix before the thread: got %+v", got)
+	// The fix of a.go is of hour 10.
+	for created, want := range map[int]Handling{10: HandlingFixed, 11: HandlingRejected} {
+		m.Threads = []threadItem{{Path: "a.go", Resolved: true, Comments: []threadComment{comment(coderabbit, at(10, created)), reply(12)}}}
+		if got := readTestThreads(t, f, *m); got[0].Handling != want {
+			t.Errorf("thread of hour %d: got %+v, want %q", created, got, want)
+		}
 	}
 }
 

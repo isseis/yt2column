@@ -11,7 +11,7 @@
 
 ## Findings by source
 
-| source | runs | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | PRs ran | PRs no-target | PRs not-run | PRs no-record |
+| source | run records | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | PRs ran | PRs no-target | PRs not-run | PRs no-record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | self-review | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | 0 | 0 | 0 | 3 |
 | local-cli | 1 | no-record | 1 | 0 | 0 | no-record | 1 | 2 | 1 | 1 | 0 | 1 | 1 |
@@ -24,11 +24,13 @@
 | pr-review | no-record | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | 1 | 0 | 0 | 2 |
 | human | no-record | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
 
-no-record: the source's material never tells this value. unknown: the material does not tell how the finding was handled.
+no-record in a cell: the source's material never tells this value. PRs no-record: PRs without any material of the source. unknown: the material does not tell how the finding was handled.
+
+run records counts the runs that left a record line. A relay review that fixed nothing leaves none.
 
 ## Cross-check findings by role
 
-| source | role | runs | no-target records | not-run records | fixed | rejected | deferred | unclear | invalid | unknown | total | no location |
+| source | role | run records | no-target records | not-run records | fixed | rejected | deferred | unclear | invalid | unknown | total | no location |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | cross-check | heavy | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 |
 | cross-check | light | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
