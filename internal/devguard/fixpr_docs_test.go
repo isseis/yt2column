@@ -677,6 +677,10 @@ func TestFixprPhase6CountFilter(t *testing.T) {
 		{"lookalikes_not_counted", strings.Join([]string{
 			bodyMarker, "  " + correctionOpener + "x", "see " + correctionOpener + "x",
 			" " + decisionHeading, "#" + decisionHeading, "see " + decisionHeading, " " + outcomeOpener + "x", "see " + outcomeOpener + "x",
+			// A grep pattern that lost its backslashes matches these: after
+			// "^**" a line may start with no asterisk or with one.
+			strings.TrimPrefix(correctionOpener, "**") + "x", strings.TrimPrefix(correctionOpener, "*") + "x",
+			strings.TrimPrefix(outcomeOpener, "**") + "x", strings.TrimPrefix(outcomeOpener, "*") + "x",
 		}, "\n"), "0\n0\n0"},
 		{"crlf", strings.Join([]string{bodyMarker, correctionOpener + "x", decisionHeading, outcomeOpener + "x", ""}, "\r\n"), "1\n1\n1"},
 		{"empty", "", "0\n0\n0"},

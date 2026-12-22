@@ -144,7 +144,10 @@ session. When both are given, stop and report before step 1.
 
 5. **Act on the triage** as "Triage rules" says:
    - **With FIXER**, this session edits no file to fix a finding: the agent
-     of step 4 made the fixes, and this session does the rest of this step.
+     of step 4 made the fixes, and this session does the rest of this step in
+     the order of item 4 of "With a FIXER": the agent's changes are read
+     before any build check runs them, and the README sync check comes before
+     the build checks.
    - **With GUARD**, run GUARD before the build checks, again before the
      README sync check when that check runs and before each git command of the
      `/mktrans` run it leads to, before any other git this step
@@ -287,16 +290,26 @@ section only when the caller passes FIXER.
    Write a correction line only for a correction that step 5's rules make
    one, checked by this session against the staged diff of item 4 and
    `refs/remotes/origin/main`.
-4. **Read what is committed.** After the build checks and the README sync,
-   and the GUARD right before staging: confirm that `git rev-parse HEAD` is
-   still HEAD1, stage every change with `git add --all` from ROOT, and read
-   the whole of `git diff --cached`. It shows new files too, and a symbolic
-   link as its target; never open a changed file by a path instead, and
-   never write a path the agent chose into a command. When HEAD moved, or
-   the diff holds a change of a kind item 1 forbids or one that no finding
-   and no README sync explains, stop as item 5 says. Then run GUARD again
-   and make one commit for all the fixes. When the diff is empty, make no
-   fix commit; the record lines go as step 7 says.
+4. **Read before running, and again before the commit.** The build checks run
+   what the agent wrote, so read it first. In this order:
+   1. Right after the agent's reply is accepted (item 3), run GUARD, then
+      read the changes: confirm that `git rev-parse HEAD` is still HEAD1,
+      stage every change with `git add --all` from ROOT, and read the whole
+      of `git diff --cached`. It shows new files too, and a symbolic link as
+      its target; never open a changed file by a path instead, and never
+      write a path the agent chose into a command. When HEAD moved, or the
+      diff holds a change of a kind item 1 forbids or one that no finding
+      explains, stop as item 5 says. When the diff is empty, run no build
+      check and make no fix commit; the record lines go as step 7 says.
+   2. When that diff changes `README.md`, run the README sync check with its
+      GUARDs, as step 5 says. It comes before the build checks because
+      `make test` fails on a `README.md` that `README.en.md` is not in sync
+      with, and a failed build check stops this procedure.
+   3. Run GUARD, then the build checks.
+   4. Run GUARD, then read the changes again as in 1: `make fmt` and the
+      README sync may have changed files, and a change they explain is no
+      reason to stop. Then run GUARD again and make one commit for all the
+      fixes.
 5. **A stop.** When a build check fails, or an item above says so, stop this
    procedure and the calling command: make no commit, launch the agent no
    further time, leave the changes in the work tree, and report them.
