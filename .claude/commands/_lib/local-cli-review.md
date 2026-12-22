@@ -303,9 +303,12 @@ section only when the caller passes FIXER.
       watch list, and the others stay the gap that
       `docs/dev/guides/fixprguard_guide.md`, section 7.2.3, accepts. When a
       command of this item fails, HEAD moved, or the diff holds a change of
-      a kind item 1 forbids, one that no finding explains, or an entry of
-      mode `160000` (a nested repository, whose files it does not show),
-      stop as item 5 says. When the diff is empty, run no build
+      a kind item 1 forbids, one that no finding explains, an entry of
+      mode `160000` (a nested repository, whose files it does not show), or
+      any change to a file named `.gitattributes` (in any directory and any
+      letter case), even one a finding explains, stop as item 5 says: an
+      attribute can make `git add` convert content, so the diff would not
+      show what the build checks run. When the diff is empty, run no build
       check and make no fix commit; the record lines go as step 7 says.
    2. When that diff changes `README.md`, run the README sync check with its
       GUARDs, as step 5 says. It comes before the build checks because
