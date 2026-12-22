@@ -1,5 +1,6 @@
-// Subcommand fixpr-route decides the routing class of a pull request for the
-// recommendation /fixpr shows when it is run directly (.claude/commands/
+// Subcommand fixpr-route decides the routing class of a pull request, which
+// /fixpr shows as a recommendation when it is run directly and follows as a
+// rule when a PR-creating command declares the run (.claude/commands/
 // fixpr.md, Phase 1), with the rule of internal/fixprroute: the same rule the
 // chief tool decides by, built from origin/main.
 //

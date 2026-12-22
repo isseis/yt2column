@@ -598,21 +598,37 @@ func prStateReadSets(section string) []string {
 var bodyRead = regexp.MustCompile(`--json\s+\S*\bbody\b`)
 
 // countFilterCommand is the form of the command fixpr.md Phase 6 runs to
-// count the correction paragraphs of the PR description; the filter holds no
-// single quote.
+// count the lines of the PR description a rewrite must keep; the filter holds
+// no single quote.
 var countFilterCommand = regexp.MustCompile(`^gh pr view <number> --json body --jq '([^']*)'$`)
+
+// countGrepCommand is the form of the commands fixpr.md Phase 6 runs to count
+// the same lines in the body file, one command for each kind of line.
+var countGrepCommand = regexp.MustCompile(`(?m)^grep -c '([^']*)' <body-file>$`)
 
 // correctionOpener starts the line of a correction paragraph in a PR
 // description. It is a bold marker of the Japanese rule text.
 const correctionOpener = "**編集上の訂正（"
 
+// decisionHeading is the heading of the section of a PR description that
+// records whether a manual PR review was needed, and outcomeOpener starts the
+// paragraph that records how its request ended. Both are Japanese text of the
+// PR description.
+const (
+	decisionHeading = "## 手動の PR レビューの要否の判定"
+	outcomeOpener   = "**手動の PR レビューの依頼の結果（"
+)
+
 // TestFixprPhase6CountFilter checks the one command of fixpr.md that this
 // session runs to read the PR description: it is the only command line
 // starting with gh whose --json field list holds body (agent prompts are
 // blockquotes, whose lines start with >), it is in
-// Phase 6, and its --jq filter prints the number of correction paragraphs and
-// never the body, so the description does not enter the session. jq must be installed: a
-// missing jq fails the test instead of skipping it.
+// Phase 6, and its --jq filter prints three numbers and never the body, so
+// the description does not enter the session: the correction paragraphs, the
+// review decision headings, and the request outcome paragraphs, each counted
+// by itself. The grep commands that count the same lines in the body file
+// must agree with the filter: a looser pattern would hide a dropped line. jq
+// must be installed: a missing jq fails the test instead of skipping it.
 func TestFixprPhase6CountFilter(t *testing.T) {
 	t.Parallel()
 	jq, err := exec.LookPath("jq")
@@ -641,17 +657,34 @@ func TestFixprPhase6CountFilter(t *testing.T) {
 	if reads != 1 || len(filters) != 1 {
 		t.Fatalf("fixpr.md reads the body %d times outside the agent prompts, %d of them as the count command; want 1 and 1", reads, len(filters))
 	}
+	greps := countGrepCommand.FindAllStringSubmatch(section, -1)
+	if len(greps) != 3 {
+		t.Fatalf("fixpr.md Phase 6 counts %d kinds of line in the body file, want 3", len(greps))
+	}
 	paragraph := correctionOpener + "/fixpr、2026-11-02）:**\n\n- `docs/tasks/0001_x/01_requirements.md`: " + bodyMarker
 	for _, tc := range []struct {
 		name string
 		body any
 		want string
 	}{
-		{"two_paragraphs", bodyMarker + "\n\n" + paragraph + "\n\n" + paragraph, "2"},
-		{"lookalikes_not_counted", bodyMarker + "\n  " + correctionOpener + "x\nsee " + correctionOpener + "x\n\n" + paragraph, "1"},
-		{"crlf", bodyMarker + "\r\n" + correctionOpener + "PR の作成、2026-11-02）:**\r\n", "1"},
-		{"empty", "", "0"},
-		{"null", nil, "0"},
+		// Each kind has its own count above one, so a filter that adds the
+		// kinds up, swaps them, misses one, or stops at the first line
+		// prints something else.
+		{"each_kind_by_itself", strings.Join([]string{
+			bodyMarker, paragraph, paragraph, decisionHeading, bodyMarker, decisionHeading, decisionHeading,
+			outcomeOpener + "2026-12-22）** " + bodyMarker, outcomeOpener + "x", outcomeOpener + "x", outcomeOpener + "x",
+		}, "\n\n"), "2\n3\n4"},
+		{"lookalikes_not_counted", strings.Join([]string{
+			bodyMarker, "  " + correctionOpener + "x", "see " + correctionOpener + "x",
+			" " + decisionHeading, "#" + decisionHeading, "see " + decisionHeading, " " + outcomeOpener + "x", "see " + outcomeOpener + "x",
+			// A grep pattern that lost its backslashes matches these: after
+			// "^**" a line may start with no asterisk or with one.
+			strings.TrimPrefix(correctionOpener, "**") + "x", strings.TrimPrefix(correctionOpener, "*") + "x",
+			strings.TrimPrefix(outcomeOpener, "**") + "x", strings.TrimPrefix(outcomeOpener, "*") + "x",
+		}, "\n"), "0\n0\n0"},
+		{"crlf", strings.Join([]string{bodyMarker, correctionOpener + "x", decisionHeading, outcomeOpener + "x", ""}, "\r\n"), "1\n1\n1"},
+		{"empty", "", "0\n0\n0"},
+		{"null", nil, "0\n0\n0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Every body holds bodyMarker, so an exact count also shows
@@ -659,6 +692,16 @@ func TestFixprPhase6CountFilter(t *testing.T) {
 			out := runJQ(t, jq, filters[0], map[string]any{"body": tc.body})
 			if out != tc.want+"\n" {
 				t.Errorf("the filter printed %q, want %q", out, tc.want+"\n")
+			}
+			body, _ := tc.body.(string) // a null description is an empty body file
+			for i, want := range strings.Split(tc.want, "\n") {
+				cmd := exec.Command("grep", "-c", greps[i][1])
+				cmd.Stdin = strings.NewReader(body)
+				// grep exits 1 for a count of 0, so only its output is judged.
+				got, _ := cmd.Output()
+				if string(got) != want+"\n" {
+					t.Errorf("grep -c %q printed %q, want %q", greps[i][1], got, want+"\n")
+				}
 			}
 		})
 	}
@@ -1210,6 +1253,36 @@ func TestLocalReviewGuard(t *testing.T) {
 	value, _, _ := strings.Cut(after, "When the entry stops")
 	if !ok || !strings.Contains(value, "fixprguard review-check ") {
 		t.Error("runpr.md step 3 does not pass the fixprguard review-check call as GUARD")
+	}
+}
+
+// TestLocalCLIReviewGuard: the guard call of local-cli-review.md is wired in.
+// The document declares the GUARD, ROOT, and BEGIN_HEAD inputs, and every step
+// of its procedure that starts git runs GUARD at the point where it matters
+// most: 1 at the start, 2 and 6 before the CLI, which starts git itself, 5
+// before the staging, and 7 before the record commit. The other points of a
+// step are read in review.
+func TestLocalCLIReviewGuard(t *testing.T) {
+	t.Parallel()
+	doc := doctestutil.ReadDoc(t, localReviewPath)
+	inputs := flat(doctestutil.RequireSection(t, "local-cli-review.md", doc, "## Inputs the calling command must supply"))
+	if !strings.Contains(inputs, "- **GUARD**, **ROOT**, and **BEGIN_HEAD** (optional") {
+		t.Error("local-cli-review.md does not declare the optional GUARD, ROOT, and BEGIN_HEAD inputs")
+	}
+	procedure := doctestutil.RequireSection(t, "local-cli-review.md", doc, "## Procedure")
+	for _, tc := range []struct {
+		step  int
+		point string
+	}{
+		{1, "run GUARD first"},
+		{2, "run GUARD right before it"},
+		{5, "and again right before staging"},
+		{6, "run GUARD right before it"},
+		{7, "run GUARD right before the commit"},
+	} {
+		if !strings.Contains(flat(doctestutil.ProcedureStep(procedure, tc.step)), tc.point) {
+			t.Errorf("local-cli-review.md step %d does not say %q", tc.step, tc.point)
+		}
 	}
 }
 

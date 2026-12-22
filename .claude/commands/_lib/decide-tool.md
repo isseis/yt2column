@@ -13,8 +13,9 @@ from the escalation worker's reply and those records, whether a command that
 opens a PR requests a manual PR review before the human review
 (`review-records request-decision`), whether the high-model
 review runs (`high-review`), which ADR files an editorial correction may
-name (`adr-candidates`), the routing class of a PR that `/fixpr` shows
-as guidance when it is run directly (`fixpr-route`), the inputs of
+name (`adr-candidates`), the routing class of a PR, which `/fixpr` shows
+as guidance when it is run directly and follows as a rule when it has the
+creating-command declaration (`fixpr-route`), the inputs of
 `/relayreview`'s prompt phase (`relay-inputs`), and the hashes of this
 worktree's state that a review run compares before and after a worker
 (`worktree-state`). It is a main-built tool
@@ -123,7 +124,9 @@ that call, says so, and goes on instead of stopping.
 The call and its reading are defined in the caller. The one such call is
 the `fixpr-route` call of `fixpr.md`'s routing guidance (added by task
 0143); every other call, the other calls of `fixpr.md` included, stops as
-above.
+above. When `/fixpr` has the creating-command declaration, a failure of the
+same call ends the run before any thread is read, as `fixpr.md`, "The launch
+form", says.
 
 ## The state check call
 

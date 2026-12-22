@@ -253,6 +253,11 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
 `.claude/commands/_context.md` ("Harness model mapping", `Antigravity` row for
 `standard` or `low`).
 
+- **The role `high` is not defined here:** it is for an agent that edits files
+  (`_lib/harness.md`, operation 7), and the subagents of this section must
+  leave the work tree unchanged. When a procedure asks for it, launch nothing
+  and return that the agent cannot be launched. Never use `standard`,
+  `pinned-worker`, `subagent-inherit`, or this session in its place.
 - Follow the same pre-launch cleanup, member snapshot, `models` quota check,
   direct-redirect input export, pre-launch state check, brief constraints
   (forbidding `swarm` calls and helper spawning), first-turn 1-second
