@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-22 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-22 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -239,3 +239,7 @@
 
 -   **字幕の字数・本文の字数・区分:** §3.1 で定義する。本書の「区分」は、用語集には「字数の区分」の名で加える（AC-18）。用語集にあるほかの「区分」とは別の語である。
 -   ほかの用語は `docs/translation_glossary.md` に従う。
+
+## 変更履歴
+
+- 2026-12-22 承認（isseis、#1461）
