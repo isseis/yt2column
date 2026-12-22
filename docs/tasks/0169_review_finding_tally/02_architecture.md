@@ -849,6 +849,7 @@ var (
 	ErrBadSince         = errors.New("since: not an RFC 3339 time")               // AC-05
 	ErrOutInWorktree    = errors.New("out: inside a work tree of this repository") // AC-02
 	ErrOutNotEmpty      = errors.New("out: exists and is not an empty directory") // AC-02
+	ErrOutWrite         = errors.New("out: cannot create or write")
 	ErrWorktreeList     = errors.New("out: cannot list the work trees")           // AC-02
 	ErrLimitReached     = errors.New("count differs from totalCount")             // AC-03
 	ErrListIncomplete   = errors.New("list: a squash commit's PR is missing")     // AC-03, AC-14
@@ -857,6 +858,7 @@ var (
 	ErrBadStore         = errors.New("data: unknown version or field")
 	ErrIncomplete       = errors.New("data: no completion marker")                // AC-14
 	ErrMissingPR        = errors.New("data: a listed PR has no file")             // AC-14
+	ErrOrigin           = errors.New("origin: not the fetched repository")
 	ErrMissingCommit    = errors.New("repository: commit not found")              // AC-14
 	ErrSinceBeforeFetch = errors.New("since: earlier than the fetched start")     // AC-18
 	ErrBadTableRow      = errors.New("table: row does not match the form")        // AC-22, AC-29
@@ -871,8 +873,8 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // AC-03: the collection whose count differs
-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other
-	File       string // AC-22, AC-29: the table file
+	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code
+	File       string // AC-22, AC-29: the table file; ErrOutInWorktree: the work tree; ErrBadStore, ErrOutWrite: the store file
 	Lines      []int  // AC-22, AC-29: the offending row numbers
 }
 ```
