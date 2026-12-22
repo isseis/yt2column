@@ -43,7 +43,9 @@ of continuing a stopped run (`_lib/simple-process.md`, "Resuming a stopped
 run"), `numreserve task` in step 2 and `numreserve adr` when step 5 creates
 an ADR (`_lib/settle-decisions.md`), each of which creates one record tag on
 `origin` (`CLAUDE.md`, "Tool Execution Safety"), and the
-network operations `_lib/task-pr-handoff.md` names ("Authorization"). Nothing
+network operations `_lib/task-pr-handoff.md` names ("Authorization"), which
+include one manual PR review request right after the PR opens and the
+processing of its threads (Part B step 4.5). Nothing
 else that touches the network runs without asking.
 
 Work in the following order.
@@ -268,9 +270,10 @@ Work in the following order.
 
 9. Report: the PR URL, the task directory, the decisions made in step 5, the
    review results (after the handoff, say instead that this run went on
-   after the handoff and made no decisions and no reviews of its own), and
-   the next action for the reviewer (review the PR, then run
-   `/runpr <PR>`). When a simple-process run stops before it opens the PR (a
+   after the handoff and made no decisions and no reviews of its own), the
+   result of the manual PR review decision and what came of a request (Part B
+   steps 2.8 and 4.5), and the next action for the reviewer (review the PR,
+   then run `/runpr <PR>`). When a simple-process run stops before it opens the PR (a
    failure or the user stopping it), report why it stopped and what to do next,
    as `_lib/simple-process.md`, "Resuming a stopped run" ("What to report when a
    run stops"), says.

@@ -235,5 +235,6 @@ Work in the following order.
     Part B, with the same inputs as step 1.5.
 
 11. Report: a concise summary of what you created and any assumptions you had
-    to make, the PR URL, the review results, and the next action for the reviewer
-    (review the PR, then run `/runpr <PR>`).
+    to make, the PR URL, the review results, the result of the manual PR review
+    decision and what came of a request (Part B steps 2.8 and 4.5), and the next
+    action for the reviewer (review the PR, then run `/runpr <PR>`).

@@ -325,9 +325,9 @@
 
 **変更するファイル:** `.claude/commands/mkreq.md`、`.claude/commands/mkarch.md`、`.claude/commands/mkplan.md`、`.claude/commands/runplan.md`
 
--   [ ] `mkreq.md` の「Authorization」の段落に、(A)・(B) の操作を足す（AC-27）。
--   [ ] 4 つのコマンドの報告に、要否の判定の結果と (A) の結果を足す。手順は Part B に任せ、書き写さない（要件 4.5）。`runplan.md:302` 付近の、PR を開いて止まる、という記述に、(A) のときに待って処理することを足す。
--   [ ] `mkplan.md` の step 5〜6 と step 8.5 は `_lib/simple-process.md` が使うので、変えるときは `simple-process.md` を読み合わせる（`mkplan.md` の冒頭の決まり）。報告の step 11 だけを変える見込みである。
+-   [x] `mkreq.md` の「Authorization」の段落に、(A)・(B) の操作を足す（AC-27）。
+-   [x] 4 つのコマンドの報告に、要否の判定の結果と (A) の結果を足す。手順は Part B に任せ、書き写さない（要件 4.5）。`runplan.md:302` 付近の、PR を開いて止まる、という記述に、(A) のときに待って処理することを足す。
+-   [x] `mkplan.md` の step 5〜6 と step 8.5 は `_lib/simple-process.md` が使うので、変えるときは `simple-process.md` を読み合わせる（`mkplan.md` の冒頭の決まり）。報告の step 11 だけを変える見込みである。
 
 **完了の条件:** 上の変更が揃っている。グリーンゲートはステップ 2-6 の後に確かめる。
 
