@@ -11,6 +11,7 @@
 //        decide review-records cross-check-fixes <HEAD>
 //        decide review-records merge-reference <MERGE> <HEAD>
 //        decide review-records merge-gate <LAST_REVIEWED> <HEAD> <PLAN> <SIDE>
+//        decide review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>
 //
 // The first argument chooses the mode; any other mode is a failure, which
 // prints nothing on standard output.
@@ -225,13 +226,13 @@
 //
 // Contract:
 //   - Model pattern validation: in cross-check (and alias fable),
-//     review-range, coverage, and merge-gate modes only, read
-//     origin/main:.claude/commands/_context.md
+//     review-range, coverage, merge-gate, and request-decision modes only,
+//     read origin/main:.claude/commands/_context.md
 //     and validate its entire "### Harness model mapping" table fail-closed
 //     before judging records. Collect all non-"-" Verification patterns for
 //     Role == cross-check (the heavy role) and Role == cross-check-light (the
 //     light role), both for cross-check run records, and for Role == high
-//     (for merge check run records); an empty set of any of the three is a
+//     (for merge check run records, and for request-decision's MODEL); an empty set of any of the three is a
 //     failure, and so is a heavy pattern and a light pattern that some model
 //     ID matches both, so a run record's model always names one role (this
 //     check runs whatever the SIDE, in each of these modes). Match model IDs without
@@ -525,6 +526,70 @@
 //     (other than four arguments, SIDE of another value), prints "FAIL"
 //     alone, a diagnostic on standard error, and exits 1.
 //
+// Mode request-decision: whether a command that opens a PR requests a manual
+// PR review before the human review, from the reply of the escalation worker
+// (.claude/commands/_lib/pr-review-escalation.md) and from the commits the
+// reviews saw. No command document restates the table below.
+//
+//   WORKER  ran when the worker ran and replied, not-run otherwise; the
+//           caller declares it from its launch result
+//   REPLY   with ran, the path of the file holding the worker's reply as it
+//           came, without the worker's model line; relative to the caller's
+//           working directory when not absolute. With not-run, empty
+//   MODEL   with ran, the model ID the caller verified: printable ASCII
+//           (0x21 to 0x7e) without "(", ")", ",", or ";", and not "none".
+//           With not-run, "none"
+//   HEAD    the commit to be pushed, 40 hexadecimal characters
+//   PLAN    as for coverage, but always given; an empty value reads as no
+//           PLAN
+//   SIDE    heavy or light, byte for byte, as for coverage, but always given
+//
+// Output, on standard output, two lines:
+//   <result> <cause>
+//   Manual PR review decision: <result> <START12>..<END12> (criteria: <list>; cause: <cause>; model: <model>)
+//
+//   The second line is the record line the caller writes into a commit
+//   message as it is. result is A (request the review before the human
+//   review), B (ask the human), or C (do not request it). START is the
+//   merge-base of origin/main and HEAD, END is HEAD, each by its first 12
+//   hexadecimal characters. list is the reply's criteria in ascending order
+//   joined by ",", repeats kept, or "none" when there are none, the reply is
+//   malformed, or the cause is not-run. model is MODEL, or "none" when the
+//   cause is not-run. Nothing of the reply's reason is printed.
+//
+// Contract:
+//   - The first row that holds decides:
+//       B not-run       WORKER is not-run, or MODEL matches no Role == high
+//                       pattern of origin/main's _context.md
+//       B malformed     the reply is not of the accepted form
+//       B inconsistent  request with no criteria, or skip with one
+//       B ask           ask
+//       A criterion-4   request with criterion 4
+//       C seen          request, and coverage with LAST_REVIEWED none and
+//                       the same HEAD, PLAN, and SIDE would print ALL
+//       A unseen        request, and it would not, or the count failed
+//       C skip          skip with no criteria
+//     The commits are counted only for a request without criterion 4.
+//   - The accepted form of a reply is one JSON object, as
+//     internal/strictjson reads it, with exactly the members decision
+//     (request, skip, or ask), criteria (an array of integers from 1 to 5,
+//     written without a sign, a fraction, or an exponent; in any order,
+//     repeats allowed), and reason (a string, which may be empty). A reply of
+//     any other form, one larger than 64 KiB included, is malformed and is
+//     never repaired.
+//   - A failure of the count is a failure while the commits to judge are
+//     listed (judgedSince) or judged (judgeSeen): it gives A unseen with exit
+//     status 0 and a diagnostic on standard error. Everything before it runs
+//     whatever the reply is and is a failure of the mode: reading the
+//     branch, the merge-base, and _context.md's table.
+//   - Inputs, environment, plumbing, and the merge computation are as for
+//     coverage, but REPLY's file is read too.
+//   - Failure: an argument or a combination of WORKER, REPLY, and MODEL of
+//     another form, a REPLY that cannot be read or is not a regular file, any
+//     failed step before the count, or a failure to remove or close what a
+//     count that did not fail used prints nothing on standard output and a
+//     diagnostic on standard error, and exits 1.
+//
 // Where the rules are defined. The command documents define the record
 // lines and what is done with the result, and those definitions win over
 // this file: the seen-range, not-run, and attempt-started lines' forms in
@@ -576,17 +641,19 @@ const (
 	modeCrossCheckFixes       = "cross-check-fixes"
 	modeMergeReference        = "merge-reference"
 	lastReviewedNone          = "none"
-	coverageMinArgs           = 2
-	coverageMaxArgs           = 4
-	coveragePlanArg           = 2
-	coverageSideArg           = 3
-	unreviewedMinArgs         = 1
-	unreviewedMaxArgs         = 2
-	crossCheckMinArgs         = 3
-	crossCheckMaxArgs         = 4
-	reviewRangeArgs           = 3
-	headOnlyArgs              = 1
-	crossCheckNotRunNoTarget  = "no-target"
+	// coverageAll is judgeSeen's output when every commit judged is seen.
+	coverageAll              = "ALL\n"
+	coverageMinArgs          = 2
+	coverageMaxArgs          = 4
+	coveragePlanArg          = 2
+	coverageSideArg          = 3
+	unreviewedMinArgs        = 1
+	unreviewedMaxArgs        = 2
+	crossCheckMinArgs        = 3
+	crossCheckMaxArgs        = 4
+	reviewRangeArgs          = 3
+	headOnlyArgs             = 1
+	crossCheckNotRunNoTarget = "no-target"
 	// maxOverlapLenDiff is the largest difference between the lengths of two
 	// trailing-* prefixes for which a suffix of 1 to 48 characters after the
 	// shorter one can still reach past the longer one.
@@ -631,8 +698,8 @@ var (
 	prURLPull                = []byte("/pull/")
 )
 
-// rrFailOut is the fail-closed output of each mode; a mode of another form
-// prints nothing.
+// rrFailOut is the fail-closed output of each mode; request-decision, which
+// has no safe-side result, and a mode of another form print nothing.
 func rrFailOut(mode string) string {
 	switch mode {
 	case "coverage", "unreviewed":
@@ -679,6 +746,8 @@ func evalReviewRecords(ctx context.Context, inv Invocation, mode string, args []
 		return rrMergeReference(ctx, inv, args[1:])
 	case modeMergeGate:
 		return rrMergeGate(ctx, inv, args[1:])
+	case modeRequestDecision:
+		return rrRequestDecision(ctx, inv, args[1:])
 	default:
 		name := mode
 		if name == "" {
@@ -1317,7 +1386,7 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 		return "", err
 	}
 	if len(unseen) == 0 {
-		return "ALL\n", nil
+		return coverageAll, nil
 	}
 	return s.formatCommitList(ctx, "PARTIAL", unseen)
 }

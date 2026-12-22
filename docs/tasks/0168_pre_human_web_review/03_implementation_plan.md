@@ -137,15 +137,15 @@
 
 **変更するファイル:** `internal/decide/review_records.go`、`internal/decide/fixpr_route.go`（`readFactsFile` の一般化）、同じパッケージの新しいファイル（`request-decision` の処理を置く。名前は実装で決める）、`docs/dev/conventions/package_reference.md`（`internal/strictjson` の行だけ）
 
--   [ ] `review_records.go` の冒頭の使い方の一覧と契約に、`request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>` を足す。契約は、引数の組み合わせ、`<REPLY>` のファイルの読み方、答えの形、読み替えの表、出力の 2 行、要否の判定の記録の行の形、失敗のときに何も出さないこと、を設計 3.2 と 3.4 のとおりに書く（AC-06・AC-07・AC-24）。
--   [ ] `evalReviewRecords` に分岐を足し、処理を実装する。
+-   [x] `review_records.go` の冒頭の使い方の一覧と契約に、`request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>` を足す。契約は、引数の組み合わせ、`<REPLY>` のファイルの読み方、答えの形、読み替えの表、出力の 2 行、要否の判定の記録の行の形、失敗のときに何も出さないこと、を設計 3.2 と 3.4 のとおりに書く（AC-06・AC-07・AC-24）。
+-   [x] `evalReviewRecords` に分岐を足し、処理を実装する。
     -   引数: `<WORKER>` は `ran` か `not-run`。`ran` のとき `<REPLY>` は空でないパス、`<MODEL>` は `none` でなく、記録の行を壊す字を含まないモデル ID、`not-run` のとき `<REPLY>` は空、`<MODEL>` は `none`。`<HEAD>`・`<PLAN>`・`<SIDE>` は `coverage` と同じ確かめにする。ほかの組み合わせは失敗とする。受け入れる `<MODEL>` の字の規則は契約に書く。
     -   `<REPLY>`: 一般化した `readFactsFile`（上限 64 KiB、1.2 の 8 つ目）で読み、`strictjson` の `ParseObject` と `CollectOnly` で 3 つの項目だけを持つ 1 つのオブジェクトとして読む。`reason` は空の文字列も受け入れる（設計 3.2 は文字列であることだけを求める）。読めないファイル（ない、通常のファイルでない、読み取りの失敗）はツールの失敗、読めたが形でない答えと、上限を超える答えは `malformed` とする（AC-07）。
     -   `<MODEL>` の照合: `loadHarnessPatterns` の `high` のパターンと照合する。当たらなければ、表の 1 行目と同じく (B)・`not-run` とし、記録の行の `criteria` と `model` を `none` にする（設計 3.2）。表が読めないときは、ツールの失敗とする。
     -   読み替え: 設計 3.2 の表を上の行から当てる。`criteria` の重複した数は受け入れる（1.2 の 4 つ目）。「見た」は、`criteria` に 4 を含まない `request` のときだけ、`rrCoverage` と同じ経路（`LAST_REVIEWED` = `none`、`<PLAN>`、`<SIDE>`）で数える。数える段（`judgedSince` と `judgeSeen`、1.2 の 9 つ目）の失敗は表の 7 行目（(A)・`unseen`）にし、それより前の処理（`loadBranch`・`loadHarnessPatterns`・分岐点）の失敗はツールの失敗にする。この境界を契約に書く。
     -   記録の行: `<START12>` は `Invocation.OriginMain` と `<HEAD>` の分岐点、`<END12>` は `<HEAD>` の先頭 12 文字とし、`criteria` は重複した数を取り除かずに小さい順に並べる（設計 3.4、1.2 の 4 つ目）。分岐点を求められなければ、ツールの失敗とする。行の接頭辞 `Manual PR review decision: ` は、ツールが行を作るのに使う、パッケージの外へ出す定数にする。PR-1 のガードのテストがそれを読む（ステップ 1-3）。
--   [ ] `package_reference.md` の `internal/strictjson` の行の使うパッケージに `internal/decide` を足す。`internal/decide` が `strictjson` を import した時点で `TestPackageReferenceStrictjsonUsers`（`internal/pipeline/strictjson_users_test.go:657`）がこの行を求めるので、import と同じコミットに入れる。
--   [ ] Go の識別子、コメント、文字列はすべて英語で書く。
+-   [x] `package_reference.md` の `internal/strictjson` の行の使うパッケージに `internal/decide` を足す。`internal/decide` が `strictjson` を import した時点で `TestPackageReferenceStrictjsonUsers`（`internal/pipeline/strictjson_users_test.go:657`）がこの行を求めるので、import と同じコミットに入れる。
+-   [x] Go の識別子、コメント、文字列はすべて英語で書く。
 
 **完了の条件:** `make fmt`・`make test`・`make lint` が通る。今の `review-records` のモードのテストを変えずに通す。
 
@@ -155,20 +155,20 @@
 
 `internal/decide/review_records_test.go` の冒頭の注釈は、`devscripts` の表が入力を持たない場合だけを置くと定めている（`:17-19`）。そのため、`request-decision` のテストは、処理のファイルに合わせた新しいテストのファイルに置く（`docs/dev/conventions/test_organization.md`）。一時のリポジトリは `setupReviewRecordsRepo` で作る（1.1）。
 
--   [ ] **表の各行:** 設計 3.2 の表の 8 つの行それぞれについて、その行が当たる入力で、出力の 1 行目（結果と `cause`）と 2 行目（記録の行）を確かめる（AC-06・AC-07・AC-24）。3 行目は `request` で `criteria` が空のときと、`skip` で `criteria` があるときの両方を含める。(C) の `seen` と (A) の `unseen` は、1.2 の 3 つ目のブランチで作る。
--   [ ] **行の順:** 2 つ以上の行が当たりうる入力で、上の行が勝つことを確かめる。`<MODEL>` がパターンに当たらず答えも形でないときは `not-run`、数える段が失敗するブランチで `request` に 4 を含むときは `criterion-4`、同じブランチで `skip` で `criteria` が空のときは `skip`、`ask` のときは `ask` になる。これは、設計 3.2 のとおり「見た」を数えるのが 4 を含まない `request` のときだけであることの確かめを兼ねる。
--   [ ] **`<PLAN>` と `<SIDE>` の受け渡し:** 中身のないコミットは `<PLAN>` と `<SIDE>` によらず見たコミットに数えるので、次の 2 つのブランチも作る。どちらも、記録のないブランチでは `unseen` になることを先に確かめる。
+-   [x] **表の各行:** 設計 3.2 の表の 8 つの行それぞれについて、その行が当たる入力で、出力の 1 行目（結果と `cause`）と 2 行目（記録の行）を確かめる（AC-06・AC-07・AC-24）。3 行目は `request` で `criteria` が空のときと、`skip` で `criteria` があるときの両方を含める。(C) の `seen` と (A) の `unseen` は、1.2 の 3 つ目のブランチで作る。
+-   [x] **行の順:** 2 つ以上の行が当たりうる入力で、上の行が勝つことを確かめる。`<MODEL>` がパターンに当たらず答えも形でないときは `not-run`、数える段が失敗するブランチで `request` に 4 を含むときは `criterion-4`、同じブランチで `skip` で `criteria` が空のときは `skip`、`ask` のときは `ask` になる。これは、設計 3.2 のとおり「見た」を数えるのが 4 を含まない `request` のときだけであることの確かめを兼ねる。
+-   [x] **`<PLAN>` と `<SIDE>` の受け渡し:** 中身のないコミットは `<PLAN>` と `<SIDE>` によらず見たコミットに数えるので、次の 2 つのブランチも作る。どちらも、記録のないブランチでは `unseen` になることを先に確かめる。
     -   中身のあるコミットを、Opus のモデルのクロスチェックの記録だけが覆うブランチ。軽い側（`light`）では (C)・`seen`、重い側（`heavy`）では (A)・`unseen` になる。
     -   計画書のチェックボックスだけのコミットを含むブランチ。`<PLAN>` を渡すと (C)・`seen`、`<PLAN>` が空なら (A)・`unseen` になる。
--   [ ] **PR の種類で (A) に決まらないこと:** 同じ `skip` の答えと、範囲に中身のないコミットだけがある `request` の答えで、`<SIDE>` が `heavy` でも `light` でも (C) になることを確かめる（AC-05）。
--   [ ] **記録の行:** `main` の側に分岐点の子のコミットを足し、それを `Invocation.OriginMain` に渡した一時のリポジトリで、`<START12>` が `OriginMain` ではなく分岐点であることを確かめる（`OriginMain` と分岐点が違う形にする。`TestReviewRecordsOriginMainFixedWhenRefMoves` は `OriginMain` が分岐点と同じなので、この区別を確かめない）。並んでいない `criteria`（3 と 1）が `1,3` と書かれることを確かめる（AC-24）。
--   [ ] **答えの形:** `request-decision` 自身の規則を確かめる。足りない項目、`decision` の値の外れ、`criteria` が配列でない・`null`・範囲の外の数・数でない値、`reason` が文字列でないときは `malformed` になる。余分な項目、繰り返した項目、後ろの余分な文字、上限を超える大きさも、それぞれ `malformed` になることを確かめる（設計 7.1、1.2 の 8 つ目）。このうち初めの 3 つは `ParseObject` と `CollectOnly` の組で拒まれるので、`Collect` を使う実装では余分な項目が通る。`reason` は設計 3.2 のとおり文字列であればよく、空の文字列も受け入れることを確かめる（AC-07）。
--   [ ] **`criteria` の重複した数:** `request` で `criteria` が `[4,4]` の答えが、`malformed` ではなく (A)・`criterion-4` になり、記録の行の `criteria` が `4,4` と書かれることを確かめる（AC-06・AC-07・AC-24、1.2 の 4 つ目）。
--   [ ] **`<MODEL>` の照合:** `high` のパターンに当たらないモデル（ほかの役割のパターンにだけ当たるものを含む）で (B)・`not-run` になり、記録の行の `criteria` と `model` が `none` になることを確かめる（AC-07）。
--   [ ] **数える段の前の失敗:** 4 を含まない `request` の答えと `not-run` の両方で、次の入力が標準出力に何も出さずに失敗することを確かめる。`<SIDE>` が空か `medium`、`<HEAD>` がオブジェクト ID の形でない、`<PLAN>` が計画書のパスでない、分岐点がない（つながらない履歴）、`origin/main` に `_context.md` がない。
--   [ ] **引数:** `<WORKER>`・`<REPLY>`・`<MODEL>` の合わない組み合わせ（`ran` での `none`、`not-run` でのモデル ID を含む）、記録の行を壊す字を含む `<MODEL>`、読めない `<REPLY>`（ないファイル、通常のファイルでないもの）が、標準出力に何も出さずに失敗することを確かめる。
--   [ ] **数える段の失敗:** 見た範囲の記録の END が壊れたコミットを指すブランチ（`TestReviewRecordsGitExit128IsContractFailure` と同じ作り方）で、4 を含まない `request` が (A)・`unseen` になることを確かめる（AC-06）。
--   [ ] 各テストについて、確かめる対象の処理を外して落ちることを確かめ、コミットメッセージに書く（CLAUDE.md の「Testing Strategy」）。
+-   [x] **PR の種類で (A) に決まらないこと:** 同じ `skip` の答えと、範囲に中身のないコミットだけがある `request` の答えで、`<SIDE>` が `heavy` でも `light` でも (C) になることを確かめる（AC-05）。
+-   [x] **記録の行:** `main` の側に分岐点の子のコミットを足し、それを `Invocation.OriginMain` に渡した一時のリポジトリで、`<START12>` が `OriginMain` ではなく分岐点であることを確かめる（`OriginMain` と分岐点が違う形にする。`TestReviewRecordsOriginMainFixedWhenRefMoves` は `OriginMain` が分岐点と同じなので、この区別を確かめない）。並んでいない `criteria`（3 と 1）が `1,3` と書かれることを確かめる（AC-24）。
+-   [x] **答えの形:** `request-decision` 自身の規則を確かめる。足りない項目、`decision` の値の外れ、`criteria` が配列でない・`null`・範囲の外の数・数でない値、`reason` が文字列でないときは `malformed` になる。余分な項目、繰り返した項目、後ろの余分な文字、上限を超える大きさも、それぞれ `malformed` になることを確かめる（設計 7.1、1.2 の 8 つ目）。このうち初めの 3 つは `ParseObject` と `CollectOnly` の組で拒まれるので、`Collect` を使う実装では余分な項目が通る。`reason` は設計 3.2 のとおり文字列であればよく、空の文字列も受け入れることを確かめる（AC-07）。
+-   [x] **`criteria` の重複した数:** `request` で `criteria` が `[4,4]` の答えが、`malformed` ではなく (A)・`criterion-4` になり、記録の行の `criteria` が `4,4` と書かれることを確かめる（AC-06・AC-07・AC-24、1.2 の 4 つ目）。
+-   [x] **`<MODEL>` の照合:** `high` のパターンに当たらないモデル（ほかの役割のパターンにだけ当たるものを含む）で (B)・`not-run` になり、記録の行の `criteria` と `model` が `none` になることを確かめる（AC-07）。
+-   [x] **数える段の前の失敗:** 4 を含まない `request` の答えと `not-run` の両方で、次の入力が標準出力に何も出さずに失敗することを確かめる。`<SIDE>` が空か `medium`、`<HEAD>` がオブジェクト ID の形でない、`<PLAN>` が計画書のパスでない、分岐点がない（つながらない履歴）、`origin/main` に `_context.md` がない。
+-   [x] **引数:** `<WORKER>`・`<REPLY>`・`<MODEL>` の合わない組み合わせ（`ran` での `none`、`not-run` でのモデル ID を含む）、記録の行を壊す字を含む `<MODEL>`、読めない `<REPLY>`（ないファイル、通常のファイルでないもの）が、標準出力に何も出さずに失敗することを確かめる。
+-   [x] **数える段の失敗:** 見た範囲の記録の END が壊れたコミットを指すブランチ（`TestReviewRecordsGitExit128IsContractFailure` と同じ作り方）で、4 を含まない `request` が (A)・`unseen` になることを確かめる（AC-06）。
+-   [x] 各テストについて、確かめる対象の処理を外して落ちることを確かめ、コミットメッセージに書く（CLAUDE.md の「Testing Strategy」）。
 
 **完了の条件:** `make test`・`make lint` が通る。
 
