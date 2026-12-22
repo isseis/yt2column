@@ -1232,6 +1232,30 @@ func TestLocalReviewGuard(t *testing.T) {
 	}
 }
 
+// TestLocalCLIReviewGuard: the guard call of local-cli-review.md is wired in.
+// The document declares the GUARD, ROOT, and BEGIN_HEAD inputs, and every step
+// of its procedure that starts git names GUARD: 1 (the start), 2 (the CLI,
+// which starts git itself), 5 (the build checks, the README sync, the
+// staging, and the fix commit), 6 (the CLI again), and 7 (the record
+// commit). How many points one step holds is read in review.
+func TestLocalCLIReviewGuard(t *testing.T) {
+	t.Parallel()
+	doc := doctestutil.ReadDoc(t, localReviewPath)
+	inputs := flat(doctestutil.RequireSection(t, "local-cli-review.md", doc, "## Inputs the calling command must supply"))
+	if !strings.Contains(inputs, "- **GUARD**, **ROOT**, and **BEGIN_HEAD** (optional") {
+		t.Error("local-cli-review.md does not declare the optional GUARD, ROOT, and BEGIN_HEAD inputs")
+	}
+	procedure := doctestutil.RequireSection(t, "local-cli-review.md", doc, "## Procedure")
+	for _, n := range []int{1, 2, 5, 6, 7} {
+		step := doctestutil.ProcedureStep(procedure, n)
+		if step == "" {
+			t.Errorf("local-cli-review.md's procedure has no step %d", n)
+		} else if !strings.Contains(flat(step), "run GUARD") {
+			t.Errorf("local-cli-review.md step %d does not run GUARD", n)
+		}
+	}
+}
+
 // mergeGateEntry is the heading of the merge gate's entry in
 // cross-check-review.md.
 const mergeGateEntry = "## Entry 5: merge gate"
