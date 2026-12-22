@@ -176,17 +176,17 @@
 
 **変更するファイル:** `.claude/commands/_lib/decide-tool.md`、`internal/devguard/review_records_test.go`、`CLAUDE.md`、`docs/dev/conventions/package_reference.md`、`docs/dev/guides/review_system.md`、`docs/dev/adr/0013-review-setup.md`
 
--   [ ] `decide-tool.md` の冒頭のサブコマンドの説明に、要否の判定の読み替え（`review-records request-decision`）を足す（設計 2.2）。そのスパンを `TestDecideToolCallForm` の `decideToolNames`（`internal/devguard/review_records_test.go:427-435`）に足す。ステップ 1-1 で出した接頭辞の定数を、`TestRecordLinePrefixesDistinct` の比べる接頭辞に足す（AC-24）。
--   [ ] `CLAUDE.md` の「Declare, don't infer」の判定のツールの例外の範囲に、`request-decision` が読むワーカーの答えのファイルを足す（設計 2.2）。範囲、理由、境界（形でない答えは (B) にして直さない、`reason` は出力しない）の 3 つを、今の項目と同じ形で書く。
--   [ ] `package_reference.md` の `internal/decide` の行に `request-decision` を書く（`internal/strictjson` の行はステップ 1-1 で直した）。
--   [ ] `review_system.md` の 4.2 に、判定のツールがワーカーの答えを (A)〜(C) に読み替え、要否の判定の記録の行を作ることを足す。どの手順が呼ぶかは PR-3 で足す（本書を最新に保つ決まり、`review_system.md:12-26`）。
--   [ ] ADR-0013 の食い違いの文（`docs/dev/adr/0013-review-setup.md:181`）から判定のツール（`internal/decide`）を外し、残るコマンドの定義だけを述べる文にする（1.2 の 7 つ目）。編集上の訂正として、コミットメッセージの訂正の行と PR の説明に記録する（`docs/dev/conventions/adr.md`）。
+-   [x] `decide-tool.md` の冒頭のサブコマンドの説明に、要否の判定の読み替え（`review-records request-decision`）を足す（設計 2.2）。そのスパンを `TestDecideToolCallForm` の `decideToolNames`（`internal/devguard/review_records_test.go:427-435`）に足す。ステップ 1-1 で出した接頭辞の定数を、`TestRecordLinePrefixesDistinct` の比べる接頭辞に足す（AC-24）。
+-   [x] `CLAUDE.md` の「Declare, don't infer」の判定のツールの例外の範囲に、`request-decision` が読むワーカーの答えのファイルを足す（設計 2.2）。範囲、理由、境界（形でない答えは (B) にして直さない、`reason` は出力しない）の 3 つを、今の項目と同じ形で書く。
+-   [x] `package_reference.md` の `internal/decide` の行に `request-decision` を書く（`internal/strictjson` の行はステップ 1-1 で直した）。
+-   [x] `review_system.md` の 4.2 に、判定のツールがワーカーの答えを (A)〜(C) に読み替え、要否の判定の記録の行を作ることを足す。どの手順が呼ぶかは PR-3 で足す（本書を最新に保つ決まり、`review_system.md:12-26`）。
+-   [x] ADR-0013 の食い違いの文（`docs/dev/adr/0013-review-setup.md:181`）から判定のツール（`internal/decide`）を外し、残るコマンドの定義だけを述べる文にする（1.2 の 7 つ目）。編集上の訂正として、コミットメッセージの訂正の行と PR の説明に記録する（`docs/dev/conventions/adr.md`）。
 
 **完了の条件:** `make doc-guard` と `make test`（`internal/devguard`・`internal/pipeline`）が通る。
 
 #### ステップ 1-4: PR-1 の確かめ
 
--   [ ] グリーンゲート（`make test && make lint`）、`make doc-guard`、`make deadcode` を通す。
+-   [x] グリーンゲート（`make test && make lint`）、`make doc-guard`、`make deadcode` を通す。
 -   [ ] PR-1 の説明に、PR-1 だけでは何も `request-decision` を呼ばず、振る舞いが変わらないことを書く。
 
 **完了の条件:** 上の 3 つが通る。

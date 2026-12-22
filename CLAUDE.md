@@ -1031,7 +1031,10 @@ its security rules in `docs/dev/security.md` §8.
   side of a merge commit changed, the tree `git merge-tree` computes for a
   merge commit's parents, compared with the merge commit's tree, the PR
   facts file of
-  `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), the
+  `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), the file
+  that holds the escalation worker's reply, which `request-decision` reads
+  (its three members' names and types, and the values of `decision` and
+  `criteria`), the
   names of the ADR files, what `relay-inputs` reads (classifying changed
   paths into PR kinds and selecting same-directory same-extension nearby
   files, and looking up recorded model IDs in `_context.md`'s "Model families"
@@ -1050,11 +1053,13 @@ its security rules in `docs/dev/security.md` §8.
   compared as bytes with `.claude/settings.local.json`;
   this is the only place their content selects behavior, and a procedure
   receives only the subcommand's output. Reason: these are values agents,
-  git, and humans write, external values the tool cannot express in a type,
+  git, and humans write (the worker's reply is a model's output), external values the tool cannot express in a type,
   and reading them is the decision itself. Boundary: an input of a form the
   tool does not accept is a failure of the tool or the safe-side result its
   contract defines (the comment at the top of each subcommand's source),
-  compared as bytes and never repaired; in `relay-inputs`, a model ID that
+  compared as bytes and never repaired; in `request-decision`, a reply not
+  of the accepted form is never repaired but gives (B), which asks the human,
+  and nothing of its `reason` is printed; in `relay-inputs`, a model ID that
   matches no row of the "Model families" table maps to `unknown` and is
   never inferred from its text. The chief tool's staff reads the same
   "Harness model mapping" table through `internal/harnessmapping` and

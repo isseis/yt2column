@@ -9,7 +9,9 @@ decisions a procedure must not take from the branch under review: from the
 records of the local CLI review and of the cross-check partial review,
 whether a review saw the commits, and also what the merge gate of `/runpr`
 reviews and the fix commits of a task-document PR (`review-records`),
-whether the high-model
+from the escalation worker's reply and those records, whether a command that
+opens a PR requests a manual PR review before the human review
+(`review-records request-decision`), whether the high-model
 review runs (`high-review`), which ADR files an editorial correction may
 name (`adr-candidates`), the routing class of a PR that `/fixpr` shows
 as guidance when it is run directly (`fixpr-route`), the inputs of

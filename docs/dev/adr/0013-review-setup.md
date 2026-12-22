@@ -178,7 +178,7 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用する。PR を�
     -   **Antigravity では起動できないとする:** Antigravity でモデルを固定して起動できるのは作業ツリーを変えない読み取り専用の形だけで、ファイルを直すエージェントには使えず、セッションは自分のモデルも確かめられないためである。
     -   **関門に含める:** 後の PR が要否の判定を緩めても、PR レビューを勧められずにマージされないようにするためである。
 -   **正本：** [0168 要件定義書](../../tasks/0168_pre_human_web_review/01_requirements.md)「要件定義の際に決めたこと（2026-12-19）」、[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」。
--   **食い違い：** 今のコマンドの定義（`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/runpr.md`、`.claude/commands/fixpr.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/_context.md`、`.claude/commands/_lib/harness.md` と 2 つのアダプタ）と判定のツール（`internal/decide`）は、この決定をまだ持たない。合わせるのは [#1233](https://github.com/isseis/yt2column/issues/1233) である。
+-   **食い違い：** 今のコマンドの定義（`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/runpr.md`、`.claude/commands/fixpr.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/_context.md`、`.claude/commands/_lib/harness.md` と 2 つのアダプタ）は、この決定をまだ持たない。合わせるのは [#1233](https://github.com/isseis/yt2column/issues/1233) である。
 
 ## 採らなかった案
 
