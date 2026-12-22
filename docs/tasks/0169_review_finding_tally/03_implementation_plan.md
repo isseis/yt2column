@@ -114,6 +114,7 @@
     -   `TestExitCodes`: 知らないサブコマンド、サブコマンドごとの欠けた必須のフラグ、余分な位置の引数で終了コード `2` になること。
     -   `TestGHFailureCause`: 終了コードと GraphQL のエラーの組から、止まる理由の名前が決まること。標準エラーとエラーの `message` を出さないこと。
     -   `TestGitReadOnly`: 部品が受け付けない git のサブコマンド（`fetch`、`update-ref` など）を拒むこと。
+    -   `TestWithGit`: `HOME` に渡す一時ディレクトリが、終わった後に残らないこと。
 -   **完了の条件:** 上のテストが通る。`make test`（`TestEnvAccessConfined` を含む）が通る。
 
 #### ステップ 1-2: 保存先の検査と書き込み

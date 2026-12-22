@@ -318,7 +318,7 @@ type (
 			ID          string                     `json:"id"`
 			OID         string                     `json:"oid"`
 			CommittedAt time.Time                  `json:"committedDate"`
-			Message     string                     `json:"message"`
+			Message     *string                    `json:"message"`
 			CheckSuites *connection[apiCheckSuite] `json:"checkSuites"`
 		} `json:"commit"`
 	}
@@ -351,7 +351,7 @@ type (
 		ID        string    `json:"id"`
 		Author    *apiActor `json:"author"`
 		CreatedAt time.Time `json:"createdAt"`
-		Body      string    `json:"body"`
+		Body      *string   `json:"body"`
 		Review    struct {
 			ID string `json:"id"`
 		} `json:"pullRequestReview"`
@@ -362,7 +362,7 @@ type (
 		CreatedAt    time.Time            `json:"createdAt"`
 		UpdatedAt    time.Time            `json:"updatedAt"`
 		LastEditedAt *time.Time           `json:"lastEditedAt"`
-		Body         string               `json:"body"`
+		Body         *string              `json:"body"`
 		Edits        *connection[apiEdit] `json:"userContentEdits"`
 	}
 	apiEdit struct {
@@ -541,8 +541,8 @@ func (f fetcher) commits(ctx context.Context, pr int) ([]commitItem, error) {
 	}
 	commits := make([]commitItem, len(nodes))
 	for i, n := range nodes {
-		c := commitItem{OID: n.Commit.OID, CommittedAt: n.Commit.CommittedAt, Message: n.Commit.Message}
-		if !c.valid() {
+		c := commitItem{OID: n.Commit.OID, CommittedAt: n.Commit.CommittedAt}
+		if !c.valid() || n.Commit.Message == nil {
 			return nil, &StopError{Rule: ErrBadResponse, PR: pr, Collection: collectionCommits}
 		}
 		suites, err := nodePages(ctx, f, pr, collectionCheckSuites, queryCheckSuites, n.Commit.ID, n.Commit.CheckSuites)
@@ -552,6 +552,7 @@ func (f fetcher) commits(ctx context.Context, pr int) ([]commitItem, error) {
 		if c.CheckRuns, err = f.checkRuns(ctx, pr, suites); err != nil {
 			return nil, err
 		}
+		c.Message = *n.Commit.Message
 		commits[i] = c
 	}
 	return commits, nil
@@ -594,7 +595,7 @@ func (f fetcher) threads(ctx context.Context, pr int) ([]threadItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		if n.ID == "" || n.Resolved == nil {
+		if n.ID == "" || n.Resolved == nil || n.Path == "" {
 			return nil, &StopError{Rule: ErrBadResponse, PR: pr, Collection: collectionThreads}
 		}
 		t := threadItem{
@@ -603,11 +604,11 @@ func (f fetcher) threads(ctx context.Context, pr int) ([]threadItem, error) {
 			Comments: make([]threadComment, len(comments)),
 		}
 		for j, c := range comments {
-			if c.ID == "" || c.CreatedAt.IsZero() {
+			if c.ID == "" || c.CreatedAt.IsZero() || c.Body == nil {
 				return nil, &StopError{Rule: ErrBadResponse, PR: pr, Collection: collectionThreadComments}
 			}
 			t.Comments[j] = threadComment{
-				ID: c.ID, Author: actorOf(c.Author), CreatedAt: c.CreatedAt, ReviewID: c.Review.ID, Body: c.Body,
+				ID: c.ID, Author: actorOf(c.Author), CreatedAt: c.CreatedAt, ReviewID: c.Review.ID, Body: *c.Body,
 			}
 		}
 		if !t.expected(f.ownerLogin) {
@@ -632,11 +633,11 @@ func (f fetcher) comments(ctx context.Context, pr int) ([]conversation, error) {
 		c := conversation{
 			ID: n.ID, Author: actorOf(n.Author), CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt, EditedAt: []time.Time{},
 		}
-		if c.ID == "" || c.CreatedAt.IsZero() || c.UpdatedAt.IsZero() {
+		if c.ID == "" || c.CreatedAt.IsZero() || c.UpdatedAt.IsZero() || n.Body == nil {
 			return nil, &StopError{Rule: ErrBadResponse, PR: pr, Collection: collectionComments}
 		}
 		if c.Author.trusted(f.ownerLogin) {
-			c.Body = n.Body
+			c.Body = *n.Body
 		}
 		// The connection is nullable. Only a comment never edited may lack it.
 		if n.Edits != nil || n.LastEditedAt != nil {

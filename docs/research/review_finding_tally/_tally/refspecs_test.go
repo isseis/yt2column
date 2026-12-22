@@ -3,7 +3,7 @@
 package main
 
 import (
-	"strings"
+	"errors"
 	"testing"
 )
 
@@ -18,36 +18,42 @@ func TestRefspecs(t *testing.T) {
 	dir := newStore(t, repo, gh)
 	const want = "+refs/pull/1/head:refs/tally/pull/1\n+refs/pull/15/head:refs/tally/pull/15\n"
 
-	for _, url := range []string{
-		"https://github.com/" + testRepo, "https://github.com/" + testRepo + ".git",
-		"git@github.com:" + testRepo, "git@github.com:" + testRepo + ".git",
-		"ssh://git@github.com/" + testRepo, "ssh://git@github.com/" + testRepo + ".git",
-	} {
-		testGit(t, repo, "remote", "set-url", "origin", url)
-		before := repoState(t, repo)
-		if r := runTally(t, repo, gh, "refspecs", "--data", dir); r.code != exitOK || r.stdout != want {
-			t.Errorf("%s: exit %d, stdout %q, stderr %q", url, r.code, r.stdout, r.stderr)
-		}
-		if after := repoState(t, repo); after != before {
-			t.Errorf("%s: the repository changed from %q to %q", url, before, after)
-		}
+	before := repoState(t, repo)
+	if r := runTally(t, repo, gh, "refspecs", "--data", dir); r.code != exitOK || r.stdout != want {
+		t.Errorf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
-	testGit(t, repo, "config", "--replace-all", "remote.origin.url", "https://github.com/example/other")
-	testGit(t, repo, "config", "--add", "remote.origin.url", "https://github.com/"+testRepo)
-	if r := runTally(t, repo, gh, "refspecs", "--data", dir); r.code != exitStop || !strings.Contains(r.stderr, ErrOrigin.Error()) {
-		t.Errorf("two URLs: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	if after := repoState(t, repo); after != before {
+		t.Errorf("the repository changed from %q to %q", before, after)
 	}
-	testGit(t, repo, "config", "--unset-all", "remote.origin.url")
-	testGit(t, repo, "config", "remote.origin.url", "https://github.com/"+testRepo)
+
 	// A URL rewrite of the user's must not make another repository pass.
 	testGit(t, repo, "config", "url.https://github.com/"+testRepo+".insteadOf", "https://github.com/example/other")
-	for _, url := range []string{
-		"https://github.com/example/other", "https://github.com/" + testRepo + "2", "https://github.com/" + testRepo + "/",
-		"https://example.com/" + testRepo, "http://github.com/" + testRepo, "https://user@github.com/" + testRepo, "../local",
+	for _, tc := range []struct {
+		urls     []string
+		accepted bool
+	}{
+		{[]string{"https://github.com/" + testRepo}, true},
+		{[]string{"https://github.com/" + testRepo + ".git"}, true},
+		{[]string{"git@github.com:" + testRepo}, true},
+		{[]string{"git@github.com:" + testRepo + ".git"}, true},
+		{[]string{"ssh://git@github.com/" + testRepo}, true},
+		{[]string{"ssh://git@github.com/" + testRepo + ".git"}, true},
+		{[]string{"https://github.com/example/other"}, false},
+		{[]string{"https://github.com/" + testRepo + "2"}, false},
+		{[]string{"https://github.com/" + testRepo + "/"}, false},
+		{[]string{"https://example.com/" + testRepo}, false},
+		{[]string{"http://github.com/" + testRepo}, false},
+		{[]string{"https://user@github.com/" + testRepo}, false},
+		{[]string{"../local"}, false},
+		{[]string{"https://github.com/example/other", "https://github.com/" + testRepo}, false},
 	} {
-		testGit(t, repo, "remote", "set-url", "origin", url)
-		if r := runTally(t, repo, gh, "refspecs", "--data", dir); r.code != exitStop || r.stdout != "" || !strings.Contains(r.stderr, ErrOrigin.Error()) {
-			t.Errorf("%s: exit %d, stdout %q, stderr %q", url, r.code, r.stdout, r.stderr)
+		testGit(t, repo, "config", "--unset-all", "remote.origin.url")
+		for _, url := range tc.urls {
+			testGit(t, repo, "config", "--add", "remote.origin.url", url)
+		}
+		r := runTally(t, repo, gh, "refspecs", "--data", dir)
+		if tc.accepted && (r.err != nil || r.stdout != want) || !tc.accepted && (!errors.Is(r.err, ErrOrigin) || r.stdout != "") {
+			t.Errorf("%q: stdout %q, error %v", tc.urls, r.stdout, r.err)
 		}
 	}
 }

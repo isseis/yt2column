@@ -64,7 +64,7 @@ var errRunNotImplemented = errors.New("run: not implemented yet")
 type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
-	Collection string // the collection whose count differs
+	Collection string // the collection the rule stopped at
 	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code
 	File       string // the table file; ErrOutInWorktree: the work tree; ErrBadStore, ErrOutWrite: the store file
 	Lines      []int  // the offending row numbers of a table file
@@ -123,34 +123,37 @@ func main() {
 
 // cli runs one subcommand and returns the exit code.
 func cli(ctx context.Context, env environment, args []string) int {
+	return report(env.stderr, dispatch(ctx, env, args))
+}
+
+// dispatch runs the subcommand args names.
+func dispatch(ctx context.Context, env environment, args []string) error {
 	if len(args) == 0 {
-		return usage(env, "a subcommand is required: fetch, run, or refspecs")
+		return &usageError{message: "a subcommand is required: fetch, run, or refspecs"}
 	}
-	var command func(context.Context, environment, []string) error
 	switch args[0] {
 	case "fetch":
-		command = fetchCommand
+		return fetchCommand(ctx, env, args[1:])
 	case "run":
-		command = runCommand
+		return runCommand(ctx, env, args[1:])
 	case "refspecs":
-		command = refspecsCommand
+		return refspecsCommand(ctx, env, args[1:])
 	default:
-		return usage(env, fmt.Sprintf("unknown subcommand %q: want fetch, run, or refspecs", args[0]))
+		return &usageError{message: fmt.Sprintf("unknown subcommand %q: want fetch, run, or refspecs", args[0])}
 	}
-	err := command(ctx, env, args[1:])
+}
+
+// report shows err, if any, on stderr and returns the exit code for it.
+func report(stderr io.Writer, err error) int {
 	if err == nil {
 		return exitOK
 	}
-	if u, ok := errors.AsType[*usageError](err); ok {
-		return usage(env, u.message)
+	if _, ok := errors.AsType[*usageError](err); ok {
+		_, _ = fmt.Fprintf(stderr, "tally: usage: %v\n", err)
+		return exitUsage
 	}
-	_, _ = fmt.Fprintf(env.stderr, "tally: %v\n", err)
+	_, _ = fmt.Fprintf(stderr, "tally: %v\n", err)
 	return exitStop
-}
-
-func usage(env environment, message string) int {
-	_, _ = fmt.Fprintf(env.stderr, "tally: usage: %s\n", message)
-	return exitUsage
 }
 
 // usageError reports a mistake in the command line.

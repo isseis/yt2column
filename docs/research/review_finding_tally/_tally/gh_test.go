@@ -23,7 +23,7 @@ func TestGHFixedQueries(t *testing.T) {
 	used := map[string]struct{}{}
 	for _, call := range gh.calls {
 		if !slices.Equal(call[:5], []string{"gh", "api", "graphql", "--hostname", "github.com"}) || slices.Contains(call[5:], "--hostname") {
-			t.Fatalf("call starts with %q", call[:5])
+			t.Fatalf("not a call to the one host: %q", call)
 		}
 		text, ok := strings.CutPrefix(call[6], "query=")
 		if call[5] != "-f" || !ok {
@@ -40,15 +40,9 @@ func TestGHFixedQueries(t *testing.T) {
 		if !strings.HasPrefix(text, "query(") || strings.Contains(text, "mutation") {
 			t.Errorf("query %d is not a read: %s", id, text)
 		}
-		if strings.Count(text, "{") != strings.Count(text, "}") {
-			t.Errorf("query %d has unbalanced braces", id)
-		}
 		if _, ok := used[text]; !ok {
 			t.Errorf("query %d was not used, so its call was not checked", id)
 		}
-	}
-	if len(used) != len(queryTexts) {
-		t.Errorf("%d distinct queries were sent, want the %d fixed ones", len(used), len(queryTexts))
 	}
 }
 

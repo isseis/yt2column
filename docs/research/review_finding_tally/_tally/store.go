@@ -85,7 +85,7 @@ type prItem struct {
 func (p prItem) expected(owner string) bool { return p.Author.isOwner(owner) && !p.CrossRepo }
 
 func (p prItem) valid() bool {
-	return p.Number > 0 && !p.CreatedAt.IsZero() && !p.MergedAt.IsZero() && gitstate.ValidObjectID(p.MergeCommit)
+	return p.Number > 0 && p.Title != "" && !p.CreatedAt.IsZero() && !p.MergedAt.IsZero() && gitstate.ValidObjectID(p.MergeCommit)
 }
 
 // prFile is pr-<number>.json. An unexpected PR has no material.
@@ -121,8 +121,8 @@ type commitItem struct {
 	CheckRuns   []checkRun `json:"check_runs"`
 }
 
-// valid reports whether the material has the form fetch writes: every
-// collection is there, if empty, and every commit is valid.
+// valid reports whether each of the material's own collections is there, if
+// empty, and every commit is valid.
 func (m prMaterial) valid() bool {
 	return m.Files != nil && m.Commits != nil && m.Threads != nil && m.Comments != nil && m.Reviews != nil &&
 		!slices.ContainsFunc(m.Commits, func(c commitItem) bool { return !c.valid() })
@@ -211,7 +211,7 @@ type store struct {
 // loadStore reads the store fetch wrote to dir.
 //
 // Contract: it returns a store only when every file has the form this program
-// writes, the completion marker is there, and every listed PR has its file.
+// writes, down to the collections of each PR, the completion marker is there, and every listed PR has its file.
 func loadStore(dir string) (store, error) {
 	s := store{Files: map[int]prFile{}}
 	if err := readStoreFile(dir, recordFile, &s.Record); err != nil {

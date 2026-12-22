@@ -9,33 +9,42 @@ import (
 )
 
 func TestGitReadOnly(t *testing.T) {
+	// The runner would succeed, so only the list of commands can refuse.
+	runner := newFakeGitHub(t)
+	runner.override = func(queryID, map[string]string) (string, error, bool) { return "", nil, true }
+	for _, args := range [][]string{
+		{},
+		{"fetch", "origin"},
+		{"push", "origin"},
+		{"update-ref", "refs/heads/x", "HEAD"},
+		{"worktree"},
+		{"worktree", "prune"},
+		{"config", "user.name", "x"},
+	} {
+		if _, err := (gitClient{path: "git", runner: runner}).run(context.Background(), args...); !errors.Is(err, ErrGit) {
+			t.Errorf("git %q: got %v, want ErrGit", args, err)
+		}
+	}
+	if len(runner.calls) != 0 {
+		t.Errorf("git was called: %q", runner.calls)
+	}
+}
+
+func TestWithGit(t *testing.T) {
 	repo := newTestRepo(t)
 	temp := t.TempDir()
 	t.Setenv("TMPDIR", temp)
-	before := repoState(t, repo)
 	err := withGit(repo, func(git gitClient) error {
-		for _, args := range [][]string{
-			{},
-			{"fetch", "origin"},
-			{"update-ref", "refs/heads/x", "HEAD"},
-			{"worktree"},
-			{"worktree", "prune"},
-			{"config", "user.name", "x"},
-		} {
-			if _, err := git.run(context.Background(), args...); !errors.Is(err, ErrGit) {
-				t.Errorf("git %q: got %v, want ErrGit", args, err)
-			}
+		if names := fileNames(t, temp); len(names) != 1 {
+			t.Errorf("temporary directories %q, want the one HOME", names)
 		}
 		_, err := git.run(context.Background(), "worktree", "list")
 		return err
 	})
 	if err != nil {
-		t.Errorf("a listed subcommand failed: %v", err)
+		t.Error(err)
 	}
 	if names := fileNames(t, temp); len(names) != 0 {
 		t.Errorf("temporary directories are left: %q", names)
-	}
-	if after := repoState(t, repo); after != before {
-		t.Errorf("the repository changed from %q to %q", before, after)
 	}
 }

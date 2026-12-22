@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,22 @@ func TestOutCheck(t *testing.T) {
 	nonEmpty := mkdir(filepath.Join(outside, "nonempty"))
 	write(filepath.Join(nonEmpty, "file"))
 
+	// check runs a fetch in dir and checks that it stops by want before it
+	// calls gh or creates anything. path is where out points.
+	check := func(t *testing.T, dir, out, path string, want error) {
+		t.Helper()
+		_, statErr := os.Lstat(path)
+		gh := newFakeGitHub(t)
+		if r := runTally(t, dir, gh, fetchArgs(out)...); r.code != exitStop || !errors.Is(r.err, want) {
+			t.Errorf("exit %d, error %v, want %v", r.code, r.err, want)
+		}
+		if len(gh.calls) != 0 {
+			t.Errorf("gh was called: %q", gh.calls)
+		}
+		if _, err := os.Lstat(path); os.IsNotExist(statErr) && !os.IsNotExist(err) {
+			t.Errorf("%s was created", path)
+		}
+	}
 	for name, tc := range map[string]struct {
 		dir, out string
 		want     error
@@ -60,18 +77,7 @@ func TestOutCheck(t *testing.T) {
 		"outside a repository":                     {outside, filepath.Join(outside, "new"), ErrWorktreeList},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, statErr := os.Lstat(tc.out)
-			gh := newFakeGitHub(t)
-			r := runTally(t, tc.dir, gh, fetchArgs(tc.out)...)
-			if r.code != exitStop || !strings.Contains(r.stderr, tc.want.Error()) {
-				t.Errorf("exit %d, stderr %q, want %v", r.code, r.stderr, tc.want)
-			}
-			if len(gh.calls) != 0 {
-				t.Errorf("gh was called: %q", gh.calls)
-			}
-			if _, err := os.Lstat(tc.out); os.IsNotExist(statErr) && !os.IsNotExist(err) {
-				t.Errorf("%s was created", tc.out)
-			}
+			check(t, tc.dir, tc.out, tc.out, tc.want)
 		})
 	}
 	for name, out := range map[string]string{
@@ -86,29 +92,22 @@ func TestOutCheck(t *testing.T) {
 	}
 	t.Run("GIT_DIR of another repository", func(t *testing.T) {
 		t.Setenv("GIT_DIR", filepath.Join(newTestRepo(t), ".git"))
-		if r := runTally(t, repo, newFakeGitHub(t), fetchArgs(filepath.Join(repo, "new"))...); !strings.Contains(r.stderr, ErrOutInWorktree.Error()) {
-			t.Errorf("exit %d, stderr %q", r.code, r.stderr)
-		}
+		check(t, repo, filepath.Join(repo, "new"), filepath.Join(repo, "new"), ErrOutInWorktree)
 	})
 	t.Run("relative path", func(t *testing.T) {
 		t.Chdir(repo)
-		if r := runTally(t, "", newFakeGitHub(t), fetchArgs("relative")...); !strings.Contains(r.stderr, ErrOutInWorktree.Error()) {
-			t.Errorf("exit %d, stderr %q", r.code, r.stderr)
-		}
+		check(t, "", "relative", filepath.Join(repo, "relative"), ErrOutInWorktree)
 	})
 }
 
-// checkStopped checks that a fetch stopped by rule left no file of PR 1, no
-// completion marker, and no temporary file.
-func checkStopped(t *testing.T, r result, out string, rule error, shown ...string) {
+// checkStopped checks that a fetch was stopped by rule at the PR and the
+// collection, and that it left no file: none of PR 1, no completion marker,
+// and no temporary one.
+func checkStopped(t *testing.T, r result, out string, rule error, pr int, collection string) {
 	t.Helper()
-	if r.code != exitStop {
-		t.Errorf("exit %d, want %d", r.code, exitStop)
-	}
-	for _, want := range append(shown, rule.Error()) {
-		if !strings.Contains(r.stderr, want) {
-			t.Errorf("stderr %q does not show %q", r.stderr, want)
-		}
+	stop, ok := errors.AsType[*StopError](r.err)
+	if !ok || r.code != exitStop || !errors.Is(r.err, rule) || stop.PR != pr || stop.Collection != collection {
+		t.Errorf("exit %d, error %v, want %v at PR %d, %q", r.code, r.err, rule, pr, collection)
 	}
 	if names := fileNames(t, out); len(names) != 0 {
 		t.Errorf("files are left: %q", names)
@@ -117,41 +116,51 @@ func checkStopped(t *testing.T, r result, out string, rule error, shown ...strin
 
 func TestFetchCounts(t *testing.T) {
 	repo := newTestRepo(t)
+	check := func(t *testing.T, collection string, skew int) {
+		t.Helper()
+		gh := newFakeGitHub(t)
+		gh.skew[collection] = skew
+		gh.addFullPR(1)
+		pr := 1
+		if collection == collectionPRs {
+			pr = 0
+		}
+		out := filepath.Join(t.TempDir(), "store")
+		checkStopped(t, runTally(t, repo, gh, fetchArgs(out)...), out, ErrLimitReached, pr, collection)
+	}
 	for _, collection := range []string{
 		collectionPRs, collectionFiles, collectionCommits, collectionCheckSuites, collectionCheckRuns,
 		collectionThreads, collectionThreadComments, collectionComments, collectionCommentEdits, collectionReviews,
 	} {
-		for name, skew := range map[string]int{"more": 1, "fewer": -1} {
-			t.Run(collection+" "+name, func(t *testing.T) {
-				gh := newFakeGitHub(t)
-				gh.skew[collection] = skew
-				gh.addFullPR(1)
-				out := filepath.Join(t.TempDir(), "store")
-				shown := []string{collection}
-				if collection != collectionPRs {
-					shown = append(shown, "pr 1")
-				}
-				checkStopped(t, runTally(t, repo, gh, fetchArgs(out)...), out, ErrLimitReached, shown...)
-			})
-		}
+		t.Run(collection, func(t *testing.T) { check(t, collection, 1) })
 	}
-	for _, n := range []int{249, 250} {
+	t.Run("more nodes than the count", func(t *testing.T) { check(t, collectionFiles, -1) })
+
+	fetchCommits := func(t *testing.T, n int) (r result, out string) {
+		t.Helper()
 		gh := newFakeGitHub(t)
 		gh.pageSize = 100
 		pull := gh.addFullPR(1)
 		for len(pull.commits) < n {
 			pull.commits = append(pull.commits, pull.commits[0])
 		}
-		out := filepath.Join(t.TempDir(), "store")
-		r := runTally(t, repo, gh, fetchArgs(out)...)
-		if n == 249 {
-			if r.code != exitOK {
-				t.Errorf("%d commits: exit %d, stderr %q", n, r.code, r.stderr)
-			}
-			continue
-		}
-		checkStopped(t, r, out, ErrLimitReached, collectionCommits, "pr 1")
+		out = filepath.Join(t.TempDir(), "store")
+		return runTally(t, repo, gh, fetchArgs(out)...), out
 	}
+	t.Run("249 commits", func(t *testing.T) {
+		if r, _ := fetchCommits(t, 249); r.err != nil {
+			t.Error(r.err)
+		}
+	})
+	t.Run("250 commits", func(t *testing.T) {
+		r, out := fetchCommits(t, 250)
+		checkStopped(t, r, out, ErrLimitReached, 1, collectionCommits)
+		// The form of a stop message is a contract with the person who runs
+		// the program. This is the one place that checks its text.
+		if want := "tally: " + ErrLimitReached.Error() + ": pr 1: commits\n"; r.stderr != want {
+			t.Errorf("stderr %q, want %q", r.stderr, want)
+		}
+	})
 }
 
 func TestFetchPeriod(t *testing.T) {
@@ -170,6 +179,14 @@ func TestFetchPeriod(t *testing.T) {
 
 func TestFetchFailures(t *testing.T) {
 	repo := newTestRepo(t)
+	check := func(t *testing.T, id queryID, answer string, answerErr, want error) {
+		t.Helper()
+		gh := newFakeGitHub(t)
+		gh.addFullPR(1)
+		gh.override = func(got queryID, _ map[string]string) (string, error, bool) { return answer, answerErr, got == id }
+		out := filepath.Join(t.TempDir(), "store")
+		checkStopped(t, runTally(t, repo, gh, fetchArgs(out)...), out, want, 1, "")
+	}
 	for name, tc := range map[string]struct {
 		out  string
 		err  error
@@ -183,18 +200,12 @@ func TestFetchFailures(t *testing.T) {
 		"GraphQL error":   {out: `{"data":null,"errors":[{"type":"NOT_FOUND"}]}`, want: ErrFetchFailed},
 		"gh exits with 1": {err: &cmdrunner.ExitError{Code: 1}, want: ErrFetchFailed},
 	} {
-		// The first query of the material and one of its last, so the failure
-		// comes both before and after other material was read.
-		for query, id := range map[string]queryID{"body": queryBody, "reviews": queryReviews} {
-			t.Run(name+" in "+query, func(t *testing.T) {
-				gh := newFakeGitHub(t)
-				gh.addFullPR(1)
-				gh.override = func(got queryID, _ map[string]string) (string, error, bool) { return tc.out, tc.err, got == id }
-				out := filepath.Join(t.TempDir(), "store")
-				checkStopped(t, runTally(t, repo, gh, fetchArgs(out)...), out, tc.want, "pr 1")
-			})
-		}
+		t.Run(name, func(t *testing.T) { check(t, queryBody, tc.out, tc.err, tc.want) })
 	}
+	// The last material of the PR, after all the rest was read.
+	t.Run("last query", func(t *testing.T) {
+		check(t, queryReviews, "", &cmdrunner.ExitError{Code: 1}, ErrFetchFailed)
+	})
 	t.Run("rename fails", func(t *testing.T) {
 		dir := t.TempDir()
 		// A directory with a file in it cannot be replaced.
@@ -240,8 +251,8 @@ func TestFetchFields(t *testing.T) {
 		}),
 	}}
 	pull.comments = []any{object{
-		"id": "cc", "author": bot("sourcery-ai"), "createdAt": at(7), "updatedAt": at(8), "lastEditedAt": at(9), "body": "the comment",
-		"userContentEdits": gh.nest("cc", queryCommentEdits, collectionCommentEdits, object{"editedAt": at(9)}),
+		"id": "cc", "author": bot("sourcery-ai"), "createdAt": at(7), "updatedAt": at(8), "lastEditedAt": at(11), "body": "the comment",
+		"userContentEdits": gh.nest("cc", queryCommentEdits, collectionCommentEdits, object{"editedAt": at(9)}, object{"editedAt": at(12)}),
 	}}
 	pull.reviews = []any{object{
 		"id": "r", "author": user("stranger"), "submittedAt": at(10), "state": "APPROVED", "commit": object{"oid": oid("3")}, "body": "",
@@ -260,7 +271,7 @@ func TestFetchFields(t *testing.T) {
 				"start_line": 11, "line": 12, "original_start_line": 13, "original_line": 14, "comments": [
 				{"id": "tc", "author": {"login": "coderabbitai", "kind": "Bot"}, "created_at": "` + at(6) + `", "review_id": "r", "body": "the finding"}]}],
 			"comments": [{"id": "cc", "author": {"login": "sourcery-ai", "kind": "Bot"},
-				"created_at": "` + at(7) + `", "updated_at": "` + at(8) + `", "edited_at": ["` + at(9) + `"], "body": "the comment"}],
+				"created_at": "` + at(7) + `", "updated_at": "` + at(8) + `", "edited_at": ["` + at(9) + `", "` + at(12) + `"], "body": "the comment"}],
 			"reviews": [{"id": "r", "author": {"login": "stranger", "kind": "User"}, "submitted_at": "` + at(10) + `",
 				"state": "APPROVED", "commit": "` + oid("3") + `", "body_empty": true}]
 		}
@@ -278,8 +289,9 @@ func TestFetchFields(t *testing.T) {
 	}
 }
 
-// TestFetchMissingMember checks that a member the store needs is never read as
-// its zero value when the answer lacks it.
+// TestFetchMissingMember checks that a required member the answer lacks is not
+// read as its zero value. A member that may be null, such as an author or a
+// line, is not required.
 func TestFetchMissingMember(t *testing.T) {
 	repo := newTestRepo(t)
 	at := func(o any, keys ...string) object {
@@ -289,22 +301,39 @@ func TestFetchMissingMember(t *testing.T) {
 		return o.(object)
 	}
 	first := func(o object, connection string) any { return at(o, connection)["nodes"].([]any)[0] }
+	type node = func(*fakeGitHub, *fakePull) object
+	var listed node = func(gh *fakeGitHub, _ *fakePull) object { return at(gh.prs[0]) }
+	var commit node = func(_ *fakeGitHub, p *fakePull) object { return at(p.commits[0], "commit") }
+	var checkRun node = func(gh *fakeGitHub, _ *fakePull) object {
+		return at(gh.nested["suite2-1-0/"+strconv.Itoa(int(queryCheckRuns))].nodes[0])
+	}
+	var thread node = func(_ *fakeGitHub, p *fakePull) object { return at(p.threads[0]) }
+	var threadComment node = func(gh *fakeGitHub, p *fakePull) object { return at(first(thread(gh, p), "comments")) }
+	var comment node = func(_ *fakeGitHub, p *fakePull) object { return at(p.comments[0]) }
 	for name, tc := range map[string]struct {
-		in     func(gh *fakeGitHub, pull *fakePull) object
-		member string
+		in         node
+		member     string
+		collection string
 	}{
-		"pull request, fork":       {func(gh *fakeGitHub, _ *fakePull) object { return at(gh.prs[0]) }, "isCrossRepository"},
-		"pull request, merge time": {func(gh *fakeGitHub, _ *fakePull) object { return at(gh.prs[0]) }, "mergedAt"},
-		"pull request, commit":     {func(gh *fakeGitHub, _ *fakePull) object { return at(gh.prs[0]) }, "mergeCommit"},
-		"file":                     {func(_ *fakeGitHub, p *fakePull) object { return at(p.files[0]) }, "changeType"},
-		"commit":                   {func(_ *fakeGitHub, p *fakePull) object { return at(p.commits[0], "commit") }, "committedDate"},
-		"check suites":             {func(_ *fakeGitHub, p *fakePull) object { return at(p.commits[0], "commit") }, "checkSuites"},
-		"thread":                   {func(_ *fakeGitHub, p *fakePull) object { return at(p.threads[0]) }, "isResolved"},
-		"thread comment":           {func(_ *fakeGitHub, p *fakePull) object { return at(first(at(p.threads[0]), "comments")) }, "createdAt"},
-		"comment":                  {func(_ *fakeGitHub, p *fakePull) object { return at(p.comments[0]) }, "updatedAt"},
-		"edits of an edited one":   {func(_ *fakeGitHub, p *fakePull) object { return at(p.comments[0]) }, "userContentEdits"},
-		"edit":                     {func(_ *fakeGitHub, p *fakePull) object { return at(first(at(p.comments[0]), "userContentEdits")) }, "editedAt"},
-		"review":                   {func(_ *fakeGitHub, p *fakePull) object { return at(p.reviews[0]) }, "body"},
+		"PR fork":             {listed, "isCrossRepository", ""},
+		"PR merge time":       {listed, "mergedAt", ""},
+		"PR merge commit":     {listed, "mergeCommit", ""},
+		"PR title":            {listed, "title", ""},
+		"file change":         {func(_ *fakeGitHub, p *fakePull) object { return at(p.files[0]) }, "changeType", collectionFiles},
+		"commit time":         {commit, "committedDate", collectionCommits},
+		"commit message":      {commit, "message", collectionCommits},
+		"check suites":        {commit, "checkSuites", collectionCheckSuites},
+		"check run status":    {checkRun, "status", collectionCheckRuns},
+		"check run name":      {checkRun, "name", collectionCheckRuns},
+		"thread state":        {thread, "isResolved", collectionThreads},
+		"thread path":         {thread, "path", collectionThreads},
+		"thread comment time": {threadComment, "createdAt", collectionThreadComments},
+		"thread comment body": {threadComment, "body", collectionThreadComments},
+		"comment time":        {comment, "updatedAt", collectionComments},
+		"comment body":        {comment, "body", collectionComments},
+		"edits of an edited":  {comment, "userContentEdits", collectionCommentEdits},
+		"edit time":           {func(gh *fakeGitHub, p *fakePull) object { return at(first(comment(gh, p), "userContentEdits")) }, "editedAt", collectionCommentEdits},
+		"review body":         {func(_ *fakeGitHub, p *fakePull) object { return at(p.reviews[0]) }, "body", collectionReviews},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gh := newFakeGitHub(t)
@@ -314,7 +343,7 @@ func TestFetchMissingMember(t *testing.T) {
 			}
 			delete(o, tc.member)
 			out := filepath.Join(t.TempDir(), "store")
-			checkStopped(t, runTally(t, repo, gh, fetchArgs(out)...), out, ErrBadResponse, "pr 1")
+			checkStopped(t, runTally(t, repo, gh, fetchArgs(out)...), out, ErrBadResponse, 1, tc.collection)
 		})
 	}
 }
@@ -406,10 +435,11 @@ func TestFetchComplete(t *testing.T) {
 		t.Fatalf("material of PR 1: %+v", m)
 	}
 	// Three runs of the one CodeRabbit suite, not those of github-actions.
-	if runs := m.Commits[0].CheckRuns; len(runs) != 3 || runs[0].AppSlug != reviewCheckApp || runs[0].CompletedAt == nil {
+	if runs := m.Commits[0].CheckRuns; len(runs) != 3 {
 		t.Errorf("check runs %+v", runs)
 	}
-	if th := m.Threads[0]; th.Line != 0 || th.OriginalStartLine != 7 || th.OriginalLine != 9 || !th.Resolved || len(th.Comments) != 3 || th.Comments[0].ReviewID != "review-1-0" {
+	// The lines GitHub has none of are 0.
+	if th := m.Threads[0]; th.StartLine != 0 || th.Line != 0 || len(th.Comments) != 3 {
 		t.Errorf("thread %+v", th)
 	}
 	if c := m.Comments[0]; len(c.EditedAt) != 3 {

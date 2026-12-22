@@ -82,6 +82,7 @@ func repoState(t *testing.T, dir string) string {
 // result is what one run of tally left.
 type result struct {
 	code           int
+	err            error
 	stdout, stderr string
 }
 
@@ -89,10 +90,10 @@ type result struct {
 func runTally(t *testing.T, dir string, gh cmdrunner.Runner, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := cli(context.Background(), environment{
+	err := dispatch(context.Background(), environment{
 		dir: dir, gh: gh, now: func() time.Time { return testNow }, stdout: &stdout, stderr: &stderr,
 	}, args)
-	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
+	return result{code: report(&stderr, err), err: err, stdout: stdout.String(), stderr: stderr.String()}
 }
 
 // object is a JSON object of a fake answer.
@@ -175,6 +176,9 @@ func (f *fakeGitHub) answer(id queryID, vars map[string]string) object {
 			f.t.Fatalf("no connection of query %d for node %q", id, nodeID)
 		}
 		return object{"node": object{"page": f.page(c.collection, c.nodes, after)}}
+	}
+	if repo := vars["owner"] + "/" + vars["name"]; !strings.EqualFold(repo, testRepo) {
+		f.t.Fatalf("query %d reads the repository %q", id, repo)
 	}
 	if id == queryPRList {
 		return object{"repository": object{
