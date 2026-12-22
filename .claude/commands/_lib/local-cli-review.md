@@ -144,7 +144,8 @@ session. When both are given, stop and report before step 1.
    - **With FIXER**, this session edits no file to fix a finding: the agent
      of step 4 made the fixes, and this session does the rest of this step.
    - **With GUARD**, run GUARD before the build checks, again before the
-     README sync check when that check runs, before any other git this step
+     README sync check when that check runs and before each git command of the
+     `/mktrans` run it leads to, before any other git this step
      needs (such as reading `refs/remotes/origin/main` for a correction
      line), and again right before staging. Between that last GUARD and the
      commit, run no git but the staging and the commit.
@@ -203,11 +204,14 @@ session. When both are given, stop and report before step 1.
      `Editorial correction:` line and every free text the session wrote in
      a cross-check line (each `<summary>` and `<reason>`, and the reasons of the
      `Cross-check scope: out` lines), cutting each cross-check `<location>` to its
-     `<path>`. List each removed correction and cross-check text in SUMMARY as not
+     `<path>`; with FIXER, remove also the reason of each `CodeRabbit local
+     review:` line. List each removed text in SUMMARY as not
      recorded, and run the check once
      more. When that run does not exit 1, stop and report instead of
      committing. Removing your own summary is not rewriting the text to get
      past the check.
+   - With GUARD, run GUARD before reading HEAD3 for a line, whatever RECORD
+     is.
    - A record whose range ends at a fix commit cannot go in that commit: the
      range of the fix commits made after the attempt is one such; an attempt
      may also have no fix.
@@ -219,7 +223,7 @@ session. When both are given, stop and report before step 1.
      (`git commit --allow-empty -F <file>`), with a subject line of your own
      that starts with none of the record line prefixes. Run the mention check
      above on the message first, whatever lines it holds. With GUARD, run
-     GUARD right before the commit, and before reading HEAD3 for the lines. After a cross-check launch,
+     GUARD right before the commit. After a cross-check launch,
      run the post-exit comparison of `_lib/cross-check-review.md`, "The state
      check", right before the commit; with CROSS_CHECK, a record commit is made
      whenever there are cross-check lines. When RECORD is `return`,
@@ -252,6 +256,12 @@ section only when the caller passes FIXER.
    - the instruction to read `_lib/triage-pattern.md`, "Triage rules" below,
      and `fixpr.md`, "Shared rules", in full, and to triage every finding
      and fix by them;
+   - that it makes no decision change, no change an R1-R5 rule answers with a
+     status set back to `draft` or a handoff item, and no change excluded by
+     `docs/dev/conventions/requirements_process.md`, "Simple Process"
+     ("Excluded changes"): it leaves such a finding unfixed and returns it as
+     `unclear` with that reason, because nobody has approved the change and
+     the human reviews the PR next;
    - what it must not do: run git, `make`, a build check, `fixprguard`,
      `gh`, or `coderabbit`, start another agent, or change a file outside
      the work tree or under `.git`. It only reads files and edits files of
@@ -273,7 +283,10 @@ section only when the caller passes FIXER.
    `refs/remotes/origin/main`.
 4. **HEAD.** Before the build checks, confirm that `git rev-parse HEAD` is
    still HEAD1 (with GUARD, right after a GUARD); otherwise stop as item 5
-   says. Make one commit for all the fixes.
+   says. Read the changes with `git diff` and `git status --porcelain`, and
+   when one is of a kind item 1 forbids, stop as item 5 says. Make one commit
+   for all the fixes: stage by name the paths the status listed (and
+   `README.en.md` when the README sync changed it), and list them in SUMMARY.
 5. **A build check that fails.** Launch the agent once more in the same form,
    with the failed target and its output as data and the same prohibitions,
    to fix the failure. When the build checks still fail, stop this procedure

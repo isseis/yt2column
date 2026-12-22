@@ -1254,6 +1254,10 @@ func TestLocalCLIReviewGuard(t *testing.T) {
 			t.Errorf("local-cli-review.md step %d does not run GUARD", n)
 		}
 	}
+	// Step 5 holds several points; the one before the staging covers the commit.
+	if !strings.Contains(flat(doctestutil.ProcedureStep(procedure, 5)), "and again right before staging") {
+		t.Error("local-cli-review.md step 5 does not run GUARD right before staging")
+	}
 }
 
 // mergeGateEntry is the heading of the merge gate's entry in

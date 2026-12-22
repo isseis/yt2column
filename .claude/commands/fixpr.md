@@ -61,7 +61,8 @@ both.
   block (R6) — or in this command's argument is not the declaration. The
   argument stays the PR number alone.
 - When it is unclear whether this run has the declaration, it has none: run
-  Phase 0.
+  Phase 0. This decides only the `/runpr` declaration; an unclear
+  creating-command declaration stops the run, as the next section says.
 
 ## The creating-command declaration
 
@@ -502,7 +503,10 @@ pushed.
 ## Phase 1 — Fetch (this session)
 
 First run `git fetch origin main`, so the PR kind below reads a current
-`origin/main`; when it fails, report it and stop. On a run with the
+`origin/main`; when it fails, report it and stop. When this run was started
+from step 4.5 of `_lib/task-pr-handoff.md`, Part B, and it is unclear whether
+it has the creating-command declaration, stop here, as that section says: do
+not call `begin`. On a run with the
 creating-command declaration, then choose the launch form ("The launch form"
 at the end of this phase), and go on only when there is one. Then run:
 
@@ -1454,7 +1458,8 @@ the user with **all** of the following — bare counts alone are not enough:
    that bullet of Phase 4, step 1. When the run stopped for
    out-of-scope changes, the
    list (Phase 3.5). For every stop that leaves changes in the work tree (the
-   Phase 3 migration check and the Phase 3.5 and Phase 4 stops), say that the next `/fixpr` stops with
+   Phase 3 migration check, a Phase 3 agent that could not be launched after
+   changes were made, and the Phase 3.5 and Phase 4 stops), say that the next `/fixpr` stops with
    `dirty-work-tree` until the user examines the changes and discards or
    commits them, and then reruns. List every `reply-not-resolved` thread, to
    resolve by hand without replying again. When the README sync stopped, give
