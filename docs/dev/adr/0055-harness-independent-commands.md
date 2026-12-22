@@ -25,13 +25,13 @@
 
 ## 決定
 
-開発コマンドの手順の正本は `.claude/commands/` の 1 か所に保ち、ハーネス固有のツール操作とサンドボックス規則はハーネスのアダプタへ分離し、Antigravity からは `.agents/skills/` の薄い入口で同じ正本を呼び出す。`chief`（[ADR-0046](0046-chief-of-staff.md)）と `staff`（[ADR-0058](0058-staff-workflow.md)）の Antigravity 操作対応は対象外とし、OpenCode は現行の運用範囲にとどめる。
+開発コマンドの手順の正本は `.claude/commands/` の 1 か所に保ち、ハーネス固有のツール操作とサンドボックス規則はハーネスのアダプタへ分離し、Antigravity からは `.agents/skills/` の薄い入口で同じ正本を呼び出す。`chief`（[ADR-0046](0046-chief-of-staff.md)）の Antigravity 操作対応は対象外とし、OpenCode は現行の運用範囲にとどめる。
 
 仕様は [0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md) の F-001・F-002・F-006〜F-008 が持ち、プロジェクト固有の値とハーネス別のモデル対応表は [_context.md](../../../.claude/commands/_context.md) が持つ。
 
 ### 1. 手順の正本とハーネスのアダプタ
 
-- **正本の単一化:** `chief` と `staff` を除く開発コマンドと共有手順の正本は `.claude/commands/` に 1 つだけ置き、本体はハーネス固有の組み込みツール名を直接呼ばず、抽象化された操作（選択式の質問、一般・段階指定のサブエージェント、モデル固定ワーカー、ファイルの読み書き、スクラッチパッド、タイムアウト付きシェル実行、長いコマンドの実行、タイマー待機、利用者への通知）で記述する。
+- **正本の単一化:** `chief` を除く開発コマンドと共有手順の正本は `.claude/commands/` に 1 つだけ置き、本体はハーネス固有の組み込みツール名を直接呼ばず、抽象化された操作（選択式の質問、一般・段階指定のサブエージェント、モデル固定ワーカー、ファイルの読み書き、スクラッチパッド、タイムアウト付きシェル実行、長いコマンドの実行、タイマー待機、利用者への通知）で記述する。
   - **理由:** コマンド手順の二重管理と仕様のずれを防ぐためである。
 - **アダプタの分離と決定的な判別:** ハーネス固有のツール呼び出し・モデル検証・一時領域・タイマー・サンドボックス規則は、Claude Code 用と Antigravity 用の 2 つのハーネスのアダプタ文書に切り出す。実行中のハーネスは、セッションで利用可能な組み込みツールの有無によって決定的に判別する。
   - **理由:** ハーネスごとの制約（Antigravity でモデル固定や `invoke_subagent` の 4 段階列挙にない中間モデル（`standard` 役割の `gemini-4-neon-medium` 等）の指定に `swarm` と終了時の `kill` が必要なこと、タイマーにシェルの `sleep` ではなく `schedule` を使うこと、通知ツールがないときは最終報告を使うこと）を本体に混ぜずに守らせるためである。
@@ -40,7 +40,7 @@
 
 ### 2. Antigravity からの呼び出しの入口と `chief` の境界
 
-- **`.agents/skills/` の薄い入口:** `chief` と `staff` を除く各開発コマンドについて、`.agents/skills/<コマンド名>/SKILL.md` に英語の薄いスキル定義を置き、対応する `.claude/commands/<コマンド名>.md` と `_context.md`・Antigravity 用のアダプタを読んで実行させる。手順の本文は複製しない。これらのファイルは [CLAUDE.md](../../../CLAUDE.md) の「Document language」原則 (b) の英語の指示文書（[ADR-0035](0035-language-policy.md)）に位置づけ、文書のパス解決およびコマンド指示の信頼境界ガードの対象にも加える。
+- **`.agents/skills/` の薄い入口:** `chief` を除く各開発コマンドについて、`.agents/skills/<コマンド名>/SKILL.md` に英語の薄いスキル定義を置き、対応する `.claude/commands/<コマンド名>.md` と `_context.md`・Antigravity 用のアダプタを読んで実行させる。手順の本文は複製しない。これらのファイルは [CLAUDE.md](../../../CLAUDE.md) の「Document language」原則 (b) の英語の指示文書（[ADR-0035](0035-language-policy.md)）に位置づけ、文書のパス解決およびコマンド指示の信頼境界ガードの対象にも加える。
   - **理由:** 手順の正本を 1 か所に保ったまま、Antigravity から毎回ファイルパスを書かずにカスタムスキルとして起動できるようにし、`.claude/commands/` と同じガードで守るためである。
 - **`chief` との境界:** `chief`（[ADR-0046](0046-chief-of-staff.md)）の Antigravity 操作対応（Herdr 連携、`transcript.jsonl` の読み取り、pane への入力送信、`/chief` 自体の Antigravity 実行）は別タスクとし、`.agents/skills/` に `chief` の入口は置かない。本決定では、`chief` が計画書の新しい `**実装モデル要件**` の値（[ADR-0042](0042-implementation-model-tiers.md)）と改名後のルーティング行のキーを読めるように対応させ、既存の送り先エージェント（`Claude Code` と `OpenCode`）を維持するにとどめる。
   - **理由:** `chief` の Antigravity 対応は実画面と記録の標本採取を伴う独立した大きな変更であり、開発コマンド単体の Antigravity 対応を先に完了させる方が手戻りと変更規模を抑えられるためである。
@@ -59,10 +59,10 @@
 -   **選んだもの：** 呼び出し元の制限時間に止められない形でコマンドを実行し、終わるまで待つ操作を、11 番目の抽象操作 `long-run` として `.claude/commands/_lib/harness.md` に置き、各ハーネスでの実現をアダプタに書く。契約（実行ごとの出力のディレクトリ、待つ間に何もしないこと、結果の種類、省略できる上限）は `harness.md` が持つ。Antigravity では、`long-run` が COMMAND の後ろに足す出力の振り分けと終了コードの書き込みだけを、決定 3 の「昇格したコマンドに連結しない」と「前方一致で承認しやすいコマンドの形を保つ」の例外とする。そのため、昇格した `long-run` の起動は実行のたびに承認を求められうる。また、決定 3 の「標準のサンドボックスで先に試す」の例外として、`git rev-parse --git-common-dir` が示す場所が作業ツリーの根の下にない（外部の worktree の）セッションでは、`long-run` のコマンドを build checks も含めてすべて最初から昇格し、その場所が作業ツリーの中にあるセッションでは、`long-run` のコマンドを最初から昇格しない。
 -   **理由：** 長いコマンドの契約は短いコマンドの `shell-run` と性質が違い、1 つの操作に混ぜると、短いコマンドにも長いコマンドの規則が掛かるように読めるためである。連結を例外とするのは、止められたかをハーネスによらず決めるには終了コードのファイルが必要で、足す部分はほかのコマンドを起動しないためである。最初から昇格するのは、終了コードの書き込みがシェル全体の終了コードを `0` にしてサンドボックスに拒まれたことを隠し、`make fmt` のように `.git` を読めない失敗を隠して成功するコマンドもあるため、先に試しても拒まれたことが分からないからである。`.git` が作業ツリーの中にあるセッションで最初から昇格しないのは、そこで `long-run` で走るコマンドがネットワークも外部の `.git` も使わず、サンドボックスに拒まれても 0 以外の終了コードの失敗として扱われ、失敗を記録して先へ進む規則を持たないためである。
 
-### 5. `staff` にも `.agents/skills/` の入口を置かない（論点 2）
+### 5. `staff` はコマンドの定義も `.agents/skills/` の入口も持たない（論点 2）
 
--   **選んだもの：** `staff` は `chief` と同じく Claude Code だけのコマンドとし、`.agents/skills/` に入口を置かない。決定 1 のハーネスによらない書き方の対象と、決定 2 の入口を置くコマンドから、`chief` に加えて `staff` を除く。`staff.md` は `chief.md` と同じく、Claude Code の道具（バックグラウンドの実行など）で書く。
--   **理由：** `staff` の安全の規則（起動と解除の `ask` の規則、herdr の直接の呼び出しの拒否）は、Claude Code の `.claude/settings.json` に頼る。また、staff の道具は `chief` の道具のサブコマンドであり、Herdr の pane へ依頼を送る。`staff.md` は `staff-next` を Claude Code のバックグラウンドの実行で呼び、終わりの通知で動き出す（[0149 設計書](../../tasks/0149_staff_workflow/02_architecture.md) 3.8）。どちらも Antigravity からは使えないので、入口を置かない（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）。
+-   **選んだもの：** `staff`（[ADR-0058](0058-staff-workflow.md)）は、人がシェルの pane で起動するツールとし、`.claude/commands/` の定義も `.agents/skills/` の入口も置かない。
+-   **理由：** `staff` は LLM を使わず、ハーネスの上で動くコマンドではなくなるためである。エージェントが `staff` を起動することは、ツールが拒む（[0171 要件定義書](../../tasks/0171_staff_tool/01_requirements.md)「要件定義の際に決めたこと（2026-12-22）」）。
 
 ### 6. モデル固定ワーカーを呼べない文脈の `/runpr` は、マージの前のクロスチェックの前で止まる（論点 3）
 
@@ -99,7 +99,8 @@
 
 ### `staff` の Antigravity の入口（決定 5）
 
--   **`staff` にもほかの開発コマンドと同じく入口を置く案。** Antigravity から `/staff` を呼べるが、Antigravity は `.claude/settings.json` を読まないので、起動と解除の `ask` の規則と herdr の直接の呼び出しの拒否が効かない。
+-   **`staff` を Claude Code だけのコマンドとして残し、入口だけを置かない案（0149 の決定）。** `staff` の仕事に LLM の判断は必要なく、コマンドの定義を残す理由がない（[0171 要件定義書](../../tasks/0171_staff_tool/01_requirements.md)「issue #1396 で決めたこと」）。
+-   **`staff` にもほかの開発コマンドと同じく入口を置く案。** エージェントが `staff` を起動できることになり、人だけが起動するという守り（[ADR-0058](0058-staff-workflow.md) の決定 9）に反する（[0171 要件定義書](../../tasks/0171_staff_tool/01_requirements.md)「要件定義の際に決めたこと（2026-12-22）」）。
 
 ### モデル固定ワーカーを呼べない文脈の `/runpr`（決定 6）
 
@@ -113,7 +114,7 @@
 
 本決定により、開発コマンドの正本を 1 つに保ったまま複数ハーネスで実行できる一方、次の運用条件と残余の危険が生じる。
 
-- **正本の保守とスキルの追加:** `chief` と `staff` を除く開発コマンドを Claude Code と Antigravity CLI のどちらからでも実行でき、手順の変更は `.claude/commands/` の正本だけを直せばよい。新しい開発コマンドを足すときは、`.agents/skills/` にも薄い入口を足す。
+- **正本の保守とスキルの追加:** `chief` を除く開発コマンドを Claude Code と Antigravity CLI のどちらからでも実行でき、手順の変更は `.claude/commands/` の正本だけを直せばよい。新しい開発コマンドを足すときは、`.agents/skills/` にも薄い入口を足す。
 - **プロバイダへの送信:** Antigravity で開発コマンド・サブエージェント・`swarm` を実行すると、リポジトリのコード・差分・文書が Antigravity の接続先プロバイダへ送られる。利用者がそのハーネスを選んで実行することでこれを承認したものとする。
 - **外部 worktree での承認操作とツール再インストール:** 外部の git worktree で Antigravity を使う場合、`git`・`gh`・`coderabbit review`・`numreserve` の呼び出しには `BypassSandbox: true` に対する利用者の承認が必要である。また、プロトコル番号が上がる `fixprguard` と `chief` はマージ後に利用者が再インストールする。
 - **機械的 `deny` 不在の残余の危険:** Antigravity には `.claude/settings.json` のようなリポジトリ内の機械的 `deny` 設定がないため、禁止コマンド（インストール型ツールのインストール・ビルド、`herdr` や `git worktree` の変更操作）は指示ファイル・アダプタ文書と `BypassSandbox: true` 時の利用者承認で守る。エージェントが指示に反する残余の危険は受け入れる（[ADR-0014](0014-deterministic-checks-in-go.md) と同じ整理）。
@@ -128,3 +129,4 @@
 - 2026-12-04 `staff`（[ADR-0058](0058-staff-workflow.md)）も、`chief` と同じく `.agents/skills/` の入口を置かないコマンドにした（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）
 - 2026-12-16 OpenCode のようにモデル固定ワーカーを呼べない文脈の `/runpr` は、マージの前のクロスチェックを走らせる場面に当たると、`not run` を記録せずに止まって Claude Code での実行を求めることにした（[ADR-0050](0050-fable-partial-review.md) の決定 10、[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）
 - 2026-12-20 抽象操作 `subagent-role` に、PR を作るコマンドが手動の PR レビューの指摘を直すエージェントのための役割 `high` を足すことにした。Antigravity では定めない（[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」）
+- 2026-12-22 `staff` を人がシェルの pane で起動するツールに変えるので、コマンドの定義をなくし、入口を置かないコマンドを `chief` だけにした（[0171 要件定義書](../../tasks/0171_staff_tool/01_requirements.md)「要件定義の際に決めたこと（2026-12-22）」）
