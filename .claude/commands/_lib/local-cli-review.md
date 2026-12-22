@@ -295,11 +295,17 @@ section only when the caller passes FIXER.
    1. Right after the agent's reply is accepted (item 3), run GUARD, then
       read the changes: confirm that `git rev-parse HEAD` is still HEAD1,
       stage every change with `git add --all` from ROOT, and read the whole
-      of `git diff --cached`. It shows new files too, and a symbolic link as
-      its target; never open a changed file by a path instead, and never
-      write a path the agent chose into a command. When HEAD moved, or the
-      diff holds a change of a kind item 1 forbids or one that no finding
-      explains, stop as item 5 says. When the diff is empty, run no build
+      of `git diff --cached --text --no-ext-diff --no-textconv`. It shows new
+      files too, and a symbolic link as its target; without `--text`, an
+      attribute or a NUL byte hides a file's content. Never open a changed
+      file by a path instead, and never write a path the agent chose into a
+      command. It shows no file git ignores: GUARD compares those on its
+      watch list, and the others stay the gap that
+      `docs/dev/guides/fixprguard_guide.md`, section 7.2.3, accepts. When a
+      command of this item fails, HEAD moved, or the diff holds a change of
+      a kind item 1 forbids, one that no finding explains, or an entry of
+      mode `160000` (a nested repository, whose files it does not show),
+      stop as item 5 says. When the diff is empty, run no build
       check and make no fix commit; the record lines go as step 7 says.
    2. When that diff changes `README.md`, run the README sync check with its
       GUARDs, as step 5 says. It comes before the build checks because
@@ -310,9 +316,13 @@ section only when the caller passes FIXER.
       README sync may have changed files, and a change they explain is no
       reason to stop. Then run GUARD again and make one commit for all the
       fixes.
-5. **A stop.** When a build check fails, or an item above says so, stop this
-   procedure and the calling command: make no commit, launch the agent no
-   further time, leave the changes in the work tree, and report them.
+5. **A stop.** When a build check or the commit fails (a pre-commit hook may
+   have changed files nobody read, so never stage and commit again), or an
+   item above says so, stop this procedure and the calling command: make no
+   commit, launch the agent no further time, leave the changes as they are,
+   and report them, saying that they may be staged, so that plain `git diff`
+   does not show them and the next `git commit` takes them in until
+   `git reset` unstages them.
 
 ## Triage rules
 
