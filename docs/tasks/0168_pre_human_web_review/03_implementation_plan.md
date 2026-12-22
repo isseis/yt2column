@@ -42,7 +42,7 @@
 | `internal/decide/test_helpers.go:48`・`:129`、`internal/decide/review_records_test.go:23` | `newRepoFixture` と `inv`。一時の git リポジトリで判定のツールを呼ぶ補助。`setupReviewRecordsRepo` は `origin/main` に `_context.md`（`minimalValidContext`、`test_helpers.go:22`。`high` のパターンは `claude-opus-*`）を置く | `request-decision` のテストに `setupReviewRecordsRepo` を使う。新しい補助のファイルは作らない |
 | `internal/decide/review_records_test.go`（`TestReviewRecordsGitExit128IsContractFailure`） | 見た範囲の記録の END が壊れたコミットを指す行で、数える段（`judgedSince` と `judgeSeen`。1.2 の 9 つ目）だけを失敗させる | 「数える段」の失敗のテストの入力に、同じ作り方を使う |
 | `internal/devguard/review_records_test.go:427-454` | `decideToolNames` と `namesDecideTool`。命令の文書のコードスパンが単語 `review-records` を含むと、`decideToolNames` のどれかと完全に一致しなければならない | `review-records request-decision` のスパンを書く PR で、同じ PR でこの一覧に足す（ステップ 1-3・2-6） |
-| `internal/pipeline/strictjson_users_test.go:657` | `TestPackageReferenceStrictjsonUsers`。`package_reference.md` の `strictjson` の行の利用者を、実際の import と比べる | PR-1 で `internal/decide` が `strictjson` を使うので、同じ PR で行を直す（ステップ 1-3） |
+| `internal/pipeline/strictjson_users_test.go:657` | `TestPackageReferenceStrictjsonUsers`。`package_reference.md` の `strictjson` の行の利用者を、実際の import と比べる | PR-1 で `internal/decide` が `strictjson` を使うので、import を足すのと同じステップで行を直す（ステップ 1-1） |
 | `docs/dev/guides/review_system.md:661-672`・`:565` | 4.2「判定のツール `decide` が決めること」と、2.7 の役割の表の `high` の行（Antigravity は Gemini（Neon）） | 本書を最新に保つ決まり（`:12-26`）により、PR-1 で 4.2 に、PR-2 で `high` の行に足す（ステップ 1-3・1-9） |
 | `internal/devscripts/review_records_test.go` | 起動スクリプトを通して `coverage` の規則を細かく確かめるテスト | 変えない。数え方の規則はここが確かめている |
 
@@ -101,9 +101,9 @@
 -   `request-decision` のテストは `internal/decide` に置く: 設計 7.1 のとおり、`internal/decide` に表駆動のテストを足し、今の `setupReviewRecordsRepo` で一時のリポジトリを作る（置くファイルはステップ 1-2）。(C) の `seen` は、範囲に中身のないコミットだけがあるブランチで作る。(A) の `unseen` は、範囲に中身のあるコミットがあるブランチで作る。`<PLAN>` と `<SIDE>` の受け渡しは、この 2 つの値で結果が変わるコミットを含むブランチで別に確かめる。
     -   理由: `coverage` の細かい規則のテスト（`internal/devscripts/review_records_test.go`）は起動スクリプトを通すもので、`request-decision` の表の各行を確かめるには重い。`ALL` と `PARTIAL` は、中身のないコミットを見たコミットに数える規則（`internal/decide/review_records.go:79`）で作れる。数え方の規則そのものは、今のテストが確かめている。
     -   ADR: なし。
--   `criteria` の繰り返した数は、答えの形でないとする: `criteria` に同じ数が 2 回以上あるときは、`malformed` として (B) にする。並びの順は問わず、記録の行では小さい順に並べる。
-    -   理由: 繰り返しを 1 つにまとめて読むのは、形の合わない答えを直して読むことになる（要件 AC-07、CLAUDE.md の「Reject, don't normalize」）。設計の「1〜5 の数の配列」は繰り返しを決めていないので、ここで決める。
-    -   ADR: なし。設計 3.2 の答えの形の細部であり、決定を変えないためである。
+-   `criteria` の重複した数は受け入れる: `criteria` に同じ数が 2 回以上あっても、答えの形に合うとし、設計 3.2 の表をそのまま当てる（`request` で `[4,4]` なら (A)・`criterion-4`）。並びの順も問わない。記録の行では、重複した数を取り除かずに、小さい順に並べる（`[4,4]` は `4,4`）。
+    -   理由: 要件 AC-07 と設計 3.2 の答えの形は「1〜5 の数の配列」であり、重複した数を除いていない。`malformed` にすると、承認済みの契約より狭くなる。重複は表のどの行に当たるかを変えないので、取り除く処理も必要ない。
+    -   ADR: なし。設計 3.2 と 3.4 のとおりにするだけで、決定を変えないためである。
 -   設計 8 章の 4 つ目（実地の確かめ）は、実装のフェーズにしない: 実装のフェーズは設計 8 章の 1〜3 に合わせて 3 つにする。4 つ目は変更を持たないので、9 章の次のステップに置く。
     -   ADR: なし。
 -   `local-cli-review.md` の呼び出し元の表への追加は PR-3 で行う: PR-2 は入力だけを足す。
@@ -135,15 +135,16 @@
 
 #### ステップ 1-1: `review-records request-decision` のモード
 
-**変更するファイル:** `internal/decide/review_records.go`、`internal/decide/fixpr_route.go`（`readFactsFile` の一般化）、同じパッケージの新しいファイル（`request-decision` の処理を置く。名前は実装で決める）
+**変更するファイル:** `internal/decide/review_records.go`、`internal/decide/fixpr_route.go`（`readFactsFile` の一般化）、同じパッケージの新しいファイル（`request-decision` の処理を置く。名前は実装で決める）、`docs/dev/conventions/package_reference.md`（`internal/strictjson` の行だけ）
 
 -   [ ] `review_records.go` の冒頭の使い方の一覧と契約に、`request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>` を足す。契約は、引数の組み合わせ、`<REPLY>` のファイルの読み方、答えの形、読み替えの表、出力の 2 行、要否の判定の記録の行の形、失敗のときに何も出さないこと、を設計 3.2 と 3.4 のとおりに書く（AC-06・AC-07・AC-24）。
 -   [ ] `evalReviewRecords` に分岐を足し、処理を実装する。
     -   引数: `<WORKER>` は `ran` か `not-run`。`ran` のとき `<REPLY>` は空でないパス、`<MODEL>` は `none` でなく、記録の行を壊す字を含まないモデル ID、`not-run` のとき `<REPLY>` は空、`<MODEL>` は `none`。`<HEAD>`・`<PLAN>`・`<SIDE>` は `coverage` と同じ確かめにする。ほかの組み合わせは失敗とする。受け入れる `<MODEL>` の字の規則は契約に書く。
     -   `<REPLY>`: 一般化した `readFactsFile`（上限 64 KiB、1.2 の 8 つ目）で読み、`strictjson` の `ParseObject` と `CollectOnly` で 3 つの項目だけを持つ 1 つのオブジェクトとして読む。`reason` は空の文字列も受け入れる（設計 3.2 は文字列であることだけを求める）。読めないファイル（ない、通常のファイルでない、読み取りの失敗）はツールの失敗、読めたが形でない答えと、上限を超える答えは `malformed` とする（AC-07）。
     -   `<MODEL>` の照合: `loadHarnessPatterns` の `high` のパターンと照合する。当たらなければ、表の 1 行目と同じく (B)・`not-run` とし、記録の行の `criteria` と `model` を `none` にする（設計 3.2）。表が読めないときは、ツールの失敗とする。
-    -   読み替え: 設計 3.2 の表を上の行から当てる。`criteria` の繰り返しは `malformed` とする（1.2 の 4 つ目）。「見た」は、`criteria` に 4 を含まない `request` のときだけ、`rrCoverage` と同じ経路（`LAST_REVIEWED` = `none`、`<PLAN>`、`<SIDE>`）で数える。数える段（`judgedSince` と `judgeSeen`、1.2 の 9 つ目）の失敗は表の 7 行目（(A)・`unseen`）にし、それより前の処理（`loadBranch`・`loadHarnessPatterns`・分岐点）の失敗はツールの失敗にする。この境界を契約に書く。
-    -   記録の行: `<START12>` は `Invocation.OriginMain` と `<HEAD>` の分岐点、`<END12>` は `<HEAD>` の先頭 12 文字とし、`criteria` は小さい順に並べる（設計 3.4）。分岐点を求められなければ、ツールの失敗とする。行の接頭辞 `Manual PR review decision: ` は、ツールが行を作るのに使う、パッケージの外へ出す定数にする。PR-1 のガードのテストがそれを読む（ステップ 1-3）。
+    -   読み替え: 設計 3.2 の表を上の行から当てる。`criteria` の重複した数は受け入れる（1.2 の 4 つ目）。「見た」は、`criteria` に 4 を含まない `request` のときだけ、`rrCoverage` と同じ経路（`LAST_REVIEWED` = `none`、`<PLAN>`、`<SIDE>`）で数える。数える段（`judgedSince` と `judgeSeen`、1.2 の 9 つ目）の失敗は表の 7 行目（(A)・`unseen`）にし、それより前の処理（`loadBranch`・`loadHarnessPatterns`・分岐点）の失敗はツールの失敗にする。この境界を契約に書く。
+    -   記録の行: `<START12>` は `Invocation.OriginMain` と `<HEAD>` の分岐点、`<END12>` は `<HEAD>` の先頭 12 文字とし、`criteria` は重複した数を取り除かずに小さい順に並べる（設計 3.4、1.2 の 4 つ目）。分岐点を求められなければ、ツールの失敗とする。行の接頭辞 `Manual PR review decision: ` は、ツールが行を作るのに使う、パッケージの外へ出す定数にする。PR-1 のガードのテストがそれを読む（ステップ 1-3）。
+-   [ ] `package_reference.md` の `internal/strictjson` の行の使うパッケージに `internal/decide` を足す。`internal/decide` が `strictjson` を import した時点で `TestPackageReferenceStrictjsonUsers`（`internal/pipeline/strictjson_users_test.go:657`）がこの行を求めるので、import と同じコミットに入れる。
 -   [ ] Go の識別子、コメント、文字列はすべて英語で書く。
 
 **完了の条件:** `make fmt`・`make test`・`make lint` が通る。今の `review-records` のモードのテストを変えずに通す。
@@ -161,7 +162,8 @@
     -   計画書のチェックボックスだけのコミットを含むブランチ。`<PLAN>` を渡すと (C)・`seen`、`<PLAN>` が空なら (A)・`unseen` になる。
 -   [ ] **PR の種類で (A) に決まらないこと:** 同じ `skip` の答えと、範囲に中身のないコミットだけがある `request` の答えで、`<SIDE>` が `heavy` でも `light` でも (C) になることを確かめる（AC-05）。
 -   [ ] **記録の行:** `main` の側に分岐点の子のコミットを足し、それを `Invocation.OriginMain` に渡した一時のリポジトリで、`<START12>` が `OriginMain` ではなく分岐点であることを確かめる（`OriginMain` と分岐点が違う形にする。`TestReviewRecordsOriginMainFixedWhenRefMoves` は `OriginMain` が分岐点と同じなので、この区別を確かめない）。並んでいない `criteria`（3 と 1）が `1,3` と書かれることを確かめる（AC-24）。
--   [ ] **答えの形:** `request-decision` 自身の規則を確かめる。足りない項目、`decision` の値の外れ、`criteria` が配列でない・`null`・範囲の外の数・数でない値・繰り返した数、`reason` が文字列でないときは `malformed` になる。余分な項目、繰り返した項目、後ろの余分な文字、上限を超える大きさも、それぞれ `malformed` になることを確かめる（設計 7.1、1.2 の 8 つ目）。このうち初めの 3 つは `ParseObject` と `CollectOnly` の組で拒まれるので、`Collect` を使う実装では余分な項目が通る。`reason` は設計 3.2 のとおり文字列であればよく、空の文字列も受け入れることを確かめる（AC-07）。
+-   [ ] **答えの形:** `request-decision` 自身の規則を確かめる。足りない項目、`decision` の値の外れ、`criteria` が配列でない・`null`・範囲の外の数・数でない値、`reason` が文字列でないときは `malformed` になる。余分な項目、繰り返した項目、後ろの余分な文字、上限を超える大きさも、それぞれ `malformed` になることを確かめる（設計 7.1、1.2 の 8 つ目）。このうち初めの 3 つは `ParseObject` と `CollectOnly` の組で拒まれるので、`Collect` を使う実装では余分な項目が通る。`reason` は設計 3.2 のとおり文字列であればよく、空の文字列も受け入れることを確かめる（AC-07）。
+-   [ ] **`criteria` の重複した数:** `request` で `criteria` が `[4,4]` の答えが、`malformed` ではなく (A)・`criterion-4` になり、記録の行の `criteria` が `4,4` と書かれることを確かめる（AC-06・AC-07・AC-24、1.2 の 4 つ目）。
 -   [ ] **`<MODEL>` の照合:** `high` のパターンに当たらないモデル（ほかの役割のパターンにだけ当たるものを含む）で (B)・`not-run` になり、記録の行の `criteria` と `model` が `none` になることを確かめる（AC-07）。
 -   [ ] **数える段の前の失敗:** 4 を含まない `request` の答えと `not-run` の両方で、次の入力が標準出力に何も出さずに失敗することを確かめる。`<SIDE>` が空か `medium`、`<HEAD>` がオブジェクト ID の形でない、`<PLAN>` が計画書のパスでない、分岐点がない（つながらない履歴）、`origin/main` に `_context.md` がない。
 -   [ ] **引数:** `<WORKER>`・`<REPLY>`・`<MODEL>` の合わない組み合わせ（`ran` での `none`、`not-run` でのモデル ID を含む）、記録の行を壊す字を含む `<MODEL>`、読めない `<REPLY>`（ないファイル、通常のファイルでないもの）が、標準出力に何も出さずに失敗することを確かめる。
@@ -176,7 +178,7 @@
 
 -   [ ] `decide-tool.md` の冒頭のサブコマンドの説明に、要否の判定の読み替え（`review-records request-decision`）を足す（設計 2.2）。そのスパンを `TestDecideToolCallForm` の `decideToolNames`（`internal/devguard/review_records_test.go:427-435`）に足す。ステップ 1-1 で出した接頭辞の定数を、`TestRecordLinePrefixesDistinct` の比べる接頭辞に足す（AC-24）。
 -   [ ] `CLAUDE.md` の「Declare, don't infer」の判定のツールの例外の範囲に、`request-decision` が読むワーカーの答えのファイルを足す（設計 2.2）。範囲、理由、境界（形でない答えは (B) にして直さない、`reason` は出力しない）の 3 つを、今の項目と同じ形で書く。
--   [ ] `package_reference.md` の `internal/strictjson` の行の使うパッケージに `internal/decide` を足し、`internal/decide` の行に `request-decision` を書く。`TestPackageReferenceStrictjsonUsers`（`internal/pipeline/strictjson_users_test.go:657`）が通ることを確かめる。
+-   [ ] `package_reference.md` の `internal/decide` の行に `request-decision` を書く（`internal/strictjson` の行はステップ 1-1 で直した）。
 -   [ ] `review_system.md` の 4.2 に、判定のツールがワーカーの答えを (A)〜(C) に読み替え、要否の判定の記録の行を作ることを足す。どの手順が呼ぶかは PR-3 で足す（本書を最新に保つ決まり、`review_system.md:12-26`）。
 -   [ ] ADR-0013 の食い違いの文（`docs/dev/adr/0013-review-setup.md:181`）から判定のツール（`internal/decide`）を外し、残るコマンドの定義だけを述べる文にする（1.2 の 7 つ目）。編集上の訂正として、コミットメッセージの訂正の行と PR の説明に記録する（`docs/dev/conventions/adr.md`）。
 
@@ -195,7 +197,7 @@
 
 **推奨タイトル**: `feat(0168): 判定のツールに手動の PR レビューの要否の読み替えを足す`
 
-**レビュー観点**: 読み替えの表の 8 行が設計 3.2 の順で当たり、各行がその行だけの入力のテストで固定されていること / 答えの形の確かめが繰り返しや余分な項目を直さずに (B) にすること / 「数える段」の失敗だけが (A) になり、それより前の失敗は何も出さないこと / 記録の行が決まった値だけからでき、`<MODEL>` の字を拒むこと
+**レビュー観点**: 読み替えの表の 8 行が設計 3.2 の順で当たり、各行がその行だけの入力のテストで固定されていること / 答えの形の確かめが、繰り返した項目や余分な項目を直さずに (B) にし、`criteria` の重複した数は受け入れること / 「数える段」の失敗だけが (A) になり、それより前の失敗は何も出さないこと / 記録の行が決まった値だけからでき、`<MODEL>` の字を拒むこと
 
 **実装モデル要件**: high
 
@@ -543,7 +545,7 @@ Diff record (AC-04・AC-31・AC-32):
 
 -   **機能:** AC-01〜AC-32 が 7 章の検証で確かめられている。
 -   **品質:** グリーンゲート（`make test && make lint`）と `make doc-guard` が通る。`make deadcode` が何も出さない。
--   **セキュリティ:** 依頼の投稿の場所が決まった 2 か所だけで、投稿する文と記録のコミットの前にメンションの確かめがある（ステップ 2-6 のテスト）。`fixprguard` のコードと守りを変えていない。判定のツールが形でない答えを直して読まない（ステップ 1-2 のテスト）。
+-   **セキュリティ:** 依頼の投稿の場所が決まった 2 か所だけで、依頼のコメント（`Post request` の本文）を除く投稿する文と、記録のコミットの前にメンションの確かめがある（ステップ 2-1 の例外、ステップ 2-6 のテスト）。`fixprguard` のコードと守りを変えていない。判定のツールが形でない答えを直して読まない（ステップ 1-2 のテスト）。
 -   **文書:** 1.1 の各箇所が、変更の後の振る舞いと食い違わない。ADR の #1233 を指す食い違いの文がすべて消えている。
 
 ## 9. 次のステップ (Next Steps)
