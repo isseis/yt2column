@@ -232,10 +232,11 @@
 //     before judging records. Collect all non-"-" Verification patterns for
 //     Role == cross-check (the heavy role) and Role == cross-check-light (the
 //     light role), both for cross-check run records, and for Role == high
-//     (for merge check run records, and for request-decision's MODEL); an empty set of any of the three is a
-//     failure, and so is a heavy pattern and a light pattern that some model
-//     ID matches both, so a run record's model always names one role (this
-//     check runs whatever the SIDE, in each of these modes). Match model IDs without
+//     (for merge check run records, and for request-decision's MODEL); an
+//     empty set of any of the three is a failure, and so is a heavy pattern
+//     and a light pattern that some model ID matches both, so a run record's
+//     model always names one role (this check runs whatever the SIDE, in each
+//     of these modes). Match model IDs without
 //     regex or glob evaluation ("." matches only a literal "."; a trailing-*
 //     pattern matches its literal prefix plus a 1..48-char suffix in
 //     [a-z0-9.-]). unreviewed, cli-attempts, and cross-check-fixes modes do
@@ -560,7 +561,8 @@
 // Contract:
 //   - The first row that holds decides:
 //       B not-run       WORKER is not-run, or MODEL matches no Role == high
-//                       pattern of origin/main's _context.md
+//                       pattern of origin/main's _context.md (then with a
+//                       diagnostic on standard error)
 //       B malformed     the reply is not of the accepted form
 //       B inconsistent  request with no criteria, or skip with one
 //       B ask           ask
@@ -590,7 +592,7 @@
 //     count that did not fail used prints nothing on standard output and a
 //     diagnostic on standard error, and exits 1.
 //
-// Where the rules are defined. The command documents define the record
+// Where the rules are defined. The command documents define the other record
 // lines and what is done with the result, and those definitions win over
 // this file: the seen-range, not-run, and attempt-started lines' forms in
 // .claude/commands/_lib/local-cli-review.md, step 7, the cross-check
@@ -611,7 +613,11 @@
 // cli-attempts and cross-check-fixes modes and the cross-check records and
 // SIDE and the bookkeeping commits of coverage on the basis of the design of
 // task 0151 (docs/tasks/0151_local_cli_review_per_pr/02_architecture.md,
-// 3.7.1, 3.7.2, 3.7.4, 3.7.5, and 3.7.8); no command document restates them. A change to them
+// 3.7.1, 3.7.2, 3.7.4, 3.7.5, and 3.7.8); no command document restates them.
+// Nor does one restate request-decision's table, its reply form, or the form
+// of its record line, which this header defines on the basis of the design of
+// task 0168 (docs/tasks/0168_pre_human_web_review/02_architecture.md, 3.2 and
+// 3.4). A change to them
 // changes this header and the tests in internal/decide and
 // internal/devscripts/review_records_test.go together.
 //

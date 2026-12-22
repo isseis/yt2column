@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -37,8 +36,8 @@ type requestCase struct {
 }
 
 // decideRequest runs request-decision on reply and returns the two output
-// lines; the run must succeed.
-func decideRequest(t *testing.T, f *repoFixture, c requestCase, reply string) (result, record string) {
+// lines and whether it wrote a diagnostic; the run must succeed.
+func decideRequest(t *testing.T, f *repoFixture, c requestCase, reply string) (result, record string, diagnosed bool) {
 	t.Helper()
 	if c.model == "" {
 		c.model = highModel
@@ -56,7 +55,7 @@ func decideRequest(t *testing.T, f *repoFixture, c requestCase, reply string) (r
 	if !ok || tail != "" {
 		t.Fatalf("stdout = %q, want two lines", stdout)
 	}
-	return result, record
+	return result, record, stderr.Len() > 0
 }
 
 // wantRequestFailure runs request-decision with args, which must exit 1 with
@@ -99,8 +98,8 @@ func uncountableBranch(t *testing.T) (f *repoFixture, mb, head string) {
 
 // TestRequestDecisionTable checks both output lines for each row of the
 // mapping table, and that an upper row wins where two could hold. The
-// uncountable branch makes a count that ran print unseen, so it also shows
-// that only a request without criterion 4 counts the commits.
+// uncountable branch makes a count that ran write a diagnostic, so the rows on
+// it also show that only a request without criterion 4 counts the commits.
 func TestRequestDecisionTable(t *testing.T) {
 	t.Parallel()
 	unseen, unseenMB, unseenHead := unseenBranch(t)
@@ -141,10 +140,14 @@ func TestRequestDecisionTable(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			result, record := decideRequest(t, tt.f, tt.c, tt.reply)
+			result, record, diagnosed := decideRequest(t, tt.f, tt.c, tt.reply)
 			want := ManualReviewDecisionPrefix + tt.result[:1] + " " + tt.c.originMain[:12] + ".." + tt.c.head[:12] + " (" + tt.fields + ")"
 			if result != tt.result || record != want {
 				t.Errorf("got %q and %q, want %q and %q", result, record, tt.result, want)
+			}
+			// Only a failed count and a model of another role are diagnosed.
+			if wantDiag := tt.result == "B not-run" || tt.f == bad && tt.result == "A unseen"; diagnosed != wantDiag {
+				t.Errorf("diagnostic written: %v, want %v", diagnosed, wantDiag)
 			}
 		})
 	}
@@ -185,7 +188,7 @@ func TestRequestDecisionCountsBySideAndPlan(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if result, _ := decideRequest(t, tt.f, tt.c, replyReview); result != tt.want {
+			if result, _, _ := decideRequest(t, tt.f, tt.c, replyReview); result != tt.want {
 				t.Errorf("got %q, want %q", result, tt.want)
 			}
 		})
@@ -199,7 +202,7 @@ func TestRequestDecisionSideAloneNeverRequests(t *testing.T) {
 	f, mb, head := seenBranch(t)
 	for _, sd := range []string{"heavy", "light"} {
 		for reply, want := range map[string]string{replySkipAll: "C skip", replyReview: "C seen"} {
-			if result, _ := decideRequest(t, f, requestCase{originMain: mb, head: head, side: sd}, reply); result != want {
+			if result, _, _ := decideRequest(t, f, requestCase{originMain: mb, head: head, side: sd}, reply); result != want {
 				t.Errorf("SIDE %s, reply %s: got %q, want %q", sd, reply, result, want)
 			}
 		}
@@ -214,7 +217,7 @@ func TestRequestDecisionRecordStartsAtMergeBase(t *testing.T) {
 	f.git("switch", "-q", "--detach", mb)
 	f.write("main.txt", []byte("main\n"))
 	originMain := f.commit("main moves on")
-	_, record := decideRequest(t, f, requestCase{originMain: originMain, head: head}, replySkipAll)
+	_, record, _ := decideRequest(t, f, requestCase{originMain: originMain, head: head}, replySkipAll)
 	if want := ManualReviewDecisionPrefix + "C " + mb[:12] + ".." + head[:12] + " "; !strings.HasPrefix(record, want) {
 		t.Errorf("record line %q, want prefix %q", record, want)
 	}
@@ -266,7 +269,7 @@ func TestRequestDecisionReplySize(t *testing.T) {
 	f, mb, head := unseenBranch(t)
 	fits := replySkipAll + strings.Repeat(" ", requestReplyMax-len(replySkipAll))
 	for reply, want := range map[string]string{fits: "C skip", fits + " ": "B malformed"} {
-		if result, _ := decideRequest(t, f, requestCase{originMain: mb, head: head}, reply); result != want {
+		if result, _, _ := decideRequest(t, f, requestCase{originMain: mb, head: head}, reply); result != want {
 			t.Errorf("%d bytes: got %q, want %q", len(reply), result, want)
 		}
 	}
@@ -312,9 +315,7 @@ func TestRequestDecisionArguments(t *testing.T) {
 	f, mb, head := unseenBranch(t)
 	reply := replyFile(t, replySkipAll)
 	fifo := filepath.Join(t.TempDir(), "fifo")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	mkfifo(t, fifo)
 	for _, tt := range []struct {
 		worker, reply, model string
 		want                 error
@@ -330,6 +331,9 @@ func TestRequestDecisionArguments(t *testing.T) {
 		{"ran", reply, "claude opus", errUsage},
 		{"ran", reply, "claude-opus-x;", errUsage},
 		{"ran", reply, "claude-opus-x)", errUsage},
+		{"ran", reply, "claude-opus-x(", errUsage},
+		{"ran", reply, "claude-opus-x,", errUsage},
+		{"ran", reply, "claude-opus-x\x7f", errUsage},
 		{"ran", reply, "claude-opus-x\nB", errUsage},
 		{"ran", reply, "claude-opus-\u00e9", errUsage},
 		{"ran", filepath.Join(t.TempDir(), "absent.json"), highModel, errRequestReply},

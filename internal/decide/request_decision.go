@@ -93,7 +93,7 @@ func parseRequestArgs(args []string) (requestArgs, error) {
 		if a.reply == "" {
 			return requestArgs{}, fmt.Errorf("%w: WORKER is ran but REPLY is empty", errUsage)
 		}
-		if a.model == noneField || !isRecordModel(a.model) {
+		if a.model == noneField || !isRecordModelID([]byte(a.model)) {
 			return requestArgs{}, fmt.Errorf("%w: WORKER is ran but MODEL is not a model ID", errUsage)
 		}
 	case "not-run":
@@ -116,18 +116,6 @@ func parseRequestArgs(args []string) (requestArgs, error) {
 	return a, nil
 }
 
-// isRecordModel reports whether id can stand in the record line's model
-// field: printable ASCII without a space or one of the characters the line's
-// own form uses.
-func isRecordModel(id string) bool {
-	for i := range len(id) {
-		if c := id[i]; c <= ' ' || c > '~' || strings.IndexByte("(),;", c) >= 0 {
-			return false
-		}
-	}
-	return id != ""
-}
-
 func rrRequestDecision(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	a, err := parseRequestArgs(args)
 	if err != nil {
@@ -145,27 +133,32 @@ func rrRequestDecision(ctx context.Context, inv Invocation, args []string) (out 
 	// decided the result, so a later failure to close what the count used
 	// must not turn that result into a failure of the mode.
 	var countErr error
-	closeErr := func() *error {
-		if countErr != nil {
-			return &countErr
-		}
-		return &err
-	}
 	slot := newBatchSlot(ctx, inv)
-	defer func() { slot.closeInto(closeErr()) }()
-	s, err := loadBranch(ctx, inv, slot, a.head, a.plan)
-	if err != nil {
+	var s *rrState
+	defer func() {
+		target := &err
+		if countErr != nil {
+			target = &countErr
+		}
+		if s != nil {
+			s.closeInto(target)
+		}
+		slot.closeInto(target)
+	}()
+	if s, err = loadBranch(ctx, inv, slot, a.head, a.plan); err != nil {
 		return "", err
 	}
-	defer func() { s.closeInto(closeErr()) }()
 	pats, err := s.loadHarnessPatterns(ctx)
 	if err != nil {
 		return "", err
 	}
 
 	switch {
-	case !a.ran || !modelpattern.MatchesAny(a.model, pats.high):
+	case !a.ran:
+		return s.formatRequestDecision(outcomeNotRun, nil, noneField), nil
+	case !modelpattern.MatchesAny(a.model, pats.high):
 		// A reply of a model outside the high role reads as no reply.
+		_, _ = fmt.Fprintf(inv.Stderr, "%sMODEL matches no high-role pattern, read as not-run\n", reviewRecordsStderrPrefix)
 		return s.formatRequestDecision(outcomeNotRun, nil, noneField), nil
 	case formErr != nil:
 		return s.formatRequestDecision(outcomeMalformed, nil, a.model), nil

@@ -1053,7 +1053,8 @@ its security rules in `docs/dev/security.md` §8.
   compared as bytes with `.claude/settings.local.json`;
   this is the only place their content selects behavior, and a procedure
   receives only the subcommand's output. Reason: these are values agents,
-  git, and humans write (the worker's reply is a model's output), external values the tool cannot express in a type,
+  git, and humans write (the worker's reply is a model's output), external
+  values the tool cannot express in a type,
   and reading them is the decision itself. Boundary: an input of a form the
   tool does not accept is a failure of the tool or the safe-side result its
   contract defines (the comment at the top of each subcommand's source),
