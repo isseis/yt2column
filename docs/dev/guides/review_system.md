@@ -562,7 +562,7 @@ flowchart TD
 | セッションのモデル（セッション自身と、それを引き継ぐサブエージェント） | Anthropic。系列は「Command routing」がコマンドごとに定める（文書のコマンドと、実装モデル要件が `high` の `/runplan` は Opus、`standard+high-review` の `/runplan` は Sonnet） | セッションで選んだモデル（`/runplan` を走らせるセッションに勧めるのは、Gemini の Neon か Hydrogen） | DeepSeek（Flash） |
 | `standard` | Anthropic（Sonnet） | Gemini（Neon。`japrose` と確かめ直しは、Gemini を起動できないときセッションのモデルで走る） | 役割では起動しない。サブエージェントは DeepSeek（Flash）で走る |
 | `low` | Anthropic（Haiku） | Gemini（Hydrogen） | 役割では起動しない。サブエージェントは DeepSeek（Flash）で走る |
-| `high` | Anthropic（Opus） | Gemini（Neon） | 起動できない。上位モデルのレビューは止まり、エスカレーションの判定は PR レビューを勧め、merge check は走らずに記録だけ残す |
+| `high` | Anthropic（Opus） | Gemini（Neon）。ファイルを直すエージェントとしては起動できない | 起動できない。上位モデルのレビューは止まり、エスカレーションの判定は PR レビューを勧め、merge check は走らずに記録だけ残す |
 | 重い側（`cross-check`） | Anthropic（Fable） | 起動できない。PR を開く前は引き継ぎで Claude Code に渡す（単独の `/crosscheck` は記録を残さずに止まる）。マージの前のクロスチェックの前では、見ていないコミットがあれば `/runpr` が記録を残さずに止まる | 起動できない。PR を開く前は走らずに記録だけ残す（単独の `/crosscheck` は記録を残さずに止まる）。マージの前のクロスチェックの前では、見ていないコミットがあれば `/runpr` が記録を残さずに止まる |
 | 軽い側（`cross-check-light`） | Anthropic（Opus） | Anthropic（Opus） | 起動できない。PR を開く前は走らずに記録だけ残す（単独の `/crosscheck` は記録を残さずに止まる）。マージの前のクロスチェックの前では、見ていないコミットがあれば `/runpr` が記録を残さずに止まる |
 

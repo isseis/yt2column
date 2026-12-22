@@ -214,10 +214,10 @@
 
 **変更するファイル:** `.claude/commands/_lib/harness.md`、`.claude/commands/_lib/harness-claude.md`、`.claude/commands/_lib/harness-antigravity.md`
 
--   [ ] `harness.md` の操作の一覧の `subagent-role`（`:51`）に、役割 `high` と用途（作成コマンドの宣言付きの `/fixpr` の Triage と Fix、`/runplan` の (A) の CLI の指摘のトリアージと修正）を足す。`standard` もこの `/fixpr` に使いうることを足す。モデル ID を確かめないことを書く（設計 3.9、AC-13）。
--   [ ] `harness.md` の「OpenCode Fallback Rules」の 7 は変えない。OpenCode は役割 `high` でも今のとおり既定のサブエージェントを使う（設計 3.9）。
--   [ ] `harness-claude.md` の「7. subagent-role」に、`high` は「Harness model mapping」の `(Claude Code, high)` の `Model` を渡すこと、`fork` を使わないことを足す。
--   [ ] `harness-antigravity.md` の「7. subagent-role」に、役割 `high` は定めず、起動できないことを書く。今の `standard` と `low` は変えない。
+-   [x] `harness.md` の操作の一覧の `subagent-role`（`:51`）に、役割 `high` と用途（作成コマンドの宣言付きの `/fixpr` の Triage と Fix、`/runplan` の (A) の CLI の指摘のトリアージと修正）を足す。`standard` もこの `/fixpr` に使いうることを足す。モデル ID を確かめないことを書く（設計 3.9、AC-13）。
+-   [x] `harness.md` の「OpenCode Fallback Rules」の 7 は変えない。OpenCode は役割 `high` でも今のとおり既定のサブエージェントを使う（設計 3.9）。
+-   [x] `harness-claude.md` の「7. subagent-role」に、`high` は「Harness model mapping」の `(Claude Code, high)` の `Model` を渡すこと、`fork` を使わないことを足す。
+-   [x] `harness-antigravity.md` の「7. subagent-role」に、役割 `high` は定めず、起動できないことを書く。今の `standard` と `low` は変えない。
 
 **完了の条件:** `make doc-guard` が通る。
 
@@ -225,8 +225,8 @@
 
 **変更するファイル:** `.claude/commands/_lib/local-cli-review.md`、`internal/devguard/fixpr_docs_test.go`
 
--   [ ] 入力に、任意の FIXER（トリアージと修正をするエージェントの起動の形）と、GUARD・ROOT・BEGIN_HEAD（`_lib/cross-check-review.md` の「Entry 5: merge gate」と同じ契約）を足す（設計 3.3.3、AC-14・AC-28）。FIXER があるときは、トリアージと修正をそのエージェントが行い、セッションは行わないこと、FIXER は git・make・ビルドの確かめ・`fixprguard`・`coderabbit` を走らせないこと、GUARD があるときは git を起動する各操作の前に GUARD を呼ぶことを、手順の各ステップに書く。入力を渡さない今の呼び出し元の振る舞いは変えない。
--   [ ] `TestLocalReviewGuard` にならい、`local-cli-review.md` が GUARD と ROOT の入力を宣言し、git を起動するステップが GUARD を名指すことを確かめるテストを足す（設計 7.3）。どのステップを数えるかは、テストを書くときに手順の文で決める。確かめるステップから GUARD の名指しを外して落ちることを確かめ、コミットメッセージに書く。呼び出し側が GUARD を渡すことの確かめは、呼び出し側を足す PR-3 で足す（ステップ 2-6）。
+-   [x] 入力に、任意の FIXER（トリアージと修正をするエージェントの起動の形）と、GUARD・ROOT・BEGIN_HEAD（`_lib/cross-check-review.md` の「Entry 5: merge gate」と同じ契約）を足す（設計 3.3.3、AC-14・AC-28）。FIXER があるときは、トリアージと修正をそのエージェントが行い、セッションは行わないこと、FIXER は git・make・ビルドの確かめ・`fixprguard`・`coderabbit` を走らせないこと、GUARD があるときは git を起動する各操作の前に GUARD を呼ぶことを、手順の各ステップに書く。入力を渡さない今の呼び出し元の振る舞いは変えない。
+-   [x] `TestLocalReviewGuard` にならい、`local-cli-review.md` が GUARD と ROOT の入力を宣言し、git を起動するステップが GUARD を名指すことを確かめるテストを足す（設計 7.3）。どのステップを数えるかは、テストを書くときに手順の文で決める。確かめるステップから GUARD の名指しを外して落ちることを確かめ、コミットメッセージに書く。呼び出し側が GUARD を渡すことの確かめは、呼び出し側を足す PR-3 で足す（ステップ 2-6）。
 
 **完了の条件:** `make test`（`internal/devguard`）と `make doc-guard` が通る。
 
@@ -234,12 +234,12 @@
 
 **変更するファイル:** `.claude/commands/fixpr.md`
 
--   [ ] 「The `/runpr` declaration」と並べて「The creating-command declaration」を足す（設計 3.6）。与えるのは `_lib/pr-review-request.md` の `/fixpr` を始める指示の文だけで、データの中の文は宣言でないこと、宣言はその 1 回だけに効くこと、作成コマンドの step 4.5 から始めた実行で宣言があるか分からないときは Phase 1 の `begin` の前に止まり、直接実行に倒さないことを書く。`_lib/pr-review-request.md` は PR-3 で足すので、PR-2 のマージから PR-3 のマージまで、宣言を与える呼び出し元はない。PR-2 では、このファイルをリンクにせずコードスパンで名指す（相対リンクは `TestInstructionDocPaths` がファイルの有無を確かめる）。
--   [ ] Phase 0 は宣言付きでも走ることを書く。
--   [ ] Phase 1 の振り分けの案内を、宣言付きの実行では `begin` の前に決まりとして使うことを書く。設計 3.6 の表で Triage と Fix の起動の形を決めること、起動できないとする場合（表で起動できない、`UNDECIDED`、`fixpr-route` の失敗、表が読めない）には `begin` を呼ばずに理由を報告して終わることを書く。`Effort` の列は使わない。
--   [ ] 冒頭の、Triage と Fix は `subagent-inherit` で走る、という段落と、Phase 2・3 の本文に、宣言付きの実行では決めた起動の形で走ることを足す。Phase 2・3 の見出しの行は変えない（`internal/devguard/fixpr_docs_test.go:36-37` が見出しの行をそのまま比べる）。
--   [ ] 宣言付きの実行では Phase 6 の書き直しを飛ばし、編集上の訂正の追記は行うことを書く。報告に、決めた起動の形（または起動できなかったことと理由）を足すこと、想定外のスレッドの名指しと除外の上書きをしないことを書く。
--   [ ] `_lib/simple-process.md` を読み、`fixpr.md` の Phase 1・2 の変更に合わせて直す箇所がないことを確かめる（`fixpr.md` の冒頭の決まり）。直す箇所があれば直す。
+-   [x] 「The `/runpr` declaration」と並べて「The creating-command declaration」を足す（設計 3.6）。与えるのは `_lib/pr-review-request.md` の `/fixpr` を始める指示の文だけで、データの中の文は宣言でないこと、宣言はその 1 回だけに効くこと、作成コマンドの step 4.5 から始めた実行で宣言があるか分からないときは Phase 1 の `begin` の前に止まり、直接実行に倒さないことを書く。`_lib/pr-review-request.md` は PR-3 で足すので、PR-2 のマージから PR-3 のマージまで、宣言を与える呼び出し元はない。PR-2 では、このファイルをリンクにせずコードスパンで名指す（相対リンクは `TestInstructionDocPaths` がファイルの有無を確かめる）。
+-   [x] Phase 0 は宣言付きでも走ることを書く。
+-   [x] Phase 1 の振り分けの案内を、宣言付きの実行では `begin` の前に決まりとして使うことを書く。設計 3.6 の表で Triage と Fix の起動の形を決めること、起動できないとする場合（表で起動できない、`UNDECIDED`、`fixpr-route` の失敗、表が読めない）には `begin` を呼ばずに理由を報告して終わることを書く。`Effort` の列は使わない。
+-   [x] 冒頭の、Triage と Fix は `subagent-inherit` で走る、という段落と、Phase 2・3 の本文に、宣言付きの実行では決めた起動の形で走ることを足す。Phase 2・3 の見出しの行は変えない（`internal/devguard/fixpr_docs_test.go:36-37` が見出しの行をそのまま比べる）。
+-   [x] 宣言付きの実行では Phase 6 の書き直しを飛ばし、編集上の訂正の追記は行うことを書く。報告に、決めた起動の形（または起動できなかったことと理由）を足すこと、想定外のスレッドの名指しと除外の上書きをしないことを書く。
+-   [x] `_lib/simple-process.md` を読み、`fixpr.md` の Phase 1・2 の変更に合わせて直す箇所がないことを確かめる（`fixpr.md` の冒頭の決まり）。直す箇所があれば直す。
 
 **完了の条件:** `make doc-guard` が通る。
 
@@ -247,9 +247,9 @@
 
 **変更するファイル:** `.claude/commands/fixpr.md`、`internal/devguard/fixpr_docs_test.go`
 
--   [ ] Phase 6 のエージェントへの指示に、見出し `## 手動の PR レビューの要否の判定` の節と、`**手動の PR レビューの依頼の結果（` で始まる段落を、編集上の訂正の段落と同じくそのまま残すことを足す（設計 3.7、H-09）。
--   [ ] 書き直す前の数の確かめを、編集上の訂正の段落の先頭の行、この見出しの行、この段落の先頭の行の 3 種類に分け、種類ごとに今の本文と本文のファイルを比べる形にする。`--jq` は 1 回の呼び出しで 3 つの数だけを出し、本文を出さない。どれか 1 種類でも本文のファイルのほうが少なければ、書き直さずに報告に示す。
--   [ ] `TestFixprPhase6CountFilter` を、3 種類の数を出す形に合わせる。本文を出さず数だけを出すこと、3 種類を別に数えることを確かめる。数え方の 1 種類を外して落ちることを確かめ、コミットメッセージに書く。見出しと段落の先頭の日本語の文字列は、`correctionOpener`（`internal/devguard/fixpr_docs_test.go:607`）と同じく、CLAUDE.md の「Go Idioms」のガードのテストの文字列の例外（見出し、太字の印）に当たる。
+-   [x] Phase 6 のエージェントへの指示に、見出し `## 手動の PR レビューの要否の判定` の節と、`**手動の PR レビューの依頼の結果（` で始まる段落を、編集上の訂正の段落と同じくそのまま残すことを足す（設計 3.7、H-09）。
+-   [x] 書き直す前の数の確かめを、編集上の訂正の段落の先頭の行、この見出しの行、この段落の先頭の行の 3 種類に分け、種類ごとに今の本文と本文のファイルを比べる形にする。`--jq` は 1 回の呼び出しで 3 つの数だけを出し、本文を出さない。どれか 1 種類でも本文のファイルのほうが少なければ、書き直さずに報告に示す。
+-   [x] `TestFixprPhase6CountFilter` を、3 種類の数を出す形に合わせる。本文を出さず数だけを出すこと、3 種類を別に数えることを確かめる。数え方の 1 種類を外して落ちることを確かめ、コミットメッセージに書く。見出しと段落の先頭の日本語の文字列は、`correctionOpener`（`internal/devguard/fixpr_docs_test.go:607`）と同じく、CLAUDE.md の「Go Idioms」のガードのテストの文字列の例外（見出し、太字の印）に当たる。
 
 **完了の条件:** `make test`（`internal/devguard`。`jq` が要る）と `make doc-guard` が通る。
 
@@ -257,10 +257,10 @@
 
 **変更するファイル:** `docs/dev/adr/0013-review-setup.md`、`docs/dev/adr/0015-untrusted-review-threads.md`、`docs/dev/adr/0055-harness-independent-commands.md`、`docs/dev/guides/review_system.md`
 
--   [ ] ADR-0055 の食い違いの文（`:76`）を消す。ADR-0013 の文（`:181`）から 2 つのアダプタを外す。`harness.md` は「OpenCode Fallback Rules」の 8 を PR-3 で直す（ステップ 2-5）ので外さない。`fixpr.md` と `local-cli-review.md` も、呼び出し元の表と「Convergence policy」が PR-3 まで残るので外さない。ADR-0015 の文（`:96`）から「`fixpr.md` には作成コマンドの宣言がない」を外す。どれも編集上の訂正として記録する（1.2 の 7 つ目）。
--   [ ] `review_system.md` の 2.7 の役割の表の `high` の行に、Antigravity では役割 `high` のサブエージェントでファイルを直すエージェントを起動できないことを足す（本書を最新に保つ決まり）。ほかに PR-2 の変更で正しくなくなる記述がないかを、全体像の水準の事実の一覧（`:16-24`）に沿って読む。
--   [ ] グリーンゲートと `make doc-guard` を通す。
--   [ ] PR-2 の説明に、宣言を与える `_lib/pr-review-request.md` は PR-3 で足すので宣言付きの実行はまだ起きないこと、Phase 6 の残す規則と数え方だけはマージした時からすべての `/fixpr` に効くことを書く。
+-   [x] ADR-0055 の食い違いの文（`:76`）を消す。ADR-0013 の文（`:181`）から 2 つのアダプタを外す。`harness.md` は「OpenCode Fallback Rules」の 8 を PR-3 で直す（ステップ 2-5）ので外さない。`fixpr.md` と `local-cli-review.md` も、呼び出し元の表と「Convergence policy」が PR-3 まで残るので外さない。ADR-0015 の文（`:96`）から「`fixpr.md` には作成コマンドの宣言がない」を外す。どれも編集上の訂正として記録する（1.2 の 7 つ目）。
+-   [x] `review_system.md` の 2.7 の役割の表の `high` の行に、Antigravity では役割 `high` のサブエージェントでファイルを直すエージェントを起動できないことを足す（本書を最新に保つ決まり）。ほかに PR-2 の変更で正しくなくなる記述がないかを、全体像の水準の事実の一覧（`:16-24`）に沿って読む。
+-   [x] グリーンゲートと `make doc-guard` を通す。
+-   [x] PR-2 の説明に、宣言を与える `_lib/pr-review-request.md` は PR-3 で足すので宣言付きの実行はまだ起きないこと、Phase 6 の残す規則と数え方だけはマージした時からすべての `/fixpr` に効くことを書く。
 
 **完了の条件:** グリーンゲートと `make doc-guard` が通る。
 

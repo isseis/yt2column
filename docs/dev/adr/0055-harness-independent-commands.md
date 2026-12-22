@@ -73,7 +73,6 @@
 
 -   **選んだもの：** 抽象操作 `subagent-role` に役割 `high` を足す。用途は、PR を作るコマンドが手動の PR レビューの指摘を直すときの、作成コマンドの宣言付きの `/fixpr` のトリアージと修正と、実装の PR のローカルの CLI レビューの指摘のトリアージと修正に限る（[ADR-0013](0013-review-setup.md) の決定 5）。Claude Code では「Harness model mapping」の `(Claude Code, high)` の行のモデルを `Agent` に渡して起動し、モデル ID は確かめない。Antigravity では定めず、起動できないとする。
 -   **理由：** モデルを固定して `high` を起動する `pinned-worker` は、作業ツリーが変わらないことを起動の前後で確かめるので、ファイルを直すエージェントには使えない。`subagent-role` は今も `standard` と `low` を同じ形で起動しており、役割を 1 つ足すのが最も小さい変更で済む。Antigravity の `subagent-role` は読み取り専用の形なので、ファイルを直すエージェントを起動できない（[0168 設計書](../../tasks/0168_pre_human_web_review/02_architecture.md)「設計の際に決めたこと（2026-12-20）」）。
--   **食い違い：** 今の `.claude/commands/_lib/harness.md` と 2 つのアダプタの `subagent-role` は、役割 `standard` と `low` だけを定める。合わせるのは [#1233](https://github.com/isseis/yt2column/issues/1233) である。
 
 ## 採らなかった案
 
