@@ -103,7 +103,8 @@ func (s *rrState) soleMergeBase(ctx context.Context, a, b string) (string, bool)
 // applies, git merge-tree fails or prints another form, or m's tree cannot
 // be read. A conflicted merge is not the same. err reports only that
 // mergeGit fails (the temporary object directory cannot be made, or the
-// object directory cannot be an alternate), which fails the mode.
+// object directory cannot be an alternate), which fails the mode, or in
+// request-decision the count of the seen commits.
 func (s *rrState) recomputedSame(ctx context.Context, m, p1, p2 string) (same, ok bool, err error) {
 	base, ok := s.soleMergeBase(ctx, p1, p2)
 	if !ok {
@@ -158,9 +159,8 @@ type mergeVerdict struct {
 }
 
 // classifyMerge returns (once per run) the verdict of the merge commit id.
-// err reports only that mergeGit fails (recomputedSame), which fails the
-// mode; every other failure makes the merge
-// unconfirmable.
+// err reports only that mergeGit fails (recomputedSame); every other failure
+// makes the merge unconfirmable.
 func (s *rrState) classifyMerge(ctx context.Context, id string) (mergeVerdict, error) {
 	if v, ok := s.verdicts[id]; ok {
 		return v, nil

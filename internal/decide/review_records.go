@@ -588,9 +588,11 @@
 //     coverage, but REPLY's file is read too.
 //   - Failure: an argument or a combination of WORKER, REPLY, and MODEL of
 //     another form, a REPLY that cannot be read or is not a regular file, any
-//     failed step before the count, or a failure to remove or close what a
-//     count that did not fail used prints nothing on standard output and a
-//     diagnostic on standard error, and exits 1.
+//     failed step before the count, or, whichever row decided, a failure to
+//     remove the temporary object directory or to close git cat-file --batch
+//     prints nothing on standard output and a diagnostic on standard error,
+//     and exits 1. After a failed count, a failure to remove or close adds
+//     only a diagnostic: the result stays A unseen.
 //
 // Where the rules are defined. The command documents define the other record
 // lines and what is done with the result, and those definitions win over

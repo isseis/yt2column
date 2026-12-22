@@ -88,7 +88,7 @@ there.
 | Exit | Meaning | Reading |
 |---|---|---|
 | `0`, `1` | `decide` ran and exited with that status; standard output is its output | As the caller says, by the subcommand's contract |
-| `2` | The launch or the run failed (bad arguments, a git failure, a rejected tree entry, an abnormal exit of `decide` such as a panic, or a signal) | As the caller reads any other failure: its safe-side outcome (for `relay-inputs`, which has no safe-side outcome, stop and report) |
+| `2` | The launch or the run failed (bad arguments, a git failure, a rejected tree entry, an abnormal exit of `decide` such as a panic, or a signal) | As the caller reads any other failure: its safe-side outcome (for `relay-inputs` and `review-records request-decision`, which have no safe-side outcome, stop and report) |
 | `3` | The tool could not be built; standard output is empty, and the first line of standard error is `decide-launcher: build failed: <reason>` | A build failure: stop, as below |
 
 ## A build failure

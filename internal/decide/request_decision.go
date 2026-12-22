@@ -131,19 +131,24 @@ func rrRequestDecision(ctx context.Context, inv Invocation, args []string) (out 
 
 	// countErr is a failure of the count of the seen commits. It has already
 	// decided the result, so a later failure to close what the count used
-	// must not turn that result into a failure of the mode.
+	// must not turn that result into a failure of the mode; it is only
+	// written to standard error.
 	var countErr error
 	slot := newBatchSlot(ctx, inv)
 	var s *rrState
 	defer func() {
-		target := &err
-		if countErr != nil {
-			target = &countErr
-		}
+		var closeErr error
 		if s != nil {
-			s.closeInto(target)
+			s.closeInto(&closeErr)
 		}
-		slot.closeInto(target)
+		slot.closeInto(&closeErr)
+		switch {
+		case closeErr == nil:
+		case countErr != nil:
+			_, _ = fmt.Fprintf(inv.Stderr, "%scannot close what the count used: %s\n", reviewRecordsStderrPrefix, errMsg(closeErr))
+		case err == nil:
+			err = closeErr
+		}
 	}()
 	if s, err = loadBranch(ctx, inv, slot, a.head, a.plan); err != nil {
 		return "", err

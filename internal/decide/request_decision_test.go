@@ -377,8 +377,8 @@ func (b closeFailingBatch) close() error {
 }
 
 // TestRequestDecisionCloseFailure checks that a failure to close the object
-// batch fails the mode, but not after the count failed, which has already
-// decided the result.
+// batch fails the mode, whether or not the commits were counted, but after a
+// failed count, which has already decided the result, only adds a diagnostic.
 func TestRequestDecisionCloseFailure(t *testing.T) {
 	t.Parallel()
 	seen, seenMB, seenHead := seenBranch(t)
@@ -387,15 +387,20 @@ func TestRequestDecisionCloseFailure(t *testing.T) {
 		name     string
 		f        *repoFixture
 		mb, head string
+		reply    string
 		code     int
 		result   string
+		// diagnostics is how many the run writes on standard error; one may
+		// hold several lines of git output.
+		diagnostics int
 	}{
-		{"the count worked", seen, seenMB, seenHead, exitFail, ""},
-		{"the count failed", bad, badMB, badHead, exitOK, "A unseen"},
+		{"the count worked", seen, seenMB, seenHead, replyReview, exitFail, "", 1},
+		{"nothing was counted", seen, seenMB, seenHead, replySkipAll, exitFail, "", 1},
+		{"the count failed", bad, badMB, badHead, replyReview, exitOK, "A unseen", 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			inv, stdout, stderr := tt.f.inv(tt.mb, "review-records", "request-decision", "ran", replyFile(t, replyReview), highModel, tt.head, "", "light")
+			inv, stdout, stderr := tt.f.inv(tt.mb, "review-records", "request-decision", "ran", replyFile(t, tt.reply), highModel, tt.head, "", "light")
 			start := inv.startBatch
 			inv.startBatch = func(ctx context.Context, dir string, env, args []string) (objectBatch, error) {
 				b, err := start(ctx, dir, env, args)
@@ -406,8 +411,8 @@ func TestRequestDecisionCloseFailure(t *testing.T) {
 			}
 			code, err := runWithErr(context.Background(), inv)
 			result, _, _ := strings.Cut(stdout.String(), "\n")
-			if code != tt.code || errors.Is(err, errClosed) != (tt.code == exitFail) || result != tt.result || stderr.Len() == 0 {
-				t.Errorf("code=%d err=%v stdout=%q stderr=%q, want code %d and result %q", code, err, stdout, stderr, tt.code, tt.result)
+			if code != tt.code || errors.Is(err, errClosed) != (tt.code == exitFail) || result != tt.result || strings.Count(stderr.String(), reviewRecordsStderrPrefix) != tt.diagnostics {
+				t.Errorf("code=%d err=%v stdout=%q stderr=%q, want code %d, result %q, and %d diagnostics", code, err, stdout, stderr, tt.code, tt.result, tt.diagnostics)
 			}
 		})
 	}

@@ -14,9 +14,9 @@
 // temporary directory in TMPDIR, which holds a copy of the index for git
 // write-tree and is removed before it ends on its own, and the objects that
 // write-tree adds; and the temporary object directory in TMPDIR to which
-// review-records' merge computation (the coverage and merge-gate modes) has
-// git merge-tree write its objects, removed before the mode ends, so the
-// repository gains nothing.
+// review-records' merge computation (the coverage, merge-gate, and
+// request-decision modes) has git merge-tree write its objects, removed
+// before the mode ends, so the repository gains nothing.
 package decide
 
 import (
