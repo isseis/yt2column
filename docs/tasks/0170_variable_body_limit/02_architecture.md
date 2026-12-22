@@ -326,7 +326,7 @@ func newGenerationTemplateData(material templateData, tier lengthTier) generatio
 | `overlong_draft.md` | 同上 | 8,000 字を超え、縮めた後より長い |
 | `overlong_shortened.md` | 同上 | 8,000 字を超える |
 
-`long_shortened.md`・`standard.md`・`elements.md` は、どの区分の上限も下回るので変えない。今後、最も大きい区分の上限を上げるときは、この 3 つの文章も延ばす。`devfake` は writer に依存できない（`internal/llm/devfake/deps_test.go` の `TestDependencies`）ので、字幕の長さによらずシナリオどおりになることは、writer を使う外部テストで確かめる（§7.1）。
+`long_shortened.md`・`standard.md`・`elements.md` は、どの区分の上限も下回るので変えない。今後、最も大きい区分の上限を上げるときは、この 3 つの文章も延ばす。`devfake` が依存してよいのは `internal/llm` と標準ライブラリだけで（`internal/llm/devfake/scenario.go:5-6`）、writer を使えない。そのため、字幕の長さによらずシナリオどおりになることは、writer を使う外部テストで確かめる（§7.1）。
 
 ### 3.7. コンポーネントの責務
 
@@ -357,7 +357,7 @@ func newGenerationTemplateData(material templateData, tier lengthTier) generatio
 
 | 文書 | 変更 | 要件書の AC |
 |---|---|---|
-| `docs/dev/production_profile.md` | パイプライン、テンプレートの版 `v8`、品質の目標の基準、区分 2・3 の評価の結果と本数、製品の制約の 5（上限）と「費用」、評価していない字幕の制約 | AC-13・AC-18・AC-20・AC-21 |
+| `docs/dev/production_profile.md` | パイプライン、テンプレートの版 `v8`、品質の目標の基準、区分 2・3 の評価の結果と本数、製品の制約の 5（上限）と「費用」、評価していない字幕の制約。出力の上限を変えるときは、本番の上限の値も改める | AC-13・AC-16・AC-18・AC-20・AC-21 |
 | `docs/dev/project_overview.md` | パイプラインの上限と目標、動画の長さの想定 | AC-18 |
 | `docs/dev/guides/generation.md` | 上限と目標、OpenAI で打ち切られうること | AC-18・AC-23 |
 | `docs/dev/guides/cli.md` | 上限、表の値が違う CLI の出力から再開したときの振る舞い（§3.5） | AC-18 |
@@ -478,8 +478,8 @@ flowchart TD
 
 評価は、[claude_output_limit.md](../../dev/guides/claude_output_limit.md) の「測り方」に従い、工程を 1 つずつ実行する。1 回の生成で、記事の採点と、出力の大きさ・速さの測定を兼ねる。使うのは今の CLI のフラグだけで、評価のためのコードを製品に足さない。
 
-1.  **準備:** 人が区分 3 の動画を選び、期待する形式と主な論点を 2 本とも確定する。字幕の取得は、人の承認を得てから行う。CLI には字幕だけを取得するフラグがないので、空のディレクトリを `--artifacts` に渡し、`--after generation --no-shorten --no-review` で実行する。後の 2 つのフラグを付けると、LLM のクライアントが作られないので、ディレクトリに保存した出力が残っていても課金は起きない（`cmd/yt2column/run.go:517-534`）。この実行は、字幕を取得した後、LLM を呼ぶ前に、保存した出力がないという失敗で止まり、キャッシュが残る（`internal/pipeline/pipeline.go:100-108`、`internal/writer/writer.go:404-411`、`internal/job/job.go:142-143`）。手順 2 のコミットの `transcriptChars` と `lengthTierFor` に、取得した字幕を CLI と同じ読み方で渡し、字幕の字数と、見込みの区分が選ばれることを、課金の前に確かめる。別の手段で数えると、CLI が実際に選ぶ区分とずれうるためである。そのための一時的なコードの形は実装計画書で決める。動画の URL・長さ・字幕の字数・区分と、確定した期待する形式・主な論点は、生成の前に評価記録へ書いてコミットする（AC-14）。
-2.  **ビルド:** 区分 2・3 の行を加えたコミットから、`make build` で CLI を作る。評価記録に、そのコミットの ID と区分の表の値を書く。
+1.  **ビルド:** 区分 2・3 の行を加えたコミットから、`make build` で CLI を作る。評価記録に、そのコミットの ID と区分の表の値を書く。次の手順の字幕の取得と字数の確認も、このコミットのコードで行う。
+2.  **準備:** 人が区分 3 の動画を選び、期待する形式と主な論点を 2 本とも確定する。字幕の取得は、人の承認を得てから行う。CLI には字幕だけを取得するフラグがないので、手順 1 の CLI を、`--artifacts` に空のディレクトリ、`--out` にまだないパス（どちらもリポジトリとキャッシュの外）を渡し、`--after generation --no-shorten --no-review --keep-cache` で実行する。`--no-shorten` と `--no-review` を付けると、LLM のクライアントが作られないので、ディレクトリに保存した出力が残っていても課金は起きない（`cmd/yt2column/run.go:517-534`）。この実行は、字幕を取得した後、LLM を呼ぶ前に、保存した出力がないという失敗で止まり、キャッシュが残る（`internal/pipeline/pipeline.go:100-108`、`internal/writer/writer.go:404-411`、`internal/job/job.go:142-143`）。`--keep-cache` は、保存した出力が残っていて実行が成功したときにも、キャッシュを残すために付ける。手順 1 のコミットの `transcriptChars` と `lengthTierFor` に、取得した字幕を CLI と同じ読み方で渡し、字幕の字数と、見込みの区分が選ばれることを、課金の前に確かめる。別の手段で数えると、CLI が実際に選ぶ区分とずれうるためである。そのための一時的なコードの形は実装計画書で決める。動画の URL・長さ・字幕の字数・区分と、確定した期待する形式・主な論点は、生成の前に評価記録へ書いてコミットする（AC-14）。
 3.  **承認:** 呼び出しの回数の見込みと費用の上限（USD）を示して、人の承認を得る。費用が上限に達したら止め、改めて尋ねる。
 4.  **実行:** 2 本の動画を 2 回ずつ、1 つずつ順に実行する。環境変数は本番の構成だけとし、どの実行にも `--keep-cache` を付ける。`--artifacts` には記事 1 本ごとに新しいディレクトリを、`--out` には CLI の呼び出しごとに新しいパスを渡す。どちらもリポジトリとキャッシュの外に置く。
 5.  **記録:** 工程ごとの出力のトークン数・実時間・推定コストと、生成の直後と最終の本文の字数、警告の有無を書く（AC-15）。本文の字数は、工程ごとの `--out` の記事を `docs/tasks/0008_column_prompt/check_article.py` で数える。
@@ -535,7 +535,7 @@ flowchart TD
 
 ### 7.3. 統合テスト
 
--   **2 つの入口:** 同じ長い字幕を、CLI の経路と `internal/extjob` の `Run` に fake の LLM で通し、警告の上限が同じになることを確かめる（AC-03・AC-11）。
+-   **2 つの入口:** 同じ長い字幕を、CLI の経路と `internal/extjob` の `Run` に fake の LLM で通し、どちらの警告も、本文の字数と、その字幕の区分の上限（区分 2 なら 6,000、区分 3 なら 8,000）を示すことを確かめる（AC-03・AC-11）。上限が同じことだけを比べると、両方が区分 1 の上限のままでも通ってしまう。区分 2・3 の値を使うので、段階 2 で加える。
 -   **WASM:** `make wasm-check` で、記事生成モジュールのビルドを確かめる。
 -   **実 API:** 自動のテストでは呼ばない。区分 2・3 の記事の質は §6.2 の評価で確かめる。
 
