@@ -289,9 +289,8 @@ func TestFetchFields(t *testing.T) {
 	}
 }
 
-// TestFetchMissingMember checks that a required member the answer lacks is not
-// read as its zero value. A member that may be null, such as an author or a
-// line, is not required.
+// TestFetchMissingMember checks that the members below stop the fetch when the
+// answer lacks them, instead of being read as zero values.
 func TestFetchMissingMember(t *testing.T) {
 	repo := newTestRepo(t)
 	at := func(o any, keys ...string) object {
