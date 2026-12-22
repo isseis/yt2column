@@ -64,7 +64,7 @@
 
 | 場所 | 今あるもの | 本書での扱い |
 |---|---|---|
-| `.claude/commands/_lib/task-pr-handoff.md:243-499` | Part B。step 2.6（`:271`）、step 3（`:293`）、step 4（`:490`）、step 5（`:494`）、step 6（`:498`） | step 2.8・step 3 の追加・step 4.5 を足し、step 5・6 を流れの後に移す（ステップ 2-2） |
+| `.claude/commands/_lib/task-pr-handoff.md:243-499` | Part B。step 2.6（`:271`。その 1 と 3 は `continue to step 3` で終わる。`:275`・`:288`）、step 3（`:293`）、step 4（`:490`）、step 5（`:494`）、step 6（`:498`） | step 2.8・step 3 の追加・step 4.5 を足し、step 2.6 の 1 と 3 の行き先を step 2.8 に直し、step 5・6 を流れの後に移す（ステップ 2-2） |
 | `.claude/commands/_lib/task-pr-handoff.md:75` | 「Authorization」 | (A)・(B) の操作を足す |
 | `.claude/commands/_lib/task-pr-handoff.md:15-20`・`:26-32`・`:499` | 冒頭の、Part B はローカルの CLI レビューを走らせないという文、作成コマンドはレビューを待たないという文、step 6 の「PR レビューを待たずに止まる」 | (A) の待機と修正と、AC-14 の例外に合わせて書き直す（ステップ 2-2） |
 | `.claude/commands/runplan.md:302` 付近 | `/runplan` は PR を開いて止まる、という記述 | (A) のときに待って処理することを足す（ステップ 2-3） |
@@ -74,6 +74,7 @@
 | `.claude/commands/runpr.md:2033-2034` | 依頼のコメントを投稿してよいのは step 4 だけ、という文 | 投稿してよい場所に `_lib/pr-review-request.md` を足す。`runpr.md` のほかの文は変えない |
 | `.claude/commands/_context.md:466`・`:467`・`:471` | 「Rejected mentions」「Guard tool」の行、「PR reviewers」の説明文 | (A) の手順を足す |
 | `.claude/commands/fixpr.md:168-176` | 「Convergence policy」の、依頼するのは `runpr.md` の step 4 だけ、という文 | 作成コマンドの (A) を足す |
+| `.claude/commands/_lib/harness.md:261-279` | 「OpenCode Fallback Rules」の 8。エスカレーションの判定の項は `/runpr` の使い方だけを述べる | 作成コマンドでは `<WORKER>` を `not-run` として (B) になることを足す（ステップ 2-5） |
 | `internal/devguard/review_mention_docs_test.go:60`・`:167`・`:260` | `postingSections`、`TestPostingPathsCheckMention`、`TestPostingCommandsInventory`（依頼の投稿は 1 か所だけ） | 設計 7.3 のとおり広げる（ステップ 2-6） |
 | `internal/devguard/review_records_test.go:32`・`:170`・`:203`・`:268`・`:372` | `TestDecideToolCallForm`・`TestReviewRecordsCallSite`・`TestRecordLinePrefixesDistinct`・`TestRecordCommitsCheckMention`・`TestFixprRouteCallSite` | 前の 4 つを広げる。`TestFixprRouteCallSite` は変えない |
 | `internal/devguard/local_cli_callers_test.go:245` | `TestLocalCLIReviewCallers` | 呼び出し元を足す |
@@ -254,7 +255,7 @@
 
 **変更するファイル:** `docs/dev/adr/0013-review-setup.md`、`docs/dev/adr/0015-untrusted-review-threads.md`、`docs/dev/adr/0055-harness-independent-commands.md`、`docs/dev/guides/review_system.md`
 
--   [ ] ADR-0055 の食い違いの文（`:76`）を消す。ADR-0013 の文（`:181`）から `harness.md` と 2 つのアダプタを外す。`fixpr.md` と `local-cli-review.md` は、呼び出し元の表と「Convergence policy」が PR-3 まで残るので外さない。ADR-0015 の文（`:96`）から「`fixpr.md` には作成コマンドの宣言がない」を外す。どれも編集上の訂正として記録する（1.2 の 7 つ目）。
+-   [ ] ADR-0055 の食い違いの文（`:76`）を消す。ADR-0013 の文（`:181`）から 2 つのアダプタを外す。`harness.md` は「OpenCode Fallback Rules」の 8 を PR-3 で直す（ステップ 2-5）ので外さない。`fixpr.md` と `local-cli-review.md` も、呼び出し元の表と「Convergence policy」が PR-3 まで残るので外さない。ADR-0015 の文（`:96`）から「`fixpr.md` には作成コマンドの宣言がない」を外す。どれも編集上の訂正として記録する（1.2 の 7 つ目）。
 -   [ ] `review_system.md` の 2.7 の役割の表の `high` の行に、Antigravity では役割 `high` のサブエージェントでファイルを直すエージェントを起動できないことを足す（本書を最新に保つ決まり）。ほかに PR-2 の変更で正しくなくなる記述がないかを、全体像の水準の事実の一覧（`:16-24`）に沿って読む。
 -   [ ] グリーンゲートと `make doc-guard` を通す。
 -   [ ] PR-2 の説明に、宣言を与える `_lib/pr-review-request.md` は PR-3 で足すので宣言付きの実行はまだ起きないこと、Phase 6 の残す規則と数え方だけはマージした時からすべての `/fixpr` に効くことを書く。
@@ -308,7 +309,7 @@
 
 **変更するファイル:** `.claude/commands/_lib/task-pr-handoff.md`
 
--   [ ] step 2.6 の後に step 2.8 を足す。`_lib/pr-review-request.md` の要否の判定を走らせ、出力の 2 行目で `R` を `git commit --allow-empty` で作り、`R` の親がちょうど 1 つで `D` であること、ツリーが `D` と同じであることを確かめて `D` を `R` に置き換える。確かめが通らないときと判定で止まるときは、push せずに止まる（設計 3.1、AC-01・AC-03）。
+-   [ ] step 2.6 の後に step 2.8 を足す。`_lib/pr-review-request.md` の要否の判定を走らせ、出力の 2 行目で `R` を `git commit --allow-empty` で作り、`R` の親がちょうど 1 つで `D` であること、ツリーが `D` と同じであることを確かめて `D` を `R` に置き換える。確かめが通らないときと判定で止まるときは、push せずに止まる（設計 3.1、AC-01・AC-03）。step 2.6 の 1 と 3（`:275`・`:288`）の「continue to step 3」を、step 2.8 へ進む形に直す（直さないと、`VALID` のときに step 2.8 を飛ばして step 3 へ進む）。
 -   [ ] step 3 に、step 2.8 を走らせた実行では、push の直前に `HEAD` が `R` と違えば今の立て直しをせずに止まる規則を足す。PR の本文の最後に要否の判定の節を置くこと（step 2.8 を走らせた実行だけ）、「push の直前の判定」の行には step 2.6 が返したコミットを書くことを足す（設計 3.1）。
 -   [ ] step 4 の後に step 4.5 を足し、`_lib/pr-review-request.md` の (A)・(B) の手順を呼ぶ。step 5 の知らせと step 6 の報告を、step 4.5 が止まらずに終わった後に移す。止まったときは、`_lib/pr-review-request.md` の報告をする（AC-02）。
 -   [ ] 冒頭の、Part B はローカルの CLI レビューを走らせないという文（`:15-20`）、作成コマンドはレビューを待たないという文（`:26-32`）、step 6 の「PR レビューを待たずに止まる」（`:499`）を、(A) の待機と処理と AC-14 の例外に合わせて書き直す。
@@ -496,7 +497,7 @@ PR-3 は PR-1 が `main` に入った後に作る。PR の番号の順に進め�
 | AC-05 | test | `rd_test` に足す、同じ `skip` の答えと、中身のないコミットだけの範囲での `request` の答えが、`<SIDE>` が `heavy` でも `light` でも (C) になるテスト | 1-1・1-2 |
 | AC-06 | test + manual | `rd_test` に足す表の各行のテスト（`criterion-4`・`seen`・`unseen`・`skip` の行、行の順、`<PLAN>` と `<SIDE>` の受け渡し、数える段の失敗と、その前の失敗）。ビルドの失敗で止まることは、`_lib/pr-review-request.md` の読み方を PR-3 のレビューで読む | 1-1・1-2・2-1 |
 | AC-07 | test + manual | `rd_test` に足す `not-run`・`malformed`・`inconsistent`・`ask` の行と答えの形のテスト、`<MODEL>` が当たらないときのテスト、行の順のテスト。`<WORKER>` を `pinned-worker` の結果から宣言することは PR-3 のレビューで読む | 1-1・1-2・2-1 |
-| AC-08 | test + manual | `rd_test` の `not-run` の行のテスト。OpenCode で `<WORKER>` が `not-run` になることは、`harness.md` の OpenCode の規則と `_lib/pr-review-request.md` を PR-3 のレビューで読む | 1-2・2-1 |
+| AC-08 | test + manual | `rd_test` の `not-run` の行のテスト。OpenCode で `<WORKER>` が `not-run` になることは、`harness.md` の OpenCode の規則と `_lib/pr-review-request.md` を PR-3 のレビューで読む | 1-2・2-1・2-5 |
 | AC-09 | manual | 状態の確かめを「Procedure」のとおりに行い、違いで止まることを PR-3 のレビューで読む | 2-1 |
 | AC-10 | static + manual | `dg/fixpr_docs_test.go::TestFixprguardCallSites`・`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`（`pr-state` の呼び出しの形）。確かめる項目と読み方が `runpr.md` の規則を引くことは PR-3 のレビューで読む | 2-1・2-6 |
 | AC-11 | static + manual | `dg/review_mention_docs_test.go::TestPostingCommandsInventory`（依頼の投稿は `Post request` だけを本文とし、決まった 2 か所だけにある）。`waiting` のときに投稿しないことは PR-3 のレビューで読む | 2-1・2-6 |
