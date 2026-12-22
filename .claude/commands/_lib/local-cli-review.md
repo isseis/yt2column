@@ -257,7 +257,8 @@ section only when the caller passes FIXER.
      and `fixpr.md`, "Shared rules", in full, and to triage every finding
      and fix by them;
    - that it makes no decision change, no change an R1-R5 rule answers with a
-     status set back to `draft` or a handoff item, and no change excluded by
+     status set back to `draft` or a handoff item, and, in a task whose
+     process record is `simple`, no change excluded by
      `docs/dev/conventions/requirements_process.md`, "Simple Process"
      ("Excluded changes"): it leaves such a finding unfixed and returns it as
      `unclear` with that reason, because nobody has approved the change and
@@ -281,12 +282,15 @@ section only when the caller passes FIXER.
    Write a correction line only for a correction that step 5's rules make
    one, checked by this session against the change in the work tree and
    `refs/remotes/origin/main`.
-4. **HEAD.** Before the build checks, confirm that `git rev-parse HEAD` is
-   still HEAD1 (with GUARD, right after a GUARD); otherwise stop as item 5
-   says. Read the changes with `git diff` and `git status --porcelain`, and
-   when one is of a kind item 1 forbids, stop as item 5 says. Make one commit
-   for all the fixes: stage by name the paths the status listed (and
-   `README.en.md` when the README sync changed it), and list them in SUMMARY.
+4. **Check, then stage.** Do this after each run of the agent, before the
+   build checks, and once more after the last build check and README sync,
+   right before staging (with GUARD, right after a GUARD each time): confirm
+   that `git rev-parse HEAD` is still HEAD1, read `git diff` and
+   `git status --porcelain --untracked-files=all`, and read each untracked
+   file the status lists. When HEAD moved, or a change is of a kind item 1
+   forbids, stop as item 5 says. Then, with GUARD, run GUARD again, stage by
+   name exactly the paths the last status listed, make one commit for all
+   the fixes, and list the paths in SUMMARY.
 5. **A build check that fails.** Launch the agent once more in the same form,
    with the failed target and its output as data and the same prohibitions,
    to fix the failure. When the build checks still fail, stop this procedure
