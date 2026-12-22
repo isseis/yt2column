@@ -358,6 +358,15 @@ no row names is a stop.
 | `_lib/local-cli-review.md` stopped | Stop |
 | `review-begin`, `review-check`, or `review-push` stopped | Stop, but while handing over, as "A failure while handing over" says |
 
+**No git after a guard stop.** After `review-begin`, `review-check`, or
+`review-push` stops, or `/fixpr` or `_lib/local-cli-review.md` stops on the
+guard tool, run no further git, while handing over too: the configuration or
+the hooks may have been changed. Record each commit ID when the commit is made
+or pushed, list the commits in the report from those IDs alone, and say what
+is not known. `fixprguard append-pr`
+is still run: it writes only the paragraph, and a paragraph it could not write
+goes in the report.
+
 ### Handing over
 
 The PR goes to the human as it is: no request again, no change to (B), and no
@@ -381,13 +390,6 @@ in the report:
 `review-push` stops while handing over, keep handing over: say in the report
 and in the outcome paragraph that the outcome record could not be written, and
 list a commit left only in the local branch.
-
-**No git after a guard stop.** After `review-begin`, `review-check`, or
-`review-push` stops, or `/fixpr` or `_lib/local-cli-review.md` stops on the
-guard tool, run no further git, while handing over too: the configuration or
-the hooks may have been changed. Record each commit ID when the commit is made
-or pushed, list the commits in the report from those IDs alone, and say what
-is not known.
 
 ### Stopping
 
@@ -449,7 +451,8 @@ head past the review's completion for nothing.
    When the check does not pass and the message holds lines the local CLI
    review returned, remove from them what `_lib/local-cli-review.md` step 7,
    "Mention check", removes with FIXER, list each removed text in the report as
-   not recorded, and run the check once more. When it still does not pass, make
+   not recorded, and run the check once more. Removing them is not rewriting
+   the text to get past the check. When it still does not pass, make
    no commit, and go on as when `review-check` stops.
 3. **The commit.** Run the check from ROOT, and only when it exits `0`, commit:
 

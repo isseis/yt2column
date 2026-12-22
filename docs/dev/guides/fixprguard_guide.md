@@ -1160,7 +1160,7 @@ find . -path ./.git -prune -o -type l -print | LC_ALL=C sed 's/\^/^^/g' | LC_ALL
 
 `/runpr` のマージの前のクロスチェック（`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）が止まったとき、または `/runpr` が手順 3 の初めに push していないコミットで止まったときは、利用者が次の手順で、作業ツリーとブランチをリモートのブランチの状態に戻してから、`/runpr` をもう一度走らせる。次の実行は、マージの前のクロスチェックを始めから走らせ直す。どの場合も、手で `git push` せず、`/fixpr` も走らせない。`/fixpr` の `begin` は、HEAD がリモートのブランチより進んでいても基準値を取るので、残ったコミットを Phase 4 の push に含めてしまう。
 
-作成コマンドが、自分で依頼した手動の PR レビューの後の `review-begin`・`review-check`・`review-push` で止まったとき（`.claude/commands/_lib/pr-review-request.md`）も、同じ手順で戻す。作成コマンドは走らせ直さず、戻した後に PR をレビューして `/runpr` を走らせる。
+作成コマンドが、自分で依頼した手動の PR レビューの後の `review-begin`・`review-check`・`review-push` か、`/fixpr` の修正に対するローカルの CLI レビューで止まったとき（`.claude/commands/_lib/pr-review-request.md`）も、同じ手順で戻す。作成コマンドは走らせ直さず、戻した後に PR をレビューして `/runpr` を走らせる。
 
 この手順が当てはまるのは、次の場合である。
 

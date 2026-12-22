@@ -611,12 +611,13 @@ func prStateReadSets(section string) []string {
 // TestFixprPhase6CountedLinesWritten: the review decision heading and the
 // outcome paragraph's opening that fixpr.md Phase 6 counts, so a rewrite of
 // the description keeps them, are the ones pr-review-request.md has written:
-// each is written once there, as a code block line or a code span. A form changed on one side only
-// would make Phase 6 count nothing and let a rewrite drop the record.
+// each is written once there, as a code block line or a code span. A form
+// changed on one side only would make Phase 6 count nothing and let a rewrite
+// drop the record. TestFixprPhase6CountFilter runs the counts themselves on
+// lines made from the same two constants.
 func TestFixprPhase6CountedLinesWritten(t *testing.T) {
 	t.Parallel()
 	doc := doctestutil.ReadDoc(t, prReviewRequestPath)
-	greps := countGrepCommand.FindAllStringSubmatch(doctestutil.RequireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase6), -1)
 	for _, tc := range []struct{ heading, opener string }{
 		{requestDecisionSection, decisionHeading},
 		{requestAppend, outcomeOpener},
@@ -630,20 +631,6 @@ func TestFixprPhase6CountedLinesWritten(t *testing.T) {
 		}
 		if len(written) != 1 {
 			t.Errorf("pr-review-request.md %q writes %d lines starting %q, want 1", tc.heading, len(written), tc.opener)
-			continue
-		}
-		counted := 0
-		for _, grep := range greps {
-			cmd := exec.Command("grep", "-c", grep[1])
-			cmd.Stdin = strings.NewReader(written[0] + "\n")
-			// grep exits 1 for a count of 0, so only its output is judged.
-			out, _ := cmd.Output()
-			if strings.TrimSpace(string(out)) == "1" {
-				counted++
-			}
-		}
-		if counted != 1 {
-			t.Errorf("%d of fixpr.md Phase 6's counts match the written line %q, want 1", counted, written[0])
 		}
 	}
 }
@@ -1339,7 +1326,7 @@ func TestLocalCLIReviewGuard(t *testing.T) {
 			t.Errorf("local-cli-review.md step %d does not say %q", tc.step, tc.point)
 		}
 	}
-	// The value passed runs from the GUARD item to the end of its code block.
+	// The GUARD item's call is the only code block line in the rest of its section.
 	call := doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestLocalCLI)
 	_, after, ok := strings.Cut(call, "- **GUARD** = this call:")
 	lines, _ := doctestutil.CodeTexts(after)

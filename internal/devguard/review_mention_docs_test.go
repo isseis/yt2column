@@ -189,6 +189,21 @@ func TestMentionsOnlyInAllowedRows(t *testing.T) {
 	}
 }
 
+// requireMentionCheck fails the test unless the first sentence after the
+// section's "**Mention check.**" label holds mentionCheckCommand.
+func requireMentionCheck(t *testing.T, name, section string) {
+	t.Helper()
+	const label = "**Mention check.**"
+	_, rest, found := strings.Cut(flat(section), label)
+	if !found {
+		t.Errorf("%s has no %s", name, label)
+		return
+	}
+	if sentence, _, _ := strings.Cut(rest, ". "); !strings.Contains(sentence, mentionCheckCommand) {
+		t.Errorf("%s %s does not run %s: %q", name, label, mentionCheckCommand, sentence)
+	}
+}
+
 // TestPostingPathsCheckMention checks that each section that posts text to
 // GitHub runs the mention check's command: the first sentence after its
 // "**Mention check.**" label holds mentionCheckCommand. It also checks that
@@ -197,16 +212,9 @@ func TestMentionsOnlyInAllowedRows(t *testing.T) {
 // before the check is TestPostingCommandsInventory's to judge.
 func TestPostingPathsCheckMention(t *testing.T) {
 	t.Parallel()
-	const label = "**Mention check.**"
 	for _, ps := range postingSections {
 		t.Run(ps.name, func(t *testing.T) {
-			_, rest, found := strings.Cut(flat(ps.section(t, doctestutil.ReadDoc(t, ps.path))), label)
-			if !found {
-				t.Fatalf("%s has no %s", ps.name, label)
-			}
-			if sentence, _, _ := strings.Cut(rest, ". "); !strings.Contains(sentence, mentionCheckCommand) {
-				t.Errorf("%s %s does not run %s: %q", ps.name, label, mentionCheckCommand, sentence)
-			}
+			requireMentionCheck(t, ps.name, ps.section(t, doctestutil.ReadDoc(t, ps.path)))
 		})
 	}
 	t.Run("context_placeholder_definitions", func(t *testing.T) {

@@ -22,9 +22,12 @@ worktree's state that a review run compares before and after a worker
 (`docs/dev/conventions/dev_tools.md`, "Kinds of tools"): nobody installs it,
 and it has no protocol number. A procedure builds and runs it, at every call,
 from the commit `refs/remotes/origin/main` resolves to, through that commit's
-launcher script `.claude/commands/_lib/decide-launcher.sh`. The one
-exception is the state check: its calls after the first of a review run use
-the commit the first call resolved ("The state check call").
+launcher script `.claude/commands/_lib/decide-launcher.sh`. There are two
+exceptions, because a worker that ran could have moved that ref. The state
+check's calls after the first of a review run use the commit the first call
+resolved ("The state check call"). `review-records request-decision` uses the
+commit resolved before its worker ran (`_lib/pr-review-request.md`, "The
+decision").
 
 This file is the one place that gives the form of the call, the run
 identifier, and the reading of a build failure, and, for `worktree-state`,
@@ -44,7 +47,8 @@ bash <launcher> --run <command-run> <origin-main-commit> <subcommand> <argument>
 ```
 
 - `<origin-main-commit>` is the full commit ID the first line printed; the
-  second and third lines take the same value. `--no-replace-objects` keeps a
+  second and third lines take the same value, but for the two exceptions
+  above. `--no-replace-objects` keeps a
   replace ref from substituting another launcher.
 - `<launcher>` is a new file in the scratchpad (the `scratchpad` operation of
   `_lib/harness.md`), outside the work tree.

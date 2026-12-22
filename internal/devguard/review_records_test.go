@@ -276,7 +276,9 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 // holding a cross-check, merge check, high-model review, or manual PR review
 // line runs the mention check first: it holds the check's command or names
 // local-cli-review.md step 7's "Mention check". Such a line carries the
-// session's summaries of findings, which may hold the mention.
+// session's summaries of findings, which may hold the mention. A section that
+// runs the check itself must hold the command at its "**Mention check.**"
+// label: it may name step 7 for another reason, so naming it proves nothing.
 func TestRecordCommitsCheckMention(t *testing.T) {
 	t.Parallel()
 	runplan := doctestutil.ReadDoc(t, runplanPath)
@@ -296,8 +298,6 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 		{"cross-check-review.md \"Entry 5: merge gate\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, mergeGateEntry)},
 		{"cross-check-review.md \"The handoff stop\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, "## The handoff stop")},
 		{"high-review.md \"Record lines\"", doctestutil.RequireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")},
-		{"task-pr-handoff.md Part B step 2.8", handoffStep28(t, doctestutil.ReadDoc(t, handoffPath))},
-		{"pr-review-request.md \"The outcome commit\"", doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestOutcomeCommit)},
 	} {
 		text := flat(site.text)
 		if text == "" {
@@ -308,6 +308,9 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 			t.Errorf("%s neither runs %s nor names %s", site.name, mentionCheckCommand, mentionCheckReference)
 		}
 	}
+	requireMentionCheck(t, "task-pr-handoff.md Part B step 2.8", handoffStep28(t, doctestutil.ReadDoc(t, handoffPath)))
+	requireMentionCheck(t, "pr-review-request.md \"The outcome commit\"",
+		doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestOutcomeCommit))
 }
 
 // runplanStep77 and runplanB1 find runplan.md's step 7.7 and the B1 item of
