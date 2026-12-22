@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-21 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-22 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -554,3 +554,7 @@ Diff record (AC-04・AC-31・AC-32):
 -   PR-3 を開くときに、(B) の問いが chief に「質問で停止」として現れることを、人が観察する（1.2 の 2 つ目）。
 -   PR-3 のマージの後、作成コマンドの判定が (A) になった最初の PR で、人が (A) の全体（依頼、待機、作成コマンドの宣言付きの `/fixpr`、依頼の結果の記録のコミット、追記）を観察する（設計 7.4）。その PR は、確かめの手順の定義の一致の対象のファイルを変えないものに限る。人が実地の確かめの issue を作り、上の観察の結果を記録する。
 -   タスクの最後の PR のマージの後、issue #1233 は開いたまま残るので、`/runpr` の案内に従って閉じる。
+
+## 変更履歴
+
+- 2026-12-22 承認（isseis、#1456）
