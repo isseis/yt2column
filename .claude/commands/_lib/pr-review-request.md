@@ -87,6 +87,10 @@ The table that turns them into a result is in the decision tool
    bash <launcher> --run <command-run> <origin-main-commit> review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>
    ```
 
+   In the second and third lines, use the commit item 1 printed, even when the
+   first line now prints another: the worker ran in between and could have
+   moved the ref.
+
    On exit `0`, standard output has exactly two lines:
    - line 1, `<result> <cause>`: the result is `A`, `B`, or `C`; keep both
      values as they are;
@@ -293,10 +297,15 @@ model that fixes, and says whether it can be launched.
 - It ended because its agents could not be launched, or an agent could not be
   launched later and no change is left in the work tree: the outcome is
   `not-processed`, with its reason. Hand over.
-- It finished its round: the outcome is `completed`. Unresolved threads it
+- It finished its round, or it ended in its Phase 1 with nothing to process
+  (`processCount` `0`): the outcome is `completed`. Unresolved threads it
   left (`deferred`, untrusted, and the like) do not change that; the report
   lists them.
 - Any other end is a stop ("Stop or hand over").
+
+When the outcome is `completed`, go on in this order: the local CLI review of
+the fixes, the outcome commit, and the appended paragraphs, each only when its
+section says so; then go on with Part B (its steps 5 and 6).
 
 ### The local CLI review of the fixes
 
@@ -345,7 +354,7 @@ no row names is a stop.
 | `wait-limit`, `limit` `request-absent` | Hand over: `request-absent` |
 | `wait-limit`, another `limit` | Stop |
 | A `wait` call failed (its time limit, its output's shape, a `returned` that is not in this table) | Stop |
-| `/fixpr` stopped: a stop of the guard tool, no certainty about the declaration, a failed push, or any other stop | Stop |
+| `/fixpr` stopped: a stop of the guard tool, no certainty about the declaration, a failed push, or any other end "The threads" does not name | Stop |
 | `_lib/local-cli-review.md` stopped | Stop |
 | `review-begin`, `review-check`, or `review-push` stopped | Stop, but while handing over, as "A failure while handing over" says |
 
@@ -359,7 +368,9 @@ in the report:
 - that the review did not complete, or that its threads were not processed, or
   that it was not requested, and the outcome's kind and reason;
 - the request comment's URL, when one was posted;
-- that the human can request the review in the merge question of `/runpr`;
+- for `not-processed`, that `/runpr` processes the unresolved threads; for
+  every other outcome, that the human can request the review in the merge
+  question of `/runpr`;
 - for `call-failed`, `limitItem` and `limitProfile`; when `limitItem` is
   `mentions`, that the mentions by other accounts could not be checked for
   about fifteen minutes;
@@ -370,6 +381,13 @@ in the report:
 `review-push` stops while handing over, keep handing over: say in the report
 and in the outcome paragraph that the outcome record could not be written, and
 list a commit left only in the local branch.
+
+**No git after a guard stop.** After `review-begin`, `review-check`, or
+`review-push` stops, or `/fixpr` or `_lib/local-cli-review.md` stops on the
+guard tool, run no further git, while handing over too: the configuration or
+the hooks may have been changed. Record each commit ID when the commit is made
+or pushed, list the commits in the report from those IDs alone, and say what
+is not known.
 
 ### Stopping
 
@@ -428,8 +446,11 @@ head past the review's completion for nothing.
    message file. Commit only when it exits `1`: exit code `0` means the text
    contains a rejected mention, and any other code means the check failed. Never
    rewrite the text to get past the check.
-   When the check does not pass, make no commit, and go on as when
-   `review-check` stops.
+   When the check does not pass and the message holds lines the local CLI
+   review returned, remove from them what `_lib/local-cli-review.md` step 7,
+   "Mention check", removes with FIXER, list each removed text in the report as
+   not recorded, and run the check once more. When it still does not pass, make
+   no commit, and go on as when `review-check` stops.
 3. **The commit.** Run the check from ROOT, and only when it exits `0`, commit:
 
    ```bash

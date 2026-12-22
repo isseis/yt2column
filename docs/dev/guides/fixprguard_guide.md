@@ -1165,6 +1165,7 @@ find . -path ./.git -prune -o -type l -print | LC_ALL=C sed 's/\^/^^/g' | LC_ALL
 この手順が当てはまるのは、次の場合である。
 
 - `review-check` が止まり、修正が未コミットのまま残った。次の `/runpr` は、未コミットの変更で `review-begin` が止まる。
+- 作成コマンドの、`/fixpr` の修正に対するローカルの CLI レビューが止まり、修正が未コミット（ステージ済みを含む）のまま、または push していないコミットとして残った。
 - `review-push` が規則の名前 `push` で止まり、push が届いたか分からない（8 章の `git-failed`）。ローカルの追跡ブランチは古いままのことがあるので、それを戻す先にしない。
 - `review-check` か `review-push` が `line-too-long` で止まった（基準値の commit より後の commit が 33 個以上ある）。
 - `/runpr` が、push していないコミットがある、またはリモートのブランチと分かれていることで止まった。

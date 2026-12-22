@@ -289,7 +289,7 @@ flowchart TD
 
 ### 1.3. PR を作成してからマージするまで（`/runpr`・`/fixpr`）
 
-人が PR をレビューしてから `/runpr` を走らせる。作成コマンドが依頼した手動の PR レビュー（1.5）は、その前に済んでいる。PR のない単独の変更では、`/runpr` が、ブランチ全体のローカルの CLI レビュー（1 回の試行）と README の同期を経て PR を作る。ローカルの CLI が見なかったコミットは、PR の説明に挙げるだけで、見直さない。`/runpr` は手動の PR レビューとレビューのスレッドを待ち、スレッドを `/fixpr` で片付け、CI を待つ。`/fixpr` の修正をその場で見るレビューはない。CI が通った後、最後の手動の PR レビューの後に未レビューの変更があれば、マージの前のクロスチェックが、記録から「見た」と分からないコミットを見る。マージの前のクロスチェックは 1 回の `/runpr` で最大 1 回走り、その修正と記録を push した後、新しい head で CI とスレッドを確かめ直す。その後、エスカレーションの判定がマージの質問の勧めを決める。`/runpr` の中では、手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。PR を作成した後、`/runpr` の前に、利用者は `/relayreview` で、別のサービスのレビュアーに追加のレビューを頼める（受け渡しのレビュー。3.10）。
+人が PR をレビューしてから `/runpr` を走らせる。作成コマンドが依頼した手動の PR レビュー（1.5）は、ふつうはその前に済んでいる。作成コマンドが止まったときや、スレッドを片付けずに渡したときは、`/runpr` が完了を待ち、残ったスレッドを片付ける。PR のない単独の変更では、`/runpr` が、ブランチ全体のローカルの CLI レビュー（1 回の試行）と README の同期を経て PR を作る。ローカルの CLI が見なかったコミットは、PR の説明に挙げるだけで、見直さない。`/runpr` は手動の PR レビューとレビューのスレッドを待ち、スレッドを `/fixpr` で片付け、CI を待つ。`/fixpr` の修正をその場で見るレビューはない。CI が通った後、最後の手動の PR レビューの後に未レビューの変更があれば、マージの前のクロスチェックが、記録から「見た」と分からないコミットを見る。マージの前のクロスチェックは 1 回の `/runpr` で最大 1 回走り、その修正と記録を push した後、新しい head で CI とスレッドを確かめ直す。その後、エスカレーションの判定がマージの質問の勧めを決める。`/runpr` の中では、手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。PR を作成した後、`/runpr` の前に、利用者は `/relayreview` で、別のサービスのレビュアーに追加のレビューを頼める（受け渡しのレビュー。3.10）。
 
 ```mermaid
 flowchart TD
@@ -508,10 +508,13 @@ flowchart TD
     FIX("作成コマンドの宣言付きの<br>/fixpr（振り分けが指す役割）")
     CLIQ{"/runplan で、<br>修正があるか"}
     CLI["修正だけの<br>ローカルの CLI レビュー"]
-    OUT("依頼の結果の記録と<br>PR の説明への追記")
+    OUT("PR の説明への追記<br>（修正があるときと、完了せずに<br>渡すときなどは、結果の<br>記録のコミットも）")
     HAND((("人に渡す")))
     STOP1((("止まる")))
     STOP2((("止まる")))
+    STOP3((("止まる")))
+    STOP4((("止まる")))
+    STOP5((("止まる")))
 
     START --> WORKER
     WORKER --> DEC
@@ -536,10 +539,13 @@ flowchart TD
     OUT --> HAND
     PRE -->|"通らない"| STOP1
     FIX --> STOP2
+    DEC --> STOP3
+    MAN --> STOP4
+    CLI --> STOP5
 
     class START,HAND neutral
     class ASK human
-    class STOP1,STOP2 stopnode
+    class STOP1,STOP2,STOP3,STOP4,STOP5 stopnode
     class WORKER,FIX agent
     class MAN,CLI external
     class DEC,REC,RES,PRE,DEF,CLIQ,OUT determ
@@ -557,7 +563,7 @@ flowchart TD
     class L3 external
     class L4 determ
     class L5,L6,L7 neutral
-    linkStyle 21,22 stroke:#bbbbbb,stroke-width:1px;
+    linkStyle 21,22,23,24,25 stroke:#bbbbbb,stroke-width:1px;
 ```
 
 -   **依頼は 1 回だけ:** 1 回の実行で依頼するのは多くても 1 回で、修正の後に頼み直さない。完了しなかったときも頼み直さず、手動の PR レビューなしで人に渡す。人は `/runpr` のマージの質問で依頼できる。
@@ -565,7 +571,7 @@ flowchart TD
 -   **確かめの手順の定義を変える PR:** `/fixpr` やその守りの手順書、指示ファイル、ハーネスの設定を変える PR では、人がまだ読んでいない手順で信頼しないスレッドを扱わないよう、スレッドを片付けずに人に渡す。
 -   **ローカルの CLI レビュー:** 走るのは `/runplan` だけで、見るのは `/fixpr` の修正だけである。タスク文書の PR では走らない。
 -   **対象にしないもの:** `/fixpr` を単独で走らせたときと、`/runpr` が単独の変更で作る PR では、判定しない。
--   **止まる箇所:** 判定のツールの失敗とワーカーの前後の状態の違いは PR を開く前に、依頼の前の確かめ、待つ間のほかの人の書き込み、`/fixpr` の守りの停止は PR を開いた後に止まる。
+-   **止まる箇所:** 判定のツールの失敗とワーカーの前後の状態の違いは PR を開く前に、依頼の前の確かめ、待つ間のほかの人の書き込み、`/fixpr` の守りの停止、修正のローカルの CLI レビューの停止は PR を開いた後に止まる。
 -   **正本:** [pr-review-request.md](../../../.claude/commands/_lib/pr-review-request.md)。
 
 ## 2. コマンド別のレビューの一覧
@@ -624,7 +630,6 @@ flowchart TD
 | push の直前（Part B の手順 2.6。[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | クロスチェックが見ていないコミット | クロスチェックのワーカー（単独の経路） | 4 つの基準 | クロスチェックが見ていないコミットがあるとき | PR の種類の側（重い側か軽い側） | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
 | チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | 確かめていないマージコミット | 上位モデルのワーカー（merge check） | マージで入った食い違いや古い参照 | 記録は有効で、確かめていないマージコミットだけが残るとき | `high` | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode ではなし（役割が走らない）） |
 | `README.md` の同期で英語版を訳した後（[mktrans.md](../../../.claude/commands/mktrans.md)） | `README.en.md` の訳 | サブエージェント | 抜け、原文にない付け足し、誤訳、用語の不統一、読みやすさ | `README.md` が変わり、`README.en.md` がそれとずれているとき。共通の引き渡しのほか、`/runplan`・`/fixpr`・`/crosscheck` と、`/runpr`（単独の変更で PR を作る前、PR のブランチに `main` を取り込んだとき、通常の進め方へ戻したとき、マージの前のクロスチェックの修正が `README.md` を変えたとき）も同じ下位の手順として走らせる | セッションのモデル | PR 作成前（PR を作成した後に走るとき、つまり `/fixpr`、PR のある `/runpr`、PR を作成した後の `/crosscheck` では PR 作成後） | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
-
 | push の直前の確かめの後（Part B の手順 2.8。[pr-review-request.md](../../../.claude/commands/_lib/pr-review-request.md)） | ブランチ全体（`main` との分岐点から） | 上位モデルのワーカー（エスカレーションのワーカー） | エスカレーションの判定と同じ 5 つの基準（`origin/main` の版で読む） | 毎回 | `high` | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode ではなし（役割が走らず、人に問う (B) になる）） |
 | PR を開いた直後（Part B の手順 4.5。[pr-review-request.md](../../../.claude/commands/_lib/pr-review-request.md)） | PR | 手動の PR レビュー（CodeRabbit だけ） | CodeRabbit の観点 | 要否の判定が (A) のときと、(B) で人が「頼む」と答えたとき。1 回の実行で多くても 1 回 | CodeRabbit | PR 作成後 | CodeRabbit の PR レビューの割り当て（利用者の PR レビュー全体で共有） |
 | その手動の PR レビューの指摘を `/fixpr` が直した後（[pr-review-request.md](../../../.claude/commands/_lib/pr-review-request.md)、[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | `/fixpr` の修正のコミットだけ | CodeRabbit CLI（指摘は、`/fixpr` と同じ役割のサブエージェントがトリアージして直す） | CodeRabbit の観点 | `/runplan` で、修正のコミットがあるとき。1 回の試行 | CodeRabbit | PR 作成後 | CodeRabbit CLI の割り当て |
