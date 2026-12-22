@@ -1,0 +1,616 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// Names of the files run writes: the results to commit, and the work lists.
+const (
+	summaryFile    = "summary.md"
+	perPRFile      = "per_pr.md"
+	unreadableFile = "unreadable.md"
+)
+
+// inputs identify what a run read. Every file run writes starts with them, so
+// files of two different runs can be told apart.
+type inputs struct {
+	Record        fetchRecord
+	ContextCommit string
+	Code          codeState
+	Judgments     string // SHA-256 of the judgment table
+	Leaks         string // SHA-256 of the leak table
+}
+
+// fileDigest returns the SHA-256 of a file's content.
+func fileDigest(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", &StopError{Rule: ErrInputRead, File: path}
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func (in inputs) lines() string {
+	code, changes := "none", "none"
+	if in.Code.Commit != "" {
+		code = in.Code.Commit
+	}
+	if in.Code.Digest != "" {
+		changes = "sha256 " + in.Code.Digest
+	}
+	var b strings.Builder
+	for _, line := range [][2]string{
+		{"Repository", in.Record.Repo},
+		{"Fetched PRs merged after", utc(in.Record.Since)},
+		{"Fetched at", utc(in.Record.FetchedAt)},
+		{"_context.md commit", in.ContextCommit},
+		{"Tally code commit", code},
+		{"Tally code changes after the commit", changes},
+		{"judgments.md", "sha256 " + in.Judgments},
+		{"leaks.md", "sha256 " + in.Leaks},
+	} {
+		b.WriteString("- " + line[0] + ": " + line[1] + "\n")
+	}
+	return b.String()
+}
+
+func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// prTally is what run reads of one PR.
+type prTally struct {
+	Number            int
+	Unexpected        bool
+	UnexpectedThreads int
+	Records           prRecords // with the findings of the threads added
+}
+
+// tallyPRs reads the records and threads of every PR of the store, in the
+// order of the PR numbers.
+func tallyPRs(ctx context.Context, git gitClient, roles roleReader, s store) ([]prTally, error) {
+	var tallies []prTally
+	for _, pr := range slices.SortedFunc(slices.Values(s.PRs), func(a, b prItem) int { return cmp.Compare(a.Number, b.Number) }) {
+		m := s.Files[pr.Number].Material
+		if m == nil {
+			tallies = append(tallies, prTally{Number: pr.Number, Unexpected: true})
+			continue
+		}
+		records, err := readRecords(roles, pr, *m)
+		if err != nil {
+			return nil, err
+		}
+		threads, unexpected, err := readThreads(ctx, git, s.Record.Owner, pr, *m)
+		if err != nil {
+			return nil, err
+		}
+		records.Findings = append(records.Findings, threads...)
+		tallies = append(tallies, prTally{Number: pr.Number, UnexpectedThreads: unexpected, Records: records})
+	}
+	return tallies, nil
+}
+
+// sourceRow is a row of the tables by source. The cross-check records made
+// after the PR was created have a row of their own.
+type sourceRow struct {
+	source        Source
+	afterCreation bool
+}
+
+func (r sourceRow) label() string {
+	if r.afterCreation {
+		return string(r.source) + " (after creation)"
+	}
+	return string(r.source)
+}
+
+// sourceRows are the rows in the order the output lists them.
+var sourceRows = []sourceRow{
+	{source: SourceSelf},
+	{source: SourceLocalCLI},
+	{source: SourceCrossCheck},
+	{source: SourceCrossCheck, afterCreation: true},
+	{source: SourceMergeGate},
+	{source: SourceMergeCheck},
+	{source: SourceHighReview},
+	{source: SourceRelay},
+	{source: SourcePRReview},
+	{source: SourceHuman},
+}
+
+// handlings are the columns of the outcomes, in the order of the output.
+var handlings = []Handling{HandlingFixed, HandlingRejected, HandlingDeferred, HandlingUnclear, HandlingInvalid, HandlingUnknown}
+
+// unrecorded holds, by source, the outcomes its material never tells. They are
+// shown as no-record, not as 0.
+var unrecorded = map[Source][]Handling{
+	SourceSelf:       handlings,
+	SourceLocalCLI:   {HandlingFixed, HandlingInvalid},
+	SourceHighReview: {HandlingFixed, HandlingUnclear, HandlingInvalid},
+	SourcePRReview:   {HandlingUnclear, HandlingInvalid},
+	SourceHuman:      {HandlingUnclear, HandlingInvalid},
+}
+
+// recordsRuns reports whether the material of s holds a record of each run.
+func recordsRuns(s Source) bool {
+	return s != SourceSelf && s != SourcePRReview && s != SourceHuman
+}
+
+// of returns the runs, findings, and counts of one row.
+func (r prRecords) of(row sourceRow) prRecords {
+	var part prRecords
+	for _, run := range r.Runs {
+		if run.Source == row.source && run.AfterCreation == row.afterCreation {
+			part.Runs = append(part.Runs, run)
+		}
+	}
+	for _, f := range r.Findings {
+		if f.Source == row.source && f.AfterCreation == row.afterCreation {
+			part.Findings = append(part.Findings, f)
+		}
+	}
+	for _, c := range r.Counts {
+		if c.Source == row.source && !row.afterCreation {
+			part.Counts = append(part.Counts, c)
+		}
+	}
+	return part
+}
+
+// withRole returns the runs and findings of one role.
+func (r prRecords) withRole(role Role) prRecords {
+	return prRecords{
+		Runs:     slices.DeleteFunc(slices.Clone(r.Runs), func(run ReviewRun) bool { return run.Role != role }),
+		Findings: slices.DeleteFunc(slices.Clone(r.Findings), func(f Finding) bool { return f.Role != role }),
+	}
+}
+
+func (r prRecords) state() RunState { return runState(r.Runs, r.Findings) }
+
+// runs counts the run records of one state.
+func (r prRecords) runs(state RunState) int {
+	n := 0
+	for _, run := range r.Runs {
+		if run.State == state {
+			n++
+		}
+	}
+	return n
+}
+
+// handled counts the findings by outcome.
+func (r prRecords) handled() map[Handling]int {
+	n := map[Handling]int{}
+	for _, f := range r.Findings {
+		n[f.Handling]++
+	}
+	for _, c := range r.Counts {
+		addCounts(n, c.Handling)
+	}
+	return n
+}
+
+// noLocation counts the findings whose path is unknown.
+func (r prRecords) noLocation() int {
+	n := 0
+	for _, f := range r.Findings {
+		if f.Location.Path == "" {
+			n++
+		}
+	}
+	return n
+}
+
+// notCounted fills a cell of a PR whose state says that there is no count.
+const notCounted = "-"
+
+// handlingCells returns the cells of the outcomes, their total, and the
+// findings without a location for the row source of a table.
+func (r prRecords) handlingCells(source Source) []string {
+	if source == SourceSelf {
+		return slices.Repeat([]string{string(RunStateNoRecord)}, len(handlings)+2)
+	}
+	var cells []string
+	total, counts := 0, r.handled()
+	for _, h := range handlings {
+		total += counts[h]
+		if slices.Contains(unrecorded[source], h) {
+			cells = append(cells, string(RunStateNoRecord))
+		} else {
+			cells = append(cells, strconv.Itoa(counts[h]))
+		}
+	}
+	return append(cells, strconv.Itoa(total), strconv.Itoa(r.noLocation()))
+}
+
+func handlingHeader(before ...string) []string {
+	for _, h := range handlings {
+		before = append(before, string(h))
+	}
+	return append(before, "total", "no location")
+}
+
+// resultFile is a file run writes.
+type resultFile struct {
+	name    string
+	content string
+	work    bool // a work list, not a result to commit
+}
+
+// renderReport returns every file run writes. The content depends only on its
+// arguments.
+func renderReport(in inputs, tallies []prTally) []resultFile {
+	page := func(title string, sections ...string) string {
+		return "# " + title + "\n\n" + in.lines() + "\n" + strings.Join(sections, "\n")
+	}
+	return []resultFile{
+		{name: summaryFile, content: page("Review finding tally: summary",
+			sourceSection(tallies), roleSection(tallies), severitySection(tallies), otherSection(tallies))},
+		{name: perPRFile, content: page("Review finding tally: by PR", prSourceSection(tallies), prOtherSection(tallies))},
+		{name: unreadableFile, work: true, content: page("Review finding tally: unreadable record lines", unreadableSection(tallies))},
+	}
+}
+
+// merge joins the records of every PR.
+func merge(tallies []prTally) prRecords {
+	var all prRecords
+	for _, t := range tallies {
+		all.Runs = append(all.Runs, t.Records.Runs...)
+		all.Findings = append(all.Findings, t.Records.Findings...)
+		all.Counts = append(all.Counts, t.Records.Counts...)
+		all.Unreadable = append(all.Unreadable, t.Records.Unreadable...)
+		all.KeptOver += t.Records.KeptOver
+		all.RelayOver += t.Records.RelayOver
+	}
+	return all
+}
+
+func sourceSection(tallies []prTally) string {
+	all := merge(tallies)
+	states := []RunState{RunStateRan, RunStateNoTarget, RunStateNotRun, RunStateNoRecord}
+	header := handlingHeader("source", "runs")
+	for _, state := range states {
+		header = append(header, "PRs "+string(state))
+	}
+	var rows [][]string
+	for _, row := range sourceRows {
+		part := all.of(row)
+		runs := string(RunStateNoRecord)
+		if recordsRuns(row.source) {
+			runs = strconv.Itoa(part.runs(RunStateRan))
+		}
+		cells := append([]string{row.label(), runs}, part.handlingCells(row.source)...)
+		prs := map[RunState]int{}
+		for _, t := range tallies {
+			if !t.Unexpected {
+				prs[t.Records.of(row).state()]++
+			}
+		}
+		for _, state := range states {
+			cells = append(cells, strconv.Itoa(prs[state]))
+		}
+		rows = append(rows, cells)
+	}
+	return section("Findings by source", table(header, rows),
+		"no-record: the source's material never tells this value. unknown: the material does not tell how the finding was handled.",
+	)
+}
+
+func roleSection(tallies []prTally) string {
+	all := merge(tallies)
+	var rows [][]string
+	for _, row := range sourceRows {
+		if row.source != SourceCrossCheck && row.source != SourceMergeGate {
+			continue
+		}
+		for _, role := range []Role{RoleHeavy, RoleLight, RoleUnknown} {
+			part := all.of(row).withRole(role)
+			rows = append(rows, append([]string{
+				row.label(), string(role),
+				strconv.Itoa(part.runs(RunStateRan)), strconv.Itoa(part.runs(RunStateNoTarget)), strconv.Itoa(part.runs(RunStateNotRun)),
+			}, part.handlingCells(row.source)...))
+		}
+	}
+	return section("Cross-check findings by role",
+		table(handlingHeader("source", "role", "runs", "no-target records", "not-run records"), rows))
+}
+
+func severitySection(tallies []prTally) string {
+	all := merge(tallies)
+	severities := []Severity{SeverityCritical, SeverityMajor, SeverityMinor, SeverityUnreadable, SeverityNone}
+	var rows [][]string
+	for _, row := range sourceRows {
+		part := all.of(row)
+		counts := severityCounts(part.Findings, part.Counts)
+		cells := []string{row.label()}
+		for _, severity := range severities {
+			if row.source == SourceSelf {
+				cells = append(cells, string(RunStateNoRecord))
+			} else {
+				cells = append(cells, strconv.Itoa(counts[severity]))
+			}
+		}
+		rows = append(rows, cells)
+	}
+	return section("Severity by source", table([]string{"source", "critical", "major", "minor", "unreadable", "n/a"}, rows),
+		"high-review counts the findings of the done records; its kept findings are among them.")
+}
+
+func otherSection(tallies []prTally) string {
+	all := merge(tallies)
+	unexpectedPRs, unexpectedThreads := 0, 0
+	for _, t := range tallies {
+		unexpectedThreads += t.UnexpectedThreads
+		if t.Unexpected {
+			unexpectedPRs++
+		}
+	}
+	return section("Other counts", table([]string{"count", "value"}, [][]string{
+		{"PRs in the store", strconv.Itoa(len(tallies))},
+		{"unexpected PRs", strconv.Itoa(unexpectedPRs)},
+		{"unexpected threads", strconv.Itoa(unexpectedThreads)},
+		{"unreadable record lines", strconv.Itoa(len(all.Unreadable))},
+		{"high-review severities with more kept than done findings", strconv.Itoa(all.KeptOver)},
+		{"relay runs that fixed more than they judged necessary or optional", strconv.Itoa(all.RelayOver)},
+	}))
+}
+
+func prSourceSection(tallies []prTally) string {
+	var rows [][]string
+	for _, t := range tallies {
+		if t.Unexpected {
+			continue
+		}
+		for _, row := range sourceRows {
+			part := t.Records.of(row)
+			state := part.state()
+			if row.afterCreation && state == RunStateNoRecord {
+				continue
+			}
+			cells := part.handlingCells(row.source)
+			if state != RunStateRan {
+				cells = slices.Repeat([]string{notCounted}, len(cells))
+			}
+			rows = append(rows, append([]string{strconv.Itoa(t.Number), row.label(), string(state)}, cells...))
+		}
+	}
+	return section("Findings by PR and source", table(handlingHeader("PR", "source", "state"), rows),
+		"The state tells why a row has no counts. A row for the records after creation is there only when the PR has one.")
+}
+
+func prOtherSection(tallies []prTally) string {
+	var rows [][]string
+	for _, t := range tallies {
+		kind := "expected"
+		if t.Unexpected {
+			kind = "unexpected"
+		}
+		rows = append(rows, []string{
+			strconv.Itoa(t.Number), kind, strconv.Itoa(len(t.Records.Unreadable)), strconv.Itoa(t.UnexpectedThreads),
+			strconv.Itoa(t.Records.KeptOver), strconv.Itoa(t.Records.RelayOver),
+		})
+	}
+	return section("Other counts by PR",
+		table([]string{"PR", "kind", "unreadable lines", "unexpected threads", "kept over done", "relay runs over"}, rows))
+}
+
+func unreadableSection(tallies []prTally) string {
+	var rows [][]string
+	for _, t := range tallies {
+		for _, l := range t.Records.Unreadable {
+			rows = append(rows, []string{strconv.Itoa(t.Number), l.Commit, strconv.Itoa(l.Line)})
+		}
+	}
+	return section("Unreadable record lines", table([]string{"PR", "commit", "message line"}, rows))
+}
+
+func section(title, body string, notes ...string) string {
+	text := "## " + title + "\n\n" + body
+	for _, note := range notes {
+		text += "\n" + note + "\n"
+	}
+	return text
+}
+
+// table returns a Markdown table.
+func table(header []string, rows [][]string) string {
+	var b strings.Builder
+	line := func(cells []string) {
+		b.WriteString("|")
+		for _, cell := range cells {
+			b.WriteString(" " + escapeCell(cell) + " |")
+		}
+		b.WriteString("\n")
+	}
+	line(header)
+	b.WriteString(strings.Repeat("|---", len(header)) + "|\n")
+	for _, row := range rows {
+		line(row)
+	}
+	return b.String()
+}
+
+// escapeCell keeps a value inside its table cell: it escapes "|" and shows a
+// control character as its code.
+func escapeCell(value string) string {
+	var b strings.Builder
+	for _, r := range value {
+		switch {
+		case r == '|':
+			b.WriteString(`\|`)
+		case unicode.IsControl(r):
+			_, _ = fmt.Fprintf(&b, `\x%02x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// writeStep is a step of writing one file.
+type writeStep int
+
+// The steps.
+const (
+	stepTemp   writeStep = iota // writing its temporary file
+	stepRename                  // giving it its name
+)
+
+// writeResults replaces the files of an earlier run in the directory out and,
+// for the work lists, work.
+//
+// Contract: it changes nothing unless each directory is new, empty, or holds
+// only files run writes, and work is outside every work tree. The files get
+// their names only after all of them are written, so an earlier failure leaves
+// the earlier results as they were. A failure among the renames can mix the two,
+// and its error says so.
+func writeResults(ctx context.Context, git gitClient, before func(writeStep, string) error, out, work string, files []resultFile) error {
+	if before == nil {
+		before = func(writeStep, string) error { return nil }
+	}
+	trees, err := listWorktrees(ctx, git)
+	if err != nil {
+		return err
+	}
+	// The results are committed, so out may be inside a work tree.
+	dirs := []*resultDir{{path: out}, {path: work, trees: trees, work: true}}
+	defer func() {
+		for _, d := range dirs {
+			d.close()
+		}
+	}()
+	for _, d := range dirs {
+		if err := d.check(files); err != nil {
+			return err
+		}
+	}
+	for _, d := range dirs {
+		if err := d.open(); err != nil {
+			return err
+		}
+	}
+	for _, d := range dirs {
+		if err := d.writeTemps(files, before); err != nil {
+			return err
+		}
+	}
+	renamed := false
+	for _, d := range dirs {
+		for i, f := range d.pending {
+			if before(stepRename, f.name) != nil || d.root.Rename(f.temp, f.name) != nil {
+				d.pending = d.pending[i:]
+				stop := &StopError{Rule: ErrOutWrite, File: f.name}
+				if renamed {
+					stop.Cause = "old and new results are mixed; run again"
+				}
+				return stop
+			}
+			renamed = true
+		}
+		d.pending = nil
+	}
+	return nil
+}
+
+// resultDir is a directory run writes files to.
+type resultDir struct {
+	path    string
+	trees   []worktree // the work trees it must be outside
+	work    bool
+	root    *os.Root
+	pending []pendingFile
+}
+
+// pendingFile is a written file that does not have its name yet.
+type pendingFile struct{ name, temp string }
+
+// check stops unless the directory is outside trees and holds nothing but the
+// files run writes to it and its temporary files. It changes nothing.
+func (d *resultDir) check(files []resultFile) error {
+	var err error
+	if d.path, err = absolute(d.path); err != nil {
+		return err
+	}
+	if err := checkNewOutside(d.path, d.trees); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(d.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return &StopError{Rule: ErrOutNotEmpty, Cause: "not a readable directory", File: d.path}
+	}
+	for _, e := range entries {
+		known := strings.HasPrefix(e.Name(), tempPrefix) || slices.ContainsFunc(files, func(f resultFile) bool {
+			return f.work == d.work && f.name == e.Name()
+		})
+		if !known || !e.Type().IsRegular() {
+			return &StopError{Rule: ErrOutNotEmpty, Cause: "holds something run did not write", File: d.path}
+		}
+	}
+	return nil
+}
+
+// open creates the directory when it does not exist, and removes the temporary
+// files an earlier run left.
+func (d *resultDir) open() error {
+	stop := &StopError{Rule: ErrOutWrite, File: filepath.Base(d.path)}
+	if _, err := createDir(d.path, d.trees); err != nil {
+		return err
+	}
+	var err error
+	if d.root, err = os.OpenRoot(d.path); err != nil {
+		return stop
+	}
+	entries, err := os.ReadDir(d.path)
+	if err != nil {
+		return stop
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), tempPrefix) && d.root.Remove(e.Name()) != nil {
+			return stop
+		}
+	}
+	return nil
+}
+
+func (d *resultDir) writeTemps(files []resultFile, before func(writeStep, string) error) error {
+	for _, f := range files {
+		if f.work != d.work {
+			continue
+		}
+		if before(stepTemp, f.name) != nil {
+			return &StopError{Rule: ErrOutWrite, File: f.name}
+		}
+		temp, err := writeTemp(d.root, []byte(f.content))
+		if err != nil {
+			return &StopError{Rule: ErrOutWrite, File: f.name}
+		}
+		d.pending = append(d.pending, pendingFile{name: f.name, temp: temp})
+	}
+	return nil
+}
+
+// close removes the temporary files that got no name.
+func (d *resultDir) close() {
+	if d.root == nil {
+		return
+	}
+	for _, f := range d.pending {
+		_ = d.root.Remove(f.temp)
+	}
+	_ = d.root.Close()
+}

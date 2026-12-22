@@ -112,3 +112,87 @@ func TestStoreRead(t *testing.T) {
 		})
 	}
 }
+
+// checkRunStops checks that run stops by rule at pr and writes nothing.
+func checkRunStops(t *testing.T, f *fixture, rule error, pr int) {
+	t.Helper()
+	f.save()
+	r := f.run(f.repo)
+	stop, ok := errors.AsType[*StopError](r.err)
+	if !ok || r.code != exitStop || stop.Rule != rule || stop.PR != pr {
+		t.Errorf("exit %d, %v, want %v for PR %d", r.code, r.err, rule, pr)
+	}
+	for _, dir := range []string{f.out, f.work} {
+		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+			t.Errorf("%s was created", dir)
+		}
+	}
+}
+
+func TestRunListCheck(t *testing.T) {
+	f := newFixture(t)
+	f.addPR(1, owner)
+	f.squash(f.store.Record.Since, "feat: at the start (#90)")
+	f.squash(f.store.Record.FetchedAt, "feat: at the fetch (#91)")
+	f.squash(at(12, 0), "feat: no number")
+	f.squash(at(12, 0), "feat: number (#92) inside")
+	f.squash(at(12, 0), "Merge a branch (#93)")
+	f.save()
+	if r := f.run(f.repo); r.code != exitOK {
+		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+	}
+
+	// A commit that came to main by a merge is not in the first-parent history.
+	side := f.commit(f.main, at(12, 0), "feat: on a side branch (#94)", nil)
+	f.setMain(f.main)
+	testGitAt(t, f.repo, at(12, 1), "", "merge", "--quiet", "--no-ff", "--no-gpg-sign", "-m", "take in a branch", side)
+	f.setMain("HEAD")
+	if r := f.run(f.repo); r.code != exitOK {
+		t.Fatalf("a side branch: exit %d, stderr %q", r.code, r.stderr)
+	}
+
+	f = newFixture(t)
+	f.squash(at(12, 0), "docs(0001): a change (#95)")
+	checkRunStops(t, f, ErrListIncomplete, 95)
+}
+
+func TestRunMissingCommit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		author actor
+		edit   func(file *prFile, tree string)
+		stops  bool
+	}{
+		"squash commit":               {owner, func(f *prFile, _ string) { f.PR.MergeCommit = testOID }, true},
+		"object that is not a commit": {owner, func(f *prFile, tree string) { f.PR.MergeCommit = tree }, true},
+		"branch commit":               {owner, func(f *prFile, _ string) { f.Material.Commits[0].OID = testOID }, true},
+		"squash commit of an unexpected PR": {
+			actor{Login: "stranger", Kind: "User"}, func(f *prFile, _ string) { f.PR.MergeCommit = testOID }, true,
+		},
+		"none, with an unexpected PR": {actor{Login: "stranger", Kind: "User"}, func(*prFile, string) {}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPR(1, owner)
+			if m := f.addPR(2, tc.author); m != nil {
+				f.addCommit(m, at(10, 1), "change", nil)
+			}
+			file := f.store.Files[2]
+			tc.edit(&file, strings.TrimSpace(testGit(t, f.repo, "rev-parse", "HEAD^{tree}")))
+			f.store.PRs[1], f.store.Files[2] = file.PR, file
+			if tc.stops {
+				checkRunStops(t, f, ErrMissingCommit, 2)
+				return
+			}
+			f.save()
+			if r := f.run(f.repo); r.code != exitOK {
+				t.Errorf("exit %d, stderr %q", r.code, r.stderr)
+			}
+		})
+	}
+}
+
+func TestRunOrigin(t *testing.T) {
+	f := newFixture(t)
+	testGit(t, f.repo, "remote", "set-url", "origin", "https://github.com/example/other")
+	checkRunStops(t, f, ErrOrigin, 0)
+}

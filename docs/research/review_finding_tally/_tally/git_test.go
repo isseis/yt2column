@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -46,5 +48,23 @@ func TestWithGit(t *testing.T) {
 	}
 	if names := fileNames(t, temp); len(names) != 0 {
 		t.Errorf("temporary directories are left: %q", names)
+	}
+}
+
+// TestGitDiffRelative calls git in a subdirectory, the only place where
+// diff.relative changes the paths. run calls it at the top level.
+func TestGitDiffRelative(t *testing.T) {
+	f := newFixture(t)
+	testGit(t, f.repo, "config", "diff.relative", "true")
+	id := f.commit(f.main, at(10, 0), "change", map[string]string{"top.go": "1\n", "sub/a.go": "1\n"})
+	err := withGit(filepath.Join(f.repo, "sub"), func(git gitClient) error {
+		paths, err := git.changedPaths(t.Context(), id)
+		if want := []string{"sub/a.go", "top.go"}; !slices.Equal(paths, want) {
+			t.Errorf("got %q, want %q", paths, want)
+		}
+		return err
+	})
+	if err != nil {
+		t.Error(err)
 	}
 }

@@ -211,35 +211,37 @@
 #### ステップ 2-1: 記録の行の読み取りと役割
 
 -   **変更するファイル:** `_tally/records.go`・`_tally/records_test.go`・`_tally/testdata/context.md`
--   [ ] 設計書 4.2 の接頭辞と形の表を、接頭辞ごとの形の一覧として 1 か所に書く（要件書 4.5 の「1 か所で足せること」）。表の接頭辞で始まり、どの形にも合わない行と、CR か NUL を含む行を読めない行にする。
--   [ ] 欄の値の照合とモデル ID の形を、設計書 4.2 の「値の照合」のとおりに書く。
--   [ ] 場所の読み取り（`<パス>:<行>-<行>`、`<パス>:<行>`、`<パス>#<見出し>`、`<パス>`、`(not in range)`、`(unreadable)`）と、`CodeRabbit local review:` の行の場所の規則を書く（設計書 4.2 の「場所」）。
--   [ ] 発見元の決め方（同じコミットの `Cross-check review: merge-gate` の印、作成の後の記録）を書く（設計書 4.2 の「発見元」）。
--   [ ] 役割の照合を書く。`--context-commit` の `_context.md` を `harnessmapping.Parse` で読み、照合の型を `modelpattern.New` で作る。両方の役割の型に合うモデル ID と、表を読めないときは `_tally` の `ErrMapping`（設計書 5.1）で止まる。`harnessmapping.ErrMapping` はそれに写し、そのパッケージのエラーの文は出さない（設計書 4.2 の「役割」）。
--   [ ] `testdata/context.md` に、`_context.md` の「Harness model mapping」の節の写しを置く。`Launch` が `none` の行を含める。
--   [ ] テストを足す。
+-   [x] 設計書 4.2 の接頭辞と形の表を、接頭辞ごとの形の一覧として 1 か所に書く（要件書 4.5 の「1 か所で足せること」）。表の接頭辞で始まり、どの形にも合わない行と、CR か NUL を含む行を読めない行にする。
+-   [x] 欄の値の照合とモデル ID の形を、設計書 4.2 の「値の照合」のとおりに書く。
+-   [x] 場所の読み取り（`<パス>:<行>-<行>`、`<パス>:<行>`、`<パス>#<見出し>`、`<パス>`、`(not in range)`、`(unreadable)`）と、`CodeRabbit local review:` の行の場所の規則を書く（設計書 4.2 の「場所」）。
+-   [x] 発見元の決め方（同じコミットの `Cross-check review: merge-gate` の印、作成の後の記録）を書く（設計書 4.2 の「発見元」）。
+-   [x] 役割の照合を書く。`--context-commit` の `_context.md` を `harnessmapping.Parse` で読み、照合の型を `modelpattern.New` で作る。両方の役割の型に合うモデル ID と、表を読めないときは `_tally` の `ErrMapping`（設計書 5.1）で止まる。`harnessmapping.ErrMapping` はそれに写し、そのパッケージのエラーの文は出さない（設計書 4.2 の「役割」）。
+-   [x] `testdata/context.md` に、`_context.md` の「Harness model mapping」の節の写しを置く。`Launch` が `none` の行を含める。
+-   [x] テストを足す。
     -   `TestRecordForms`: 設計書 4.2 の表の各形（旧形式を含む）を、形の出典の例の行と同じ行で読めること。読み飛ばす形、形に合わない行、CR と NUL を含む行、ちょうど `CodeRabbit local review: not run` の行、`Implementation model:` の行の扱い。
     -   `TestRecordLocation`: 場所の各形と、`CodeRabbit local review:` の行で、パスが PR の変更したファイルにあるときだけ場所を持つこと。
     -   `TestRecordRole`: 各役割、役割不明（合わないモデル ID、モデル ID のない記録）、`Launch` が `none` の行を使わないこと、両方の型に合うモデル ID で止まること。
+    -   `TestRecordSource`: 同じコミットのほかの行とコミットの時刻から決まる、クロスチェックの指摘の発見元、作成の後の記録、役割。
 -   **完了の条件:** 上のテストが通る。
 
 #### ステップ 2-2: 発見元の区分への当てはめとスレッドの対応の結果
 
 -   **変更するファイル:** `_tally/records.go`・`_tally/threads.go`・`_tally/git.go` と、それぞれのテスト
--   [ ] 設計書 4.2 の「発見元の区分への当てはめ」の表を書く。ローカルの CLI レビューの語の規則、上位モデルのレビューの `done` から `kept` を引く規則（負になる重大度の件数）、受け渡しのレビューの差の規則（負になる run の数）を含む。
--   [ ] `threads.go` に、スレッドの発見元と、設計書 4.3 の対応の結果の規則（5 つの分岐）を書く。
--   [ ] `git.go` に、コミットと親の差分のパスの一覧の読み取りを足す（名前の変更を追わない。設計書 4.3・4.13）。設計書 4.13 の差分の出力のフラグを、この呼び出しの引数に足す。
--   [ ] テストを足す。
+-   [x] 設計書 4.2 の「発見元の区分への当てはめ」の表を書く。ローカルの CLI レビューの語の規則、上位モデルのレビューの `done` から `kept` を引く規則（負になる重大度の件数）、受け渡しのレビューの差の規則（負になる run の数）を含む。
+-   [x] `threads.go` に、スレッドの発見元と、設計書 4.3 の対応の結果の規則（5 つの分岐）を書く。
+-   [x] `git.go` に、コミットと親の差分のパスの一覧の読み取りを足す（名前の変更を追わない。設計書 4.3・4.13）。設計書 4.13 の差分の出力のフラグを、この呼び出しの引数に足す。
+-   [x] テストを足す。
     -   `TestHandlingMapping`: 発見元ごとの当てはめ。ローカルの CLI レビューで語が 1 つだけのとき、2 つあるとき、ないとき。上位モデルのレビューで差が負になる重大度。受け渡しのレビューで差が負になる run。
     -   `TestThreadHandling`: 設計書 4.3 の規則の各分岐。修正のコミットがスレッドのパスを変えたときと変えないとき、所有者の返信の前と後の修正のコミット。テストのリポジトリでパスの変更を作る。
+    -   `TestThreadSource`: スレッドの発見元と場所、想定外のスレッドの件数。
 -   **完了の条件:** 上のテストが通る。
 
 #### ステップ 2-3: 重大度と、走ったかの区分
 
 -   **変更するファイル:** `_tally/severity.go`・`_tally/records.go` と、それぞれのテスト（`TestRunState` は `records_test.go` に置く）
--   [ ] `severity.go` に、設計書 4.8 の表のうち記録の行から読む出どころを書く。判断の表の `severity` から読む出どころは、ステップ 5-1 で足す。
--   [ ] 設計書 4.2 の「記録なし・走らなかった・指摘なし」の規則を、発見元ごとに書く。PR 作成後のレビューの完了の印による判定は、ステップ 3-2 で足す。
--   [ ] テストを足す。
+-   [x] `severity.go` に、設計書 4.8 の表のうち記録の行から読む出どころを書く。判断の表の `severity` から読む出どころは、ステップ 5-1 で足す。
+-   [x] 設計書 4.2 の「記録なし・走らなかった・指摘なし」の規則を、発見元ごとに書く。PR 作成後のレビューの完了の印による判定は、ステップ 3-2 で足す。
+-   [x] テストを足す。
     -   `TestSeverityFromRecords`: 各出どころ、`kept` を数えないこと、1 つの指摘を 1 回だけ数えること。
     -   `TestRunState`（`records_test.go`）: 記録の行の発見元の 4 つの区分の順、セルフレビューとサブエージェントのレビューがすべての PR で「記録なし」になること、所有者のスレッドがない PR の人の発見元が「記録なし」になること。
 -   **完了の条件:** 上のテストが通る。
@@ -247,11 +249,11 @@
 #### ステップ 2-4: `run` の入力の検査
 
 -   **変更するファイル:** `_tally/main.go`・`_tally/store.go`・`_tally/git.go`・`_tally/test_helpers.go` と、それぞれのテスト
--   [ ] `test_helpers.go` に、1.2 の「テストの前提をそろえる部品」を作る。テストのリポジトリ、`origin` の URL、`_context.md` を持つ `origin/main`、一覧の確かめに合う squash コミット、ブランチのコミットと、それらから作る保存先の JSON を持つ。
--   [ ] `run` に、保存先の読み込み、`origin` の確かめ（ステップ 1-4 の関数）、`--context-commit` の 40 桁への解決を書く（設計書 3.5）。検査は `store.go` に置き、`main.go` は呼ぶ順序だけを持つ（1.2）。
--   [ ] 一覧の確かめ（`origin/main` の first-parent の履歴で、時刻の範囲と squash の件名の形に合うコミットの PR 番号が、すべて `prs.json` にあること）を書く。ないときは `ErrListIncomplete` で止まる（設計書 4.1 の「一覧の確かめ」）。
--   [ ] PR の squash コミットと、想定外でない PR のブランチのコミットがリポジトリにあることを確かめ、ないときは PR の番号を示して `ErrMissingCommit` で止まる。想定外の PR は squash コミットだけを確かめる（設計書 4.1）。
--   [ ] テストを足す。
+-   [x] `test_helpers.go` に、1.2 の「テストの前提をそろえる部品」を作る。テストのリポジトリ、`origin` の URL、`_context.md` を持つ `origin/main`、一覧の確かめに合う squash コミット、ブランチのコミットと、それらから作る保存先の JSON を持つ。
+-   [x] `run` に、保存先の読み込み、`origin` の確かめ（ステップ 1-4 の関数）、`--context-commit` の 40 桁への解決を書く（設計書 3.5）。検査は `store.go` に置き、`main.go` は呼ぶ順序だけを持つ（1.2）。
+-   [x] 一覧の確かめ（`origin/main` の first-parent の履歴で、時刻の範囲と squash の件名の形に合うコミットの PR 番号が、すべて `prs.json` にあること）を書く。ないときは `ErrListIncomplete` で止まる（設計書 4.1 の「一覧の確かめ」）。
+-   [x] PR の squash コミットと、想定外でない PR のブランチのコミットがリポジトリにあることを確かめ、ないときは PR の番号を示して `ErrMissingCommit` で止まる。想定外の PR は squash コミットだけを確かめる（設計書 4.1）。
+-   [x] テストを足す。
     -   `TestRunListCheck`: squash コミットの PR が `prs.json` にない保存先で止まること。時刻の範囲の外のコミット（開始の時刻と同じもの、取得した日時と同じものを含む）と、squash の件名の形でないコミットでは止まらないこと。
     -   `TestRunMissingCommit`: squash コミットがないとき、ブランチのコミットがないとき、PR の番号を示して止まること。想定外の PR のブランチのコミットがなくても止まらないこと。
     -   `TestRunOrigin`: `origin` が `fetch.json` のリポジトリを指さないと止まること。
@@ -259,14 +261,14 @@
 
 #### ステップ 2-5: 出力と決定性
 
--   **変更するファイル:** `_tally/report.go`・`_tally/report_test.go`・`_tally/main.go`（`run` の配線と差し替えられる値）・`_tally/git.go`（コードの識別子）・`_tally/git_test.go`（`TestGitDiffRelative`）・`_tally/test_helpers.go`・`_tally/testdata/`（期待の出力）
--   [ ] 設計書 3.4 の出力のディレクトリの検査、一時ファイルの接頭辞 `.tally-tmp-`、前の一時ファイルの削除、ファイルごとの名前の変更を書く。中身の検査（まだないか、空か、`run` が書くファイルと一時ファイルだけを持つこと）は `--out` と `--work` の両方に当てる。4.1 の検査のうち `--work` に使うのは作業ツリーの検査だけで、空のディレクトリに限る検査は使わない（設計書 3.4 の「作業の一覧」）。
--   [ ] 入力の行を書く（設計書 3.4 の `summary.md` の入力の項目と、`tally` のコードの識別子）。コードの識別子は、1.2 の「差し替えられる値」の `tally` のコードのディレクトリから、`git.go` を通して求める。PR-2 の時点で読めない項目（母集団の開始の時刻、0131 の切り替えのコミット）は、それを使うステップで足す。2 つの表は、中身のダイジェストだけを計算する。
--   [ ] 書き込みの途中で失敗させられる、テストのための差し込み口（非公開の設定の値）を置く。
--   [ ] `summary.md` の発見元ごとの合計、役割ごとの件数、記録の行から読む重大度の件数、読めない行の合計、想定外のスレッドと PR の件数と、`per_pr.md`、`unreadable.md` を書く（設計書 3.4、要件書 AC-07〜AC-12）。判断の表から読む重大度は、ステップ 5-1 で足す。
--   [ ] 並び、UTC の RFC 3339、表のセルの値の置き換え（`|` と制御文字）を書く（設計書 3.4）。
--   [ ] 結合テストの材料は、1.2 の「テストの前提をそろえる部品」で作る（実の材料を使わない）。期待の出力は `testdata/` に置く。入力の行のうち、テストの中で変わる値（取得した日時など）は部品が決めた値にし、期待の出力はそのまま比べる。
--   [ ] テストを足す。
+-   **変更するファイル:** `_tally/report.go`・`_tally/report_test.go`・`_tally/main.go`（`run` の配線と差し替えられる値）・`_tally/git.go`（コードの識別子）・`_tally/git_test.go`（`TestGitDiffRelative`）・`_tally/fetch.go`（保存先の検査と一時ファイルの部品の切り出し）・`_tally/test_helpers.go`・`_tally/testdata/`（期待の出力）
+-   [x] 設計書 3.4 の出力のディレクトリの検査、一時ファイルの接頭辞 `.tally-tmp-`、前の一時ファイルの削除、ファイルごとの名前の変更を書く。中身の検査（まだないか、空か、`run` が書くファイルと一時ファイルだけを持つこと）は `--out` と `--work` の両方に当てる。4.1 の検査のうち `--work` に使うのは作業ツリーの検査だけで、空のディレクトリに限る検査は使わない（設計書 3.4 の「作業の一覧」）。
+-   [x] 入力の行を書く（設計書 3.4 の `summary.md` の入力の項目と、`tally` のコードの識別子）。コードの識別子は、1.2 の「差し替えられる値」の `tally` のコードのディレクトリから、`git.go` を通して求める。PR-2 の時点で読めない項目（母集団の開始の時刻、0131 の切り替えのコミット）は、それを使うステップで足す。2 つの表は、中身のダイジェストだけを計算する。
+-   [x] 書き込みの途中で失敗させられる、テストのための差し込み口（非公開の設定の値）を置く。
+-   [x] `summary.md` の発見元ごとの合計、役割ごとの件数、記録の行から読む重大度の件数、読めない行の合計、想定外のスレッドと PR の件数と、`per_pr.md`、`unreadable.md` を書く（設計書 3.4、要件書 AC-07〜AC-12）。判断の表から読む重大度は、ステップ 5-1 で足す。
+-   [x] 並び、UTC の RFC 3339、表のセルの値の置き換え（`|` と制御文字）を書く（設計書 3.4）。
+-   [x] 結合テストの材料は、1.2 の「テストの前提をそろえる部品」で作る（実の材料を使わない）。期待の出力は `testdata/` に置く。入力の行のうち、テストの中で変わる値（取得した日時など）は部品が決めた値にし、期待の出力はそのまま比べる。
+-   [x] テストを足す。
     -   `TestRunEndToEnd`: 部品が作る保存先とリポジトリで `run` の全体を走らせ、出力を期待の値と比べる（設計書 6.2）。この PR では、入力の行、発見元ごとの件数、役割ごとの件数、記録の行の重大度、区分不明、記録なし・走らなかった・指摘なし、読めない行、場所不明、想定外の件数を見る。出力のどの行も行末に空白を持たず、どのファイルも改行で終わることも確かめる。走らせる前と後で ref、`HEAD`、index が変わらないことも確かめる。後のステップが、自分の節の期待を足す。
     -   `TestRunDeterministic`: 設計書 6.1 の「決定性」の行のすべて（2 回の出力のバイトの一致、表とコードの書き換えで入力の行が変わること、署名したコミット、サブディレクトリから走らせること、リポジトリの設定、`TZ`）。ただし、リポジトリの設定のうち差分のハンクにだけ効くもの（`diff.interHunkContext`・`diff.noprefix`・`diff.algorithm`）は、この PR の `run` がパスの一覧しか読まないので出力を変えられない。これらはハンクを読むステップ 6-2 で足し、この PR では、残りの設定を次のように置く。`diff.orderFile` は、パスの順が変わっても集計が変わらないので、ないファイルを指す値にする（フラグを外すと git が失敗し、`run` が止まる）。`diff.relative` は、git をサブディレクトリで呼ぶときだけ効き、`run` はリポジトリの最上位で git を呼ぶので（1.2）、`run` の出力ではフラグの有無を見分けられない。`run` のテストにも設定は置き、フラグの確かめは、`git.go` の差分の読み取りの部品にサブディレクトリを渡すテスト `TestGitDiffRelative` で行う。`git diff-tree` はこの 2 つの設定を読まないので、どちらの確かめも `git diff` の呼び出しで行う。署名したコミットは、SSH の署名の形（`BEGIN SSH SIGNATURE`）の `gpgsig` の見出しを書いたコミットのオブジェクトを `git hash-object -t commit -w` で作る（要件書 5 章が使うツールを `gh`・`git`・`jq` に限るので、署名のツールを足さない）。PGP の形にしないのは、`gpg` がない環境では標準出力が変わらず、フラグを確かめられないからである。署名の表示を止めるフラグを外すと出力が変わることを、署名したコミットと署名しないコミットを同じ git の呼び出しで読ませて確かめる。設計書 6.1 の各設定と同じく、フラグを外して失敗することを確かめてからコミットする。`TZ` は、テストのバイナリを `TZ` を変えた環境で子のプロセスとして起動するか、`time.Local` を UTC でない場所に一時的に変えて確かめる（Go はプロセスの初めに一度だけ `time.Local` を決めるので、`t.Setenv` だけでは変わらない）。
     -   `TestRunOutputDir`: 出力のディレクトリにほかのファイルがあると止まること、前の一時ファイルを消すこと、一時ファイルを書く途中で止まったときに前の結果が残ること（上の差し込み口を使う）。`--work` がこのリポジトリのどれかの作業ツリーの中（リンクした worktree と元の checkout を含む）を指すとき、何も書かずに止まることと、前の `run` が書いたファイルだけを持つ作業ツリーの外の `--work` を受け付けること、ほかのファイルがある `--work` では何も書かず何も消さずに止まること（設計書 3.4 の「作業の一覧」と 7 章）。
@@ -635,8 +637,8 @@
 | AC-04 | test | `fetch_test.go::TestFetchFailures`、`gh_test.go::TestGHFailureCause` |
 | AC-05 | test | `main_test.go::TestSinceForm` |
 | AC-06 | test | `fetch_test.go::TestFetchTrust`、`refspecs_test.go::TestRefspecs`、`report_test.go::TestRunEndToEnd`（想定外の件数）、`tables_test.go::TestJudgmentsTable`（想定外の指摘を指す行） |
-| AC-07 | test | `report_test.go::TestRunEndToEnd`（区分と区分不明）、`records_test.go::TestHandlingMapping`、`threads_test.go::TestThreadHandling` |
-| AC-08 | test | `records_test.go::TestRecordRole`、`report_test.go::TestRunEndToEnd`（役割ごとの件数と `_context.md` のコミット。PR-2 から） |
+| AC-07 | test | `report_test.go::TestRunEndToEnd`（区分と区分不明）、`records_test.go::TestHandlingMapping`、`records_test.go::TestRecordSource`、`threads_test.go::TestThreadHandling`、`threads_test.go::TestThreadSource` |
+| AC-08 | test | `records_test.go::TestRecordRole`、`records_test.go::TestRecordSource`、`report_test.go::TestRunEndToEnd`（役割ごとの件数と `_context.md` のコミット。PR-2 から） |
 | AC-09 | test | `records_test.go::TestRunState`、`threads_test.go::TestReviewSignals`（PR 作成後のレビューの 0 件と記録なし） |
 | AC-10 | test・manual | `records_test.go::TestHandlingMapping`、`report_test.go::TestRunEndToEnd`（記録しない区分の「記録なし」）。研究の記録の偏りの記述は manual |
 | AC-11 | test | `severity_test.go::TestSeverityFromRecords`、`report_test.go::TestRunEndToEnd`（記録の行の重大度。PR-2 から）、`severity_test.go::TestSeverityFromTable`（判断の表の重大度。PR-4 から） |

@@ -53,10 +53,8 @@ var (
 	ErrAmbiguousID      = errors.New("finding ID is not unique")
 	ErrPlanPR           = errors.New("plan PR: plan unreadable or matched twice")
 	ErrGit              = errors.New("git failed")
+	ErrInputRead        = errors.New("input: cannot read")
 )
-
-// errRunNotImplemented stops the run subcommand until the counting exists.
-var errRunNotImplemented = errors.New("run: not implemented yet")
 
 // StopError carries the stopping rule and the values that may be shown. It
 // never carries text of the fetched material, gh's or git's standard error,
@@ -65,8 +63,8 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // the collection the rule stopped at
-	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code
-	File       string // the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the store file
+	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
+	File       string // the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // the offending row numbers of a table file
 }
 
@@ -101,21 +99,29 @@ func (e *StopError) Unwrap() error { return e.Rule }
 type environment struct {
 	// dir is the directory git is called in; "" is the current directory.
 	dir string
+	// codeDir is the directory of this program's code, from the top level.
+	codeDir string
 	// gh runs the gh command.
 	gh cmdrunner.Runner
 	// now returns the current time.
 	now    func() time.Time
 	stdout io.Writer
 	stderr io.Writer
+	// beforeWrite, when set, may fail a step of writing the results in a test.
+	beforeWrite func(step writeStep, file string) error
 }
+
+// tallyCodeDir is where this program lives in the repository.
+const tallyCodeDir = "docs/research/review_finding_tally/_tally"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	code := cli(ctx, environment{
-		gh:     newGHRunner(),
-		now:    time.Now,
-		stdout: os.Stdout,
-		stderr: os.Stderr,
+		codeDir: tallyCodeDir,
+		gh:      newGHRunner(),
+		now:     time.Now,
+		stdout:  os.Stdout,
+		stderr:  os.Stderr,
 	}, os.Args[1:])
 	stop()
 	os.Exit(code)
@@ -214,22 +220,67 @@ const (
 	defaultSince         = "2026-11-26T07:16:49Z"
 )
 
-func runCommand(_ context.Context, _ environment, args []string) error {
+// contextFile is the document that holds the "Harness model mapping" table.
+const contextFile = ".claude/commands/_context.md"
+
+func runCommand(ctx context.Context, env environment, args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	fs.String("data", "", "directory fetch stored the material in")
-	fs.String("judgments", "", "judgment table file")
-	fs.String("leaks", "", "leak table file")
-	fs.String("context-commit", defaultContextCommit, "commit to read _context.md from")
+	data := fs.String("data", "", "directory fetch stored the material in")
+	judgments := fs.String("judgments", "", "judgment table file")
+	leaks := fs.String("leaks", "", "leak table file")
+	contextCommit := fs.String("context-commit", defaultContextCommit, "commit to read _context.md from")
 	since := fs.String("since", defaultSince, "compare the PRs merged after this RFC 3339 time")
-	fs.String("out", "", "directory of the results to commit")
-	fs.String("work", "", "directory of the work lists, outside every work tree")
+	out := fs.String("out", "", "directory of the results to commit")
+	work := fs.String("work", "", "directory of the work lists, outside every work tree")
 	if err := parseFlags(fs, args, "data", "judgments", "leaks", "context-commit", "out", "work"); err != nil {
 		return err
 	}
 	if _, err := parseSince(*since); err != nil {
 		return err
 	}
-	return &StopError{Rule: errRunNotImplemented}
+	return withTopLevel(ctx, env.dir, func(git gitClient, top string) error {
+		// First, so that it is the code this process was built from.
+		code, err := git.codeState(ctx, top, env.codeDir)
+		if err != nil {
+			return err
+		}
+		s, err := loadStore(*data)
+		if err != nil {
+			return err
+		}
+		if err := git.checkOrigin(ctx, s.Record.Repo); err != nil {
+			return err
+		}
+		in := inputs{Record: s.Record, Code: code}
+		if in.Judgments, err = fileDigest(*judgments); err != nil {
+			return err
+		}
+		if in.Leaks, err = fileDigest(*leaks); err != nil {
+			return err
+		}
+		if in.ContextCommit, err = git.resolveCommit(ctx, *contextCommit); err != nil {
+			return err
+		}
+		contextDoc, err := git.readFile(ctx, in.ContextCommit, contextFile)
+		if err != nil {
+			return err
+		}
+		roles, err := newRoleReader(contextDoc)
+		if err != nil {
+			return err
+		}
+		if err := s.checkList(ctx, git); err != nil {
+			return err
+		}
+		if err := s.checkCommits(ctx, git); err != nil {
+			return err
+		}
+		tallies, err := tallyPRs(ctx, git, roles, s)
+		if err != nil {
+			return err
+		}
+		return writeResults(ctx, git, env.beforeWrite, *out, *work, renderReport(in, tallies))
+	})
 }
 
 func refspecsCommand(ctx context.Context, env environment, args []string) error {
