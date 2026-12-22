@@ -408,15 +408,15 @@
 
 #### ステップ 3-3: PR-3 の確かめ
 
--   [ ] AC-04・AC-31・AC-32 の差分の記録（7 章）を、`/runplan` が `requirements_process.md` の「`diff` verification」のとおりに書く。
--   [ ] 1.1 の PR-3 の箇所を 1 つずつ読み、設計と食い違う記述が残っていないことを確かめる。
+-   [x] AC-04・AC-31・AC-32 の差分の記録（7 章）を、`/runplan` が `requirements_process.md` の「`diff` verification」のとおりに書く。
+-   [x] 1.1 の PR-3 の箇所を 1 つずつ読み、設計と食い違う記述が残っていないことを確かめる。
 -   [ ] PR-3 の説明に、次の 2 つを書く。PR-3 を開くときは、`origin/main` の `pr-review-escalation.md` がワーカーの答えを返さないので (B) になること（設計 3.2）。(B) で頼むと答えても、`_lib/pr-review-request.md` が分岐点にないので、スレッドを処理せずに人に渡ること（設計 1.2）。
 -   [ ] PR-3 を開く `/runplan` は、PR-3 のブランチの新しい step 2.8・step 3・step 4.5 を走らせる。止まったときは、次のようにする。
     -   PR を開く前に止まり、原因が新しい文の誤りだと確かめられたとき: ブランチで直して走らせ直す。止まった箇所と直した内容を PR の説明に書く。
     -   PR を開く前に止まり、直しても開けないとき、または原因が新しい文の誤りか、手順が正しく止めたものか（状態の確かめの違いや、`HEAD` が `R` と違うことなど）を分けられないとき: PR を開かずに止まり、どう進めるかを人に問う。止めた関門を通すために手順を書き換えない。経過を PR の説明に書く。
     -   PR を開いた後（step 3 の `gh pr create` の後、step 4、step 4.5）に止まったとき: 走らせ直さない（走らせ直しは Part A の step 3 で止まる。AC-04）。止まるか渡すかは設計 3.3.4 の表のとおりにし、表にない場面は止まる。新しい文の誤りが原因なら、報告に誤りの箇所を示し、人がそれを PR のレビューのスレッドに書いてから `/runpr` を走らせる。`/runpr` は未解決のスレッドがあるときだけ `/fixpr` を走らせるので、スレッドがないと誤りが残ったままマージの問いに進む。
--   [ ] chief に出た (B) の表示は人が観察し、9 章の実地の確かめの issue に記録する。
--   [ ] グリーンゲートと `make doc-guard` を通す。
+-   [-] chief に出た (B) の表示は人が観察し、9 章の実地の確かめの issue に記録する。（PR-3 を開いた後の人の観察なので、`/runplan` は行わない）
+-   [x] グリーンゲートと `make doc-guard` を通す。
 
 **完了の条件:** グリーンゲートと `make doc-guard` が通る。
 
@@ -540,6 +540,272 @@ PR-3 は PR-1 が `main` に入った後に作る。PR の番号の順に進め�
 Diff record (AC-04・AC-31・AC-32):
 
 - Compared paths: `.claude/commands/runpr.md`, `.claude/commands/_lib/pr-review-escalation.md`, `.claude/commands/_lib/task-pr-handoff.md`
+- Merge-base: `b668ef47a3e8c6d33f022ce4f7a3e9a557576895`
+- Compared commit: `117e67ef3bf3370ac4ee41ebd4e1147c6a08c961`
+
+Path diff:
+
+```text
+diff --git a/.claude/commands/_lib/pr-review-escalation.md b/.claude/commands/_lib/pr-review-escalation.md
+index b5e8abb87233da5d69037779ad0417d276a642cc..700f00fcb872fd3fb3dc56e1a31f07d365e10838 100644
+--- a/.claude/commands/_lib/pr-review-escalation.md
++++ b/.claude/commands/_lib/pr-review-escalation.md
+@@ -7,7 +7,9 @@ description: "Internal: whether to recommend a manual PR review in runpr's merge
+ Neither reviewer runs an automatic PR review in this workflow: CodeRabbit's
+ are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
+ review label allowlist. A manual PR review (CodeRabbit or Sourcery AI) is
+-requested only when the user chooses it in `runpr.md` step 4. Changes are
++requested only when the user chooses it in `runpr.md` step 4, and, from
++CodeRabbit alone, by the commands that open a task PR right after they open it
++(`_lib/pr-review-request.md`). Changes are
+ reviewed locally: by the local CLI review (CodeRabbit CLI;
+ `_lib/local-cli-review.md`) once per implementation PR and standalone
+ change, and by the
+@@ -16,13 +18,19 @@ opens and, in `runpr.md` step 3, before the merge (the merge gate).
+
+ This file judges whether unreviewed changes since LAST_REVIEWED (or since the
+ merge-base with `origin/main` when LAST_REVIEWED is none) are of a kind the
+-local review cannot stand in for. Its answer never posts a request by itself:
+-`runpr.md` step 3 uses it (together with COVERAGE) only to decide whether the
+-merge question in step 4 recommends "先に PR レビューを依頼" or merging.
++local review cannot stand in for. This file never posts a request. Two callers
++use its answer:
++
++- `runpr.md` step 3 uses it (together with COVERAGE) only to decide whether the
++  merge question in step 4 recommends "先に PR レビューを依頼" or merging;
++- `_lib/pr-review-request.md`, "The decision", passes the worker's reply to
++  the decision tool (`review-records request-decision`), which decides whether
++  the command requests the review, asks the human, or does neither.
+
+ ## Inputs the calling command must supply
+
+-- **PR** — the PR number.
++- **PR** (optional) — the PR number. A caller that decides before its PR opens
++  has none; the Procedure does not use it.
+ - **LAST_REVIEWED** — the commit of the last completed manual PR review (the
+   union of CodeRabbit and Sourcery AI manual completion markers), as `runpr.md` step 3,
+   "LAST_REVIEWED", defines it, or `none` when there is none.
+@@ -105,7 +113,16 @@ or merging.
+    `cross-check-light` rows of `_context.md`, "Harness model mapping"); and
+    `fixprguard` (`pr-state` and its items `review-state`, `mentions`, and
+    `ci-checks`, `wait`, and the merge gate's `review-begin`, `review-check`, and
+-   `review-push` included). A change to another part of a
++   `review-push` included); the whole of `_lib/pr-review-request.md` (its
++   decision and its call of the decision tool, the forms of its record lines
++   and how they are read, its procedures for (A) and (B), its table of when
++   to stop and when to hand over, and what it does with the answer in (B)), and
++   the decision tool's `request-decision`; `_lib/task-pr-handoff.md`, Part B
++   steps 2.8 and 4.5, and the comparison of `HEAD` in its step 3;
++   `fixpr.md`'s creating-command declaration, its table of launch forms
++   included; the FIXER and GUARD of `_lib/local-cli-review.md`; and the role
++   `high` of the harness's `subagent-role` with how each adapter carries it
++   out. A change to another part of a
+    command document is judged by the other criteria.
+ 5. **Add a mechanism the earlier review never saw.** A new code path, concurrency,
+    or state that did not exist at `<range-start>`.
+@@ -164,4 +181,10 @@ change to a cache write or to a review gate touches the fourth.
+    section), stop the calling command instead, using no result, and report
+    the parts that differ.
+ 3. Return the decision and its reason to the calling command, which reports the
+-   reason whatever the decision is.
++   reason whatever the decision is. To a caller that asks for them
++   (`_lib/pr-review-request.md`), return instead the launch result and the
++   worker's reply as it came: `ran`, with everything after the first-line
++   model declaration, unrepaired and whatever its form, and the model ID
++   `pinned-worker` verified; or `not-run`, with no reply, when the worker did
++   not run or did not reply (each cause of `ask` in step 2 but the form of the
++   reply). The stops of step 2 are the same for both.
+diff --git a/.claude/commands/_lib/task-pr-handoff.md b/.claude/commands/_lib/task-pr-handoff.md
+index f2a57669e4f2485662bbdefdfc3c846492b30aa0..51b46d229db4d7ce93fb1085a5bbd9c1a773113b 100644
+--- a/.claude/commands/_lib/task-pr-handoff.md
++++ b/.claude/commands/_lib/task-pr-handoff.md
+@@ -13,18 +13,24 @@ Part A" (before it writes anything) and "Part B" (after its last commit), and
+ supplies the inputs below.
+
+ Project-specific values (feature branch name, reviewer ping, task root, green
+-gate) are in `.claude/commands/_context.md`. Part B runs no local CLI review
+-(`.claude/commands/_lib/local-cli-review.md`): a task-document PR gets none,
+-and `runplan.md` runs it before Part B (its step 7.7 and "Before the PR",
+-B1). The review before the PR opens is the cross-check partial review
+-(`.claude/commands/_lib/cross-check-review.md`).
++gate) are in `.claude/commands/_context.md`. Before the PR opens, Part B runs
++no local CLI review (`.claude/commands/_lib/local-cli-review.md`): a
++task-document PR gets none, and `runplan.md` runs it before Part B (its step
++7.7 and "Before the PR", B1). The review before the PR opens is the
++cross-check partial review (`.claude/commands/_lib/cross-check-review.md`).
++After the PR opens, step 4.5 may request a manual PR review and process its
++threads (`.claude/commands/_lib/pr-review-request.md`); only there, and only
++for `runplan.md`, the local CLI review runs once more, on the fixes made for
++those threads.
+
+ `<mention-check>` is the mention-check command defined on `_context.md`'s
+ "Rejected mentions" row (one `-e` per rejected mention). Never write the
+ rejected mentions into a command's own text; read them from `_context.md` when
+ you run it.
+
+-These commands do not wait for the review or the merge. The reviewer reviews the
++These commands do not wait for the human's review or the merge. They wait only
++for a manual PR review they requested themselves (Part B step 4.5), and
++process its threads, before they hand the PR over. The reviewer reviews the
+ PR and then runs `/runpr <PR>` by hand, which drives it to the merge. It waits for CI and any review threads, resolves the threads, and then asks
+ the merge question, which covers the merge and the bookkeeping committed just
+ before it (for a task-document PR, setting the document to `approved`), after
+@@ -81,8 +87,21 @@ operations this file names: `gh api user`, `gh pr list`, `gh pr view`,
+ sub-issues only), `gh issue view` to read the labels of the task's issue
+ (Part B step 3), `git push` (including `-u` and
+ `git push origin <D>:refs/heads/<current-branch>`),
+-`git branch --set-upstream-to` (Part B step 3), and `gh pr create`. Anything else that touches the network is asked for
+-first.
++`git branch --set-upstream-to` (Part B step 3), and `gh pr create`. It also
++approves, for that PR only, what Part B step 4.5
++(`_lib/pr-review-request.md`) runs, in a run the `chief` tool sent by itself
++after a merge too:
++
++- posting one request comment with `gh pr comment`, whose body is the
++  `Post request` value;
++- the reads and writes of `fixprguard`'s `pr-state`, `wait`, `append-pr`,
++  `review-begin`, `review-check`, and `review-push`;
++- the operations the "Authorization" of `fixpr.md` lists, in the one run of
++  `/fixpr` it starts with the creating-command declaration;
++- `coderabbit review` on the fixes of an implementation PR.
++
++It approves no merge and no request to another reviewer. Anything else that
++touches the network is asked for first.
+
+ ## Part A — prepare the branch
+
+@@ -272,7 +291,7 @@ Run this after the calling command's last commit, with a clean working tree.
+    (`Entry 4`) of `.claude/commands/_lib/cross-check-review.md` with **CROSS_CHECK**.
+    1. Run Entry 4's first stage. On `VALID`, keep the returned `D` (the
+       exact commit ID passed as `<HEAD>`) and the `origin/main` commit ID
+-      from which the launcher was extracted, and continue to step 3. When it
++      from which the launcher was extracted, and continue to step 2.8. When it
+       stops, a stop for the handoff ("The handoff stop") included, write its
+       stop report in REPORT and stop: push nothing and do not open the PR.
+    2. When the first stage ran a remedy (`REMEDY` = `done`), run the
+@@ -285,16 +304,46 @@ Run this after the calling command's last commit, with a clean working tree.
+          commits follow the checkpoint mark and do not invalidate the cross-check
+          record).
+    3. Run Entry 4's final stage. On `VALID`, keep the returned `D` and the
+-      `origin/main` commit ID, and continue to step 3. When it stops, write
++      `origin/main` commit ID, and continue to step 2.8. When it stops, write
+       its stop report (reason, first line of the decision output, stderr on
+       failure, current `HEAD`, and commits created) in REPORT and stop: push
+       nothing and do not open the PR.
+
++2.8. Decide whether the PR needs a manual PR review before the human review,
++   and record the decision in a commit.
++   1. Follow `_lib/pr-review-request.md`, "The decision", with COMMAND and
++      TASK_DIR of CROSS_CHECK, the `D` step 2.6 returned, and this run's
++      `<command-run>`. Keep its result, its cause, and the decision record
++      line. When it stops, push nothing, open no PR, and stop with its
++      report.
++   2. Write a message file in the scratchpad: a subject line that starts with
++      no record line prefix (such as
++      `chore: record the manual PR review decision`), and in the body the
++      decision record line, byte for byte as the tool printed it.
++
++      **Mention check.** Before the commit, run `<mention-check> <file>` on
++      the message file. Commit only when it exits `1`: exit code `0` means the
++      text contains a rejected mention, and any other code means the check
++      failed. Never rewrite the text to get past the check.
++      When the check does not pass, push nothing and stop.
++   3. Confirm `git rev-parse HEAD` equals `D`, run
++      `git commit --allow-empty -F <file>`, and let `R` be the commit ID
++      `git rev-parse HEAD` then prints.
++   4. Confirm that `R` has exactly one parent and it is `D`
++      (`git --no-replace-objects rev-list --parents -n 1 <R>` prints `R` and
++      `D` alone), and that both have the same tree
++      (`git --no-replace-objects rev-parse '<R>^{tree}' '<D>^{tree}'` prints
++      one ID twice). Then `R` takes the place of `D` for the rest of Part B.
++      `R` changes no file, so neither CHECKS nor step 2.6 runs again.
++
++   When a confirmation or a command of this step fails, push nothing, open no
++   PR, and stop with the report `_lib/pr-review-request.md`, "Reports", gives.
++
+ 3. Push and create the PR for the current branch. Ignore the calling command's
+    `$ARGUMENTS` here (it is a task or an issue, not a PR or a branch). Let
+-   `<D>` be the commit ID `D` step 2.6 returned; for a caller that writes a
+-   PR body from this step without running step 2.6 (such as `runpr.md` step 4's
+-   return to the full process), `<D>` is `HEAD`. Read the branch's commit
++   `<D>` be the commit ID `R` step 2.8 made; for a caller that writes a
++   PR body from this step without running steps 2.6 and 2.8 (such as `runpr.md`
++   step 4's return to the full process), `<D>` is `HEAD`. Read the branch's commit
+    messages and diffs for the body from `origin/main..<D>` and
+    `origin/main...<D>`, not `HEAD`. First
+    write the title and the body to files, as below, read the issue labels,
+@@ -306,7 +355,13 @@ Run this after the calling command's last commit, with a clean working tree.
+    When the check fails, do not create the PR: stop and report.
+
+    Right before pushing, confirm `git rev-parse HEAD` equals `<D>`:
+-   - When `HEAD` differs from `<D>`, do not push. Run step 2's CHECKS, then
++   - When step 2.8 ran in this run and `HEAD` differs from `<D>` (its `R`),
++     push nothing, open no PR, and stop: the decision did not see the commits
++     after `R`. Report `R`, the current `HEAD`, and the commits between them,
++     as `_lib/pr-review-request.md`, "Reports", says. The next item is not for
++     this case.
++   - When step 2.8 did not run and `HEAD` differs from `<D>`, do not push.
++     Run step 2's CHECKS, then
+      run "The validity decision" of `_lib/cross-check-review.md` once
+      (`<ENTRY>` = `checkpoint`, `<HEAD>` = `git rev-parse HEAD`, `<SIDE>` =
+      the side of CROSS_CHECK's COMMAND by "The PR kind", no remedy).
+@@ -435,8 +490,9 @@ Run this after the calling command's last commit, with a clean working tree.
+        the pre-push validity check:
+        `push の直前の判定: VALID（判定のツール: origin/main <12-hex>、D: <12-hex>、役割: <role>）`
+        (using the `origin/main` commit ID from which step 2.6 extracted the
+-       launcher and `<D>`, each cut to 12 hex characters, and `<role>` = the
+-       side passed to the validity decision that returned `<D>`, written
++       launcher and the `D` step 2.6 returned, not the `R` of step 2.8, each
++       cut to 12 hex characters, and `<role>` = the
++       side passed to the validity decision that returned that `D`, written
+        with the translation glossary's terms: `` 重い側（`cross-check`） `` for
+        `heavy`, `` 軽い側（`cross-check-light`） `` for `light`, or `なし` when a
+        procedure passed none), or
+@@ -486,14 +542,26 @@ Run this after the calling command's last commit, with a clean working tree.
+      as its own (`対応 issue`), never a closing keyword (`Closes`, `Fixes`,
+      `Resolves`): the issue stays open until the task is implemented. The
+      Development link comes from the branch (Part A step 4), not from the
+-     body. A task whose requirements name no issue gets no such line.
++     body. A task whose requirements name no issue gets no such line;
++   - only when step 2.8 ran in this run, ends with the section
++     `_lib/pr-review-request.md`, "The decision section", gives, as the last
++     section of the body.
+ 4. Run AFTER_CREATE, if supplied. Before running it (before it makes its
+    commit or runs `git push`), confirm `git rev-parse HEAD` still equals
+    `<D>`; when it differs, stop and report the PR URL, `<D>`, and the
+    current `HEAD` without committing or pushing.
++4.5. When step 2.8 ran in this run, follow `_lib/pr-review-request.md`, "After
++   the PR opens", with the result step 2.8 kept: for (A) it requests the manual
++   PR review, waits for it, and processes its threads; for (B) it asks the
++   human first; for (C) it does nothing. Go on to step 5 when it ends without
++   a stop, a hand-over included. When it stops, do not run steps 5 and 6: give
++   its stop report in REPORT, ping the human reviewer with the PR URL and that
++   report's reason and next action, and stop.
+ 5. Ping the human reviewer (`_context.md`, "Reviewer ping") in Japanese with the
+    PR URL and the next action: review the PR, then run `/runpr <PR>`. If the ping tool is
+    unavailable or the ping is not sent, the report in step 6 carries the same
+    message.
+-6. In REPORT, give the PR URL, the review results, and the same next action.
+-   Then stop: do not wait for a PR review and do not merge.
++6. In REPORT, give the PR URL, the review results, the result of step 2.8 with
++   its reason, what step 4.5 did (`_lib/pr-review-request.md`, "Reports"), and
++   the same next action. Then stop: do not wait for the human's review, request
++   no other PR review, and do not merge.
+diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
+index c85c267264205f6177ca3ed96977104a2b247cc6..3961d5a9a3c9d704b0bf4b2029ab35742e9dee3f 100644
+--- a/.claude/commands/runpr.md
++++ b/.claude/commands/runpr.md
+@@ -2031,7 +2031,8 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+           `mergepr discard --protocol 5 --state <state-file>`, then post one
+           request comment with `gh pr comment <number> --body "<post-request>"`.
+           This is the sole posting command exempt from `<mention-check>`, and
+-          is allowed only here in step 4. Save the numeric ID after
++          is allowed only here in step 4 and in `_lib/pr-review-request.md`,
++          "Posting the request". Save the numeric ID after
+           `#issuecomment-` at the end of the URL `gh pr comment` prints as
+           `<posted-id>`.
+    3. Wait for the chosen reviewer with `wait --for chosen-review`
+```
 
 ## 8. 完了基準 (Success Criteria)
 
