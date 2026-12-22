@@ -131,9 +131,12 @@
 | 必要・任意・棄却・未検証（受け渡しのレビュー） | necessary / optional / rejected / unverified | 受け渡しのレビューの結果のフェーズで、指摘を分ける 4 つの区分。`_lib/triage-pattern.md` の `verdict` と `severity` に当てる。ほかのレビューの記録の行の「退けた」（rejected）と「判断のつかない」（unclear）は、既存の語として残す（タスク 0154） |
 | 全体像の水準の事実 | overview-level fact | レビュー体制の解説ガイド（`docs/dev/guides/review_system.md`）が持つ事実の粒度。これを変える PR は、同じ PR でガイドを直す。定義はガイドの冒頭にある。ガイドができるまでは、タスク 0148 の要件定義書の「要件定義の際に決めたこと」にある（ADR-0013 の決定 2） |
 | 手動の PR レビュー | manual PR review | 依頼のコメントで始まる CodeRabbit または Sourcery AI の PR レビュー。依頼のコメントは、利用者のアカウントが書いた、前後の空白を除く本文が `_context.md` の「PR reviewers」表の `Accepted requests` の値のどれかと等しいコメント。CodeRabbit・Sourcery AI とも、PR レビューはこの手動の PR レビューだけで運用する（0118 要件定義書 3.1、0138 要件定義書） |
+| 作成コマンド | creating command | タスクの PR を作るコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）の総称（タスク 0168） |
+| 要否の判定 | manual PR review decision | 作成コマンドが、人のレビューより前に手動の PR レビューが必要かを決めること。結果は (A) 依頼する、(B) 人に問う、(C) 依頼しない、の 3 つ（`_lib/pr-review-request.md`、タスク 0168） |
+| 作成コマンドの宣言 | creating-command declaration | 作成コマンドが、自分の依頼した PR レビューのスレッドを処理する `/fixpr` を始めるときに、指示の文で与える宣言。その 1 回の実行だけに効く（`fixpr.md` の「The creating-command declaration」、タスク 0168） |
 | 完了の印 | completion marker | 手動の PR レビューが、あるコミットまでのレビューを終えたことを示す、CodeRabbit または Sourcery AI の CheckRun の値。`fixprguard review-state` が `markers` として読む（0118 設計書 3.3） |
 | 自動の PR レビュー | automatic PR review | 依頼のコメントなしに push を契機として行われる PR レビュー。現在の運用では CodeRabbit・Sourcery AI とも行わず、`/runpr` は待たず、示さず、`fixprguard review-state` の `autoReview` の出力を無視する。完了の印にも数えない（0138 要件定義書） |
-| 試行 | attempt | ローカルの CLI レビューを 1 回試みること。CodeRabbit CLI の実行 1 回から成る。PR ごとに 1 回（タスク 0151。以前は最大 2 回、タスク 0049） |
+| 試行 | attempt | ローカルの CLI レビューを 1 回試みること。CodeRabbit CLI の実行 1 回から成る。PR ごとに 1 回（タスク 0151。以前は最大 2 回、タスク 0049）。例外として、`/runplan` が自分で依頼した手動の PR レビューの指摘を直したときは、その修正の範囲だけをもう 1 回見る（タスク 0168） |
 | 指摘 | finding | レビューが挙げる個々の問題。スレッドとして投稿されるものと、レビューの本文にだけ書かれるものがある |
 | （行為の動詞で書く） | cover | レビュー・テスト・検査が、コミットやコードに及ぶこと。「覆う」とは訳さず、その行為の動詞で書く（例: the CLI did not review the commit →「CLI がレビューしなかったコミット」、a test covers the branch →「テストがその分岐を確かめる」）。名詞の coverage は「カバレッジ」 |
 | スレッド | thread | PR のファイル・行に紐づくレビューコメントの連なり。`/fixpr` が処理する単位 |

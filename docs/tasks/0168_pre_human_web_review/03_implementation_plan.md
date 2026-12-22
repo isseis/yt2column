@@ -375,8 +375,8 @@
 
 **変更するファイル:** `docs/dev/conventions/requirements_process.md`、`docs/dev/conventions/adr.md`
 
--   [ ] `requirements_process.md` の「Recording in the PR description」（`:467-485`）の `<書いた手順>` の値に `手動の PR レビューの依頼` を足し、PR を作成した後の訂正の段落を足す手順に、(A) のローカルの CLI レビューの修正を足す（設計 3.5、AC-14）。
--   [ ] `adr.md` の「After the PR is created」（`:405-412`）の、PR を作成した後の訂正を PR の説明へ運ぶ手順に、同じものを足す。
+-   [x] `requirements_process.md` の「Recording in the PR description」（`:467-485`）の `<書いた手順>` の値に `手動の PR レビューの依頼` を足し、PR を作成した後の訂正の段落を足す手順に、(A) のローカルの CLI レビューの修正を足す（設計 3.5、AC-14）。
+-   [x] `adr.md` の「After the PR is created」（`:405-412`）の、PR を作成した後の訂正を PR の説明へ運ぶ手順に、同じものを足す。
 
 **完了の条件:** `make doc-guard` が通る。
 
@@ -388,12 +388,12 @@
 
 **変更するファイル:** `CLAUDE.md`、`docs/dev/guides/review_system.md`、`docs/dev/guides/fixprguard_guide.md`、`docs/dev/guides/chief_guide.md`、`docs/translation_glossary.md`
 
--   [ ] `CLAUDE.md` の「Claude Commands」の 3 つの記述（作成コマンドが PR を開いて止まること、CodeRabbit と Sourcery AI は頼まれたときだけレビューし `/runpr` だけが依頼を投稿すること、PR を作成した後の変更はマージの前のクロスチェックが見ること）を、新しい流れと AC-14 の例外に合わせる（要件 4.5）。
--   [ ] `review_system.md` の、レビューが走る段階と条件、手動の PR レビュー、エスカレーションの判定、記録行と判定のツールの記述に、作成コマンドの要否の判定と (A) を足す。冒頭の全体像の水準の事実の一覧に当たる箇所をすべて読む（ADR-0013 の決定 2）。
--   [ ] `fixprguard_guide.md` の呼び出すコマンドに作成コマンドを足し、`review-begin`・`review-check`・`review-push` と `wait` の説明に (A) の使い方を足す（要件 2.2）。
--   [ ] `chief_guide.md` の #1290 の既知の穴の項に、(A) のバックグラウンドの処理（`/fixpr` の `finish`、step 2.8 の判定のワーカー）のあいだも当たることを足す（設計 5.4）。
--   [ ] 用語集に「作成コマンド」「要否の判定」「作成コマンドの宣言」を足す（設計 10 章の H-08）。
--   [ ] 上の追記を、設計 1.4（用語）と 2 章、ADR-0013 の決定 2 と照らして読み、照らした箇所を PR の説明に書く（PR のレビューでも読む）。
+-   [x] `CLAUDE.md` の「Claude Commands」の 3 つの記述（作成コマンドが PR を開いて止まること、CodeRabbit と Sourcery AI は頼まれたときだけレビューし `/runpr` だけが依頼を投稿すること、PR を作成した後の変更はマージの前のクロスチェックが見ること）を、新しい流れと AC-14 の例外に合わせる（要件 4.5）。
+-   [x] `review_system.md` の、レビューが走る段階と条件、手動の PR レビュー、エスカレーションの判定、記録行と判定のツールの記述に、作成コマンドの要否の判定と (A) を足す。冒頭の全体像の水準の事実の一覧に当たる箇所をすべて読む（ADR-0013 の決定 2）。
+-   [x] `fixprguard_guide.md` の呼び出すコマンドに作成コマンドを足し、`review-begin`・`review-check`・`review-push` と `wait` の説明に (A) の使い方を足す（要件 2.2）。
+-   [x] `chief_guide.md` の #1290 の既知の穴の項に、(A) のバックグラウンドの処理（`/fixpr` の `finish`、step 2.8 の判定のワーカー）のあいだも当たることを足す（設計 5.4）。
+-   [x] 用語集に「作成コマンド」「要否の判定」「作成コマンドの宣言」を足す（設計 10 章の H-08）。
+-   [x] 上の追記を、設計 1.4（用語）と 2 章、ADR-0013 の決定 2 と照らして読み、照らした箇所を PR の説明に書く（PR のレビューでも読む）。
 
 **完了の条件:** `make doc-guard` が通る。
 
@@ -401,8 +401,8 @@
 
 **変更するファイル:** `docs/dev/adr/0013-review-setup.md`、`docs/dev/adr/0015-untrusted-review-threads.md`、`docs/dev/adr/0046-chief-of-staff.md`
 
--   [ ] `git grep -nE 'issues/1233([^0-9]|$)' origin/main -- docs/dev/adr/` の結果を読み、PR-3 が直した食い違いの文（ADR-0013・0015・0046）だけを消す（1.2 の 7 つ目）。編集上の訂正として記録する。消した後に作業ツリーで同じ `git grep`（`origin/main` の代わりに作業ツリー）を走らせ、#1233 を指す食い違いの文が残っていないことを確かめる。
--   [ ] ADR-0013 の決定 5、ADR-0015 の決定 6、ADR-0046 の決定 6、ADR-0055 の決定 7 を読み、PR-1〜3 の実装と食い違わないことを確かめる。食い違う箇所があれば、決定を変えない範囲で直し、PR の説明に書く。決定を変える必要があれば、決定の変更として人に問う。
+-   [x] `git grep -nE 'issues/1233([^0-9]|$)' origin/main -- docs/dev/adr/` の結果を読み、PR-3 が直した食い違いの文（ADR-0013・0015・0046）だけを消す（1.2 の 7 つ目）。編集上の訂正として記録する。消した後に作業ツリーで同じ `git grep`（`origin/main` の代わりに作業ツリー）を走らせ、#1233 を指す食い違いの文が残っていないことを確かめる。
+-   [x] ADR-0013 の決定 5、ADR-0015 の決定 6、ADR-0046 の決定 6、ADR-0055 の決定 7 を読み、PR-1〜3 の実装と食い違わないことを確かめる。食い違う箇所があれば、決定を変えない範囲で直し、PR の説明に書く。決定を変える必要があれば、決定の変更として人に問う。
 
 **完了の条件:** `make doc-guard` が通る（`TestADRRecords` を含む）。
 

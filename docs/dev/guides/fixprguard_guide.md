@@ -1,6 +1,6 @@
 # fixprguard 利用ガイド
 
-`fixprguard` は、`/fixpr` と `/runpr` のための開発者向けのガードツールである。レビュースレッドの著者の判定、修正の変更範囲の判定、git の状態の比較、commit と push、GitHub への返信と PR の説明の更新を、手順書を読むセッションやエージェントに任せず、決定的なコードで行う。本書では、前提となる環境、インストール、各サブコマンドの使い方、範囲の規則、ツールが保証すること・しないこと、止まったときの対処を説明する。
+`fixprguard` は、`/fixpr` と `/runpr` のための開発者向けのガードツールである。タスクの PR を作るコマンド（作成コマンド。`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）も、PR を開いた直後に自分で依頼する手動の PR レビューの間だけ使う（`.claude/commands/_lib/pr-review-request.md`）。レビュースレッドの著者の判定、修正の変更範囲の判定、git の状態の比較、commit と push、GitHub への返信と PR の説明の更新を、手順書を読むセッションやエージェントに任せず、決定的なコードで行う。本書では、前提となる環境、インストール、各サブコマンドの使い方、範囲の規則、ツールが保証すること・しないこと、止まったときの対処を説明する。
 
 設計の経緯と根拠は、タスク 0030 の設計書（`docs/tasks/0030_fixpr_untrusted_threads/02_architecture.md`）にある。
 
@@ -16,8 +16,8 @@
 
 | 担当 | 内容 |
 |---|---|
-| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使い、直接実行した `/fixpr` も Phase 0 で 1 回使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使い、直接実行した `/fixpr` も Phase 0 で `mentions` を使う。5 章）。`/runpr` と `/fixpr` は、これらの状態を、確認 1 回につき 1 回の `pr-state` の呼び出しで、その項目として読む（5 章）。`/runpr` は、CI と手動の PR レビューを待つ間、同じ項目を `wait` の呼び出しの中で読み直させる（5 章） |
-| `/fixpr`・`/runpr` コマンド（`.claude/commands/`） | サブコマンドを呼ぶ順序、利用者への確認、エージェントの起動 |
+| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使い、直接実行した `/fixpr` も Phase 0 で 1 回使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使い、直接実行した `/fixpr` も Phase 0 で `mentions` を使う。5 章）。`/runpr` と `/fixpr` は、これらの状態を、確認 1 回につき 1 回の `pr-state` の呼び出しで、その項目として読む（5 章）。`/runpr` は、CI と手動の PR レビューを待つ間、同じ項目を `wait` の呼び出しの中で読み直させる（5 章）。作成コマンドは、依頼の直前に 1 回の `pr-state` で `head`・`interaction-limits`・`mentions`・`review-state` を読み、`wait --for chosen-review` で完了を待つ |
+| `/fixpr`・`/runpr` コマンドと、作成コマンドの `_lib/pr-review-request.md`（`.claude/commands/`） | サブコマンドを呼ぶ順序、利用者への確認、エージェントの起動 |
 | 開発者 | 範囲外の変更や想定外の著者のスレッドについての判断、ツールが止まったときの対処 |
 
 ツールは状態のファイルを持たない（`begin`・`inspect`・`finish`・`push`・`review-begin`・`review-check`・`review-push` が git のディレクトリに書く記録のファイル（8.1）は利用者のためのもので、ツールは読み返さない）。サブコマンドが出力した基準値や判定した集合の識別子は、セッションが保持し、次のサブコマンドの引数で渡す。
@@ -216,7 +216,7 @@ fixprguard push --protocol 12 --baseline 'v4....' --commit '<SHA>'
 
 ### `review-begin [PR]`
 
-`/runpr` のマージの前のクロスチェックで、スレッドを取らずに基準値だけを取る。次の順に行う。(1) 作業ツリーに未コミットの変更（未追跡のファイルを含む）がないこと（あれば `dirty-work-tree` で止まり、GitHub に問い合わせない）。(2) `head` と同じ確認。(3) 基準値の採取（対象のファイルの状態を含む）。(4) push 先（`push` と同じく、現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が HEAD と同じこと。違えば（push していないコミットがある、リモートのブランチがない、など）、記録を書かずに `git-state-changed`（`remote`）で止まる。(5) `review-begin` の記録のファイルの書き込み。`--reviewer` はとらない。
+`/runpr` のマージの前のクロスチェックで、スレッドを取らずに基準値だけを取る。作成コマンドも、自分で依頼した手動の PR レビューの後で、`/fixpr` の修正に対するローカルの CLI レビュー（`/runplan` だけ）と、依頼の結果の記録の commit の前に使う。次の順に行う。(1) 作業ツリーに未コミットの変更（未追跡のファイルを含む）がないこと（あれば `dirty-work-tree` で止まり、GitHub に問い合わせない）。(2) `head` と同じ確認。(3) 基準値の採取（対象のファイルの状態を含む）。(4) push 先（`push` と同じく、現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が HEAD と同じこと。違えば（push していないコミットがある、リモートのブランチがない、など）、記録を書かずに `git-state-changed`（`remote`）で止まる。(5) `review-begin` の記録のファイルの書き込み。`--reviewer` はとらない。
 
 ```sh
 fixprguard review-begin --protocol 12 42
@@ -228,7 +228,7 @@ fixprguard review-begin --protocol 12 42
 
 ### `review-check --baseline TOKEN`
 
-`/runpr` のマージの前のクロスチェックで、git を起動する前に git の状態を `review-begin` の基準値と比べる。比べるだけで、何も変えない（`ignored` で止まったときの、止まった時点の記録のファイル `fixprguard-ignored-review-stop` を除く）。`gh` を起動せず、push 先も読まない（`git ls-remote` を起動しない）。
+`/runpr` のマージの前のクロスチェックと、作成コマンドの上の 2 つの場面で、git を起動する前に git の状態を `review-begin` の基準値と比べる。比べるだけで、何も変えない（`ignored` で止まったときの、止まった時点の記録のファイル `fixprguard-ignored-review-stop` を除く）。`gh` を起動せず、push 先も読まない（`git ls-remote` を起動しない）。
 
 比べる順序は `inspect`・`push` と同じである。(1) config・info・hooks・対象のファイル（`inspect` と同じ比べ方）、(2) index のフラグ、(3) HEAD がいるブランチ（違えば `branch` で、HEAD は比べない）、(4) HEAD。(4) では、HEAD から親をたどり、たどる各 commit の親がちょうど 1 つで、基準値の commit に着くことを確かめる。commit は replace refs を無効にした `git cat-file` で読む。基準値の commit より後の commit は 32 個まで受け付け、HEAD が基準値の commit なら `commits` を `0` として通す。通らなければ `head` で止まり、標準エラーの 1 行の診断が、当たった規則の名前（`merge-commit`・`root-commit`・`line-too-long`。8 章）を示す。
 
@@ -240,7 +240,7 @@ fixprguard review-check --protocol 12 --baseline 'mg4....'
 
 ### `review-push --baseline TOKEN`
 
-マージの前のクロスチェックの commit を push する。`review-check` と同じことを比べ、さらに push 先の OID が基準値の commit であること（`review-begin` の後に誰もブランチを進めていないこと）を確かめる。すべてに通ったときだけ、比べた HEAD の OID（記号の `HEAD` ではない）を、明示した refspec で、タグとサブモジュールを伴わずに push する。基準値の commit より後の commit がなければ、比べた後に、push せずに終了コード `2` で止まる。`gh` は起動しない。
+マージの前のクロスチェックの commit、または作成コマンドの依頼の結果の記録の commit（その前のローカルの CLI レビューの修正を含む）を push する。`review-check` と同じことを比べ、さらに push 先の OID が基準値の commit であること（`review-begin` の後に誰もブランチを進めていないこと）を確かめる。すべてに通ったときだけ、比べた HEAD の OID（記号の `HEAD` ではない）を、明示した refspec で、タグとサブモジュールを伴わずに push する。基準値の commit より後の commit がなければ、比べた後に、push せずに終了コード `2` で止まる。`gh` は起動しない。
 
 ```sh
 fixprguard review-push --protocol 12 --baseline 'mg4....'
@@ -595,7 +595,7 @@ fixprguard pr-state --protocol 12 --read head --read interaction-limits --read m
 
 ### `wait --for TARGET (--start | --resume TOKEN) [--head SHA --reviewer LOGIN ... --known-threads LIST] [--observed-bot PROFILE=LOGIN ... --request TEXT ... --review PROFILE=LOGIN ... --review-request PROFILE=TEXT ... [--waiting-rows LIST] [--approved-urls LIST] [--posted-request ID]] PR`
 
-PR の状態を、待つ対象が終わるか、手順が次の手をとるべき結果を読むまで、ツールの中で読み直す。`/runpr` が、CI と手動の PR レビューを待つのに使う。1 回の呼び出しは 8 分より前に戻り、待機の状態をトークン（`resume`）で次の呼び出しに引き継ぐ。PR 番号は省略できない。
+PR の状態を、待つ対象が終わるか、手順が次の手をとるべき結果を読むまで、ツールの中で読み直す。`/runpr` が、CI と手動の PR レビューを待つのに使う。作成コマンドも、自分で依頼した手動の PR レビューの完了を `--for chosen-review` で待つ。1 回の呼び出しは 8 分より前に戻り、待機の状態をトークン（`resume`）で次の呼び出しに引き継ぐ。PR 番号は省略できない。
 
 ```sh
 fixprguard wait --protocol 12 --for ci --start --head 0123456789abcdef0123456789abcdef01234567 --known-threads "" --reviewer coderabbitai --reviewer sourcery-ai 42
@@ -899,8 +899,8 @@ fixprguard relay-section --protocol 12 --token '<token>' --result-digest '<resul
 | 返信と PR の説明がシェルのコマンドにならない | `reply`・`edit-pr`・`append-pr` はシェルを介さず、本文を標準入力で渡す。`finish` は本文をシェルを介さずに 1 つの引数として `git commit` に渡す |
 | `finish` の commit の本文に訂正の行のほかの行を入れない | `finish` の本文のファイルは、どの行も `Editorial correction: ` で始まらなければ拒否する。commit の後に、記録されたメッセージが検査した本文から組み立てたものと一致することを確かめる |
 | fork の PR の head を扱わない | `head`・`list`・`begin` が最初に確かめる |
-| `/runpr` のマージの前のクロスチェックで、比べた時点の git の状態が基準値と同じであること | `.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」が、最初、build checks・README の同期の検査・ステージの前と、記録の commit の前に、`/runpr` が GUARD として渡す `review-check` を呼ぶ。`review-check` は、config・info・hooks・対象のファイル・index のフラグ・HEAD がいるブランチと、HEAD が基準値の commit から 1 本につながること（マージの commit・親のない commit を含まないこと）を比べる |
-| `/runpr` のマージの前のクロスチェックで、確かめていない commit を push しない | `review-push` が、`review-check` と同じ比較に加えて push 先が基準値の commit であることを確かめ、比べた HEAD の OID を明示した refspec で、タグとサブモジュールを伴わずに push する |
+| `/runpr` のマージの前のクロスチェックと、作成コマンドの依頼の結果の記録で、比べた時点の git の状態が基準値と同じであること | `.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」が、最初、build checks・README の同期の検査・ステージの前と、記録の commit の前に、`/runpr` が GUARD として渡す `review-check` を呼ぶ。作成コマンドでは、`.claude/commands/_lib/pr-review-request.md` が、ローカルの CLI レビューの GUARD と、記録の commit の前で同じ呼び出しをする。`review-check` は、config・info・hooks・対象のファイル・index のフラグ・HEAD がいるブランチと、HEAD が基準値の commit から 1 本につながること（マージの commit・親のない commit を含まないこと）を比べる |
+| `/runpr` のマージの前のクロスチェックと、作成コマンドの依頼の結果の記録で、確かめていない commit を push しない | `review-push` が、`review-check` と同じ比較に加えて push 先が基準値の commit であることを確かめ、比べた HEAD の OID を明示した refspec で、タグとサブモジュールを伴わずに push する |
 | git が無視するファイルのうち監視の一覧に当たるものの作成・書き換え・削除を、`inspect`・`finish`・`push`・`review-check`・`review-push` が基準値と比べて検出する | `begin`（と `review-begin`）が、`git ls-files --others --ignored --exclude-standard` で列挙した無視されるファイル（git が 1 つの項目として示す入れ子のリポジトリは、ツールが中をたどる）のうち、下の監視の一覧に当たるもの（対象のファイル）と、必ず含める `.claude/settings.local.json` の状態を基準値に記録する。`inspect`・`finish`（build checks の後を含む）・`push`・`review-check`・`review-push` は、config と hooks の後に同じ手順で状態を求めて比べ、違えば `git-state-changed`（`ignored`）で止まる。状態は、有無・種類・内容・実行の許可・シンボリックリンクの文字列とたどる先である。パス・名前・内容は出力せず、git のディレクトリの記録のファイルにだけ書く |
 | 受け渡しのレビューで、プロンプトを作った後の git の状態の変化を見逃さない | 結果のフェーズのサブコマンド（`relay-take` から `relay-section` まで）が、どれも最初に git の状態を受け渡しの識別子の基準値と比べる。`inspect` と同じものに加え、置き換えの ref と進行中の操作のファイルも比べる。`relay-take` は、受け渡しのファイルと GitHub より先に比べるので、レビュアーがプロンプトのファイルを消すか書き換えても、状態の変化が `prompt-changed` に隠れない |
 | 受け渡しのレビューの結果のファイルを、形を確かめずに使わない | `relay-take` が結果のファイルを 6 つの規則で検査し、1 つでも外れれば全体を拒否する（`result-rejected`。規則の名前だけを示す）。出力には宣言の値と指摘の場所だけを出し、指摘の本文は区切りのブロックで指摘のファイルに書く。後のサブコマンドは、結果のファイルを読み直して `relay-take` の要約値と比べる |
@@ -955,7 +955,7 @@ fixprguard relay-section --protocol 12 --token '<token>' --result-digest '<resul
 
 **範囲の検査を受けないもの。**
 
-- `/runpr` のマージの前のクロスチェックの修正。クロスチェックの指摘を直す commit、README の同期の commit、記録の行だけを持つ空の commit（記録の commit。`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」の step 5）は、`inspect` の範囲の規則（6 章）を通らずに作られ、`review-push` で push される。`review-push` は git の状態を比べるが、変更のパスは判定しない。
+- `/runpr` のマージの前のクロスチェックの修正。クロスチェックの指摘を直す commit、README の同期の commit、記録の行だけを持つ空の commit（記録の commit。`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」の step 5）は、`inspect` の範囲の規則（6 章）を通らずに作られ、`review-push` で push される。`review-push` は git の状態を比べるが、変更のパスは判定しない。作成コマンドが `review-push` で push する、ローカルの CLI レビューの修正と記録の commit も同じである。
 
 **利用者が範囲外の一覧で見落としうるもの。**
 
@@ -1159,6 +1159,8 @@ find . -path ./.git -prune -o -type l -print | LC_ALL=C sed 's/\^/^^/g' | LC_ALL
 ### 8.3 マージの前のクロスチェックが止まったとき
 
 `/runpr` のマージの前のクロスチェック（`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）が止まったとき、または `/runpr` が手順 3 の初めに push していないコミットで止まったときは、利用者が次の手順で、作業ツリーとブランチをリモートのブランチの状態に戻してから、`/runpr` をもう一度走らせる。次の実行は、マージの前のクロスチェックを始めから走らせ直す。どの場合も、手で `git push` せず、`/fixpr` も走らせない。`/fixpr` の `begin` は、HEAD がリモートのブランチより進んでいても基準値を取るので、残ったコミットを Phase 4 の push に含めてしまう。
+
+作成コマンドが、自分で依頼した手動の PR レビューの後の `review-begin`・`review-check`・`review-push` で止まったとき（`.claude/commands/_lib/pr-review-request.md`）も、同じ手順で戻す。作成コマンドは走らせ直さず、戻した後に PR をレビューして `/runpr` を走らせる。
 
 この手順が当てはまるのは、次の場合である。
 
