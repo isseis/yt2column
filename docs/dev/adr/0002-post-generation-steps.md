@@ -48,6 +48,7 @@
     -   **段階式：** 区分ごとに評価でき、節の数と目安を矛盾なく決められる。
     -   **最初の区分の範囲：** 0008 の評価で採点した 5 本の動画がすべてこの区分に入り、その評価の結果がそのまま使える。
 -   **受け入れた不利益：** 区分の境目で上限に段差ができる。英語などの字幕は、同じ時間の日本語の字幕より上の区分に入ることがあり、その場合は、素材の量に対して長い記事をモデルに指示することになる。
+-   **食い違い：** 今のコード（`internal/writer`）と、その仕様を書く文書（[cli.md](../guides/cli.md)、[generation.md](../guides/generation.md)、[development.md](../guides/development.md)、[project_overview.md](../project_overview.md)、[production_profile.md](../production_profile.md)、[prompts/README.md](../../../prompts/README.md)）は、まだ上限を一律 4,000 字、目標を 3,600 字としている。決定に合わせるのは [#1459](https://github.com/isseis/yt2column/issues/1459) である。上限が 6,000 字と 8,000 字の区分は、評価の記録を人が承認した後に働く。
 
 ## 採らなかった案
 
