@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-20 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：一覧にある作業ツリーがそのパスにないときも `fetch` が止まることにし、検査が見分けない場合を 4.1 に書いた |
+| Review date | 2026-12-22 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
 
@@ -1041,3 +1041,4 @@ PR の分け方は実装計画書で決める。
 
 - 2026-12-21 承認（isseis、#1453）
 - 2026-12-22 draft への戻し：一覧にある作業ツリーがそのパスにないときも `fetch` が止まることにし、検査が見分けない場合を 4.1 に書いた（#1460）
+- 2026-12-22 承認（isseis、#1460）
