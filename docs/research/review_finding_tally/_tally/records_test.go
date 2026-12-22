@@ -52,7 +52,6 @@ func TestRecordForms(t *testing.T) {
 		run        *ReviewRun
 		finding    *Finding
 		counted    bool
-		skipped    bool // a form that says nothing the tally counts
 		noRecord   bool
 		unreadable bool
 	}
@@ -62,6 +61,7 @@ func TestRecordForms(t *testing.T) {
 	finding := func(f Finding) want { return want{finding: &f} }
 	const merge = "0123456789abcdef0123456789abcdef01234567"
 	ab := Location{Path: "a/b.go", StartLine: 3, EndLine: 5}
+	// An empty want is a line that is read and says nothing the tally counts.
 	for line, tc := range map[string]want{
 		testRun: run(SourceCrossCheck, RunStateRan, RoleLight),
 		"Fable review: run " + testRange + " (model claude-fable-5-1; fixed 0, rejected 0, deferred 0, unclear 0, invalid 0; 12s, tokens unknown)": run(SourceCrossCheck, RunStateRan, RoleHeavy),
@@ -70,17 +70,17 @@ func TestRecordForms(t *testing.T) {
 		"Cross-check review: not run " + testRange + " (timeout; 1800s, tokens unknown)":                                                           run(SourceCrossCheck, RunStateNotRun, RoleUnknown),
 		"Cross-check review: not run " + testRange + " (agent-cannot-call)":                                                                        run(SourceCrossCheck, RunStateNotRun, RoleUnknown),
 		"Fable review: not run " + testRange + " (not-fable; 5s, tokens 10)":                                                                       run(SourceCrossCheck, RunStateNotRun, RoleUnknown),
-		"Cross-check review: checkpoint":                          {skipped: true},
-		"Fable review: checkpoint":                                {skipped: true},
-		"Cross-check review: handoff":                             {skipped: true},
-		"Cross-check review: merge-gate":                          {skipped: true},
-		"Cross-check scope: in a/b.go:3-5 (trust-boundary)":       {skipped: true},
-		"Cross-check scope: out a/b.go (unchanged)":               {skipped: true},
-		"Fable scope: in docs/a.md section 1 (prior-docs)":        {skipped: true},
-		"Cross-check fixes: " + testRange:                         {skipped: true},
-		"Merge gate fixes: " + testRange:                          {skipped: true},
-		"Merge check scope: a/b.go:3-5 (resolution)":              {skipped: true},
-		"Local CLI review: attempt started":                       {skipped: true},
+		"Cross-check review: checkpoint":                          {},
+		"Fable review: checkpoint":                                {},
+		"Cross-check review: handoff":                             {},
+		"Cross-check review: merge-gate":                          {},
+		"Cross-check scope: in a/b.go:3-5 (trust-boundary)":       {},
+		"Cross-check scope: out a/b.go (unchanged)":               {},
+		"Fable scope: in docs/a.md section 1 (prior-docs)":        {},
+		"Cross-check fixes: " + testRange:                         {},
+		"Merge gate fixes: " + testRange:                          {},
+		"Merge check scope: a/b.go:3-5 (resolution)":              {},
+		"Local CLI review: attempt started":                       {},
 		"Implementation model: " + testRange + " claude-opus-5-5": {noRecord: true},
 		"  Cross-check review: checkpoint":                        {noRecord: true},
 		"See the Cross-check review: checkpoint line":             {noRecord: true},
@@ -106,21 +106,23 @@ func TestRecordForms(t *testing.T) {
 		"Merge check: not run " + merge + " (timeout; 1800s, tokens unknown)":                                       run(SourceMergeCheck, RunStateNotRun, RoleNone),
 		"Cross-check finding: a/b.go:3-5 criterion=main-reference kind=go severity=major local=none handling=fixed": finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMajor, Handling: HandlingFixed}),
 		"High review: kept a/b.go:42-43 (major; rejected by human)":                                                 {unreadable: true},
-		testRun + "\r":                                                                                    {unreadable: true},
-		"CodeRabbit local review: rejected\r":                                                             {unreadable: true},
-		"CodeRabbit local review: rejected\x00":                                                           {unreadable: true},
-		"CodeRabbit local review: ":                                                                       {unreadable: true},
-		"Cross-check review:checkpoint":                                                                   {unreadable: true},
-		strings.Replace(testRun, "0123456789ab", "0123456789a", 1):                                        {unreadable: true},
-		strings.Replace(testRun, "claude-opus-5-5", "claude opus", 1):                                     {unreadable: true},
-		strings.Replace(testRun, "claude-opus-5-5", "claude,opus", 1):                                     {unreadable: true},
-		"Cross-check review: not run " + testRange + " (not-opus)":                                        {unreadable: true},
-		"Cross-check review: not run " + testRange + " (timeout; model claude-opus-5-5; 12s, tokens 500)": {unreadable: true},
-		"Cross-check finding: a/b.go criterion=other kind=go severity=major local=none handling=fixed":    {unreadable: true},
-		"Merge check: not run " + merge + " (no-target)":                                                  {unreadable: true},
-		"High review: kept a/b.go:42 (minor; rejected by human)":                                          {unreadable: true},
-		"High review: kept a/b.go (major; rejected by human)":                                             {unreadable: true},
-		"Local CLI review: not run":                                                                       {unreadable: true},
+		testRun + "\r":                                                                                          {unreadable: true},
+		"CodeRabbit local review: rejected\r":                                                                   {unreadable: true},
+		"CodeRabbit local review: rejected\x00":                                                                 {unreadable: true},
+		"CodeRabbit local review: ":                                                                             {unreadable: true},
+		"Cross-check review:checkpoint":                                                                         {unreadable: true},
+		strings.Replace(testRun, "0123456789ab", "0123456789a", 1):                                              {unreadable: true},
+		strings.Replace(testRun, "claude-opus-5-5", "claude opus", 1):                                           {unreadable: true},
+		strings.Replace(testRun, "claude-opus-5-5", "claude,opus", 1):                                           {unreadable: true},
+		"Cross-check review: not run " + testRange + " (not-opus)":                                              {unreadable: true},
+		"Cross-check review: not run " + testRange + " (timeout; model claude-opus-5-5; 12s, tokens 500)":       {unreadable: true},
+		"Cross-check finding: a/b.go criterion=other kind=go severity=major local=none handling=fixed":          {unreadable: true},
+		"Cross-check finding: a/b.go:5-3 criterion=prior-docs kind=go severity=major local=none handling=fixed": {unreadable: true},
+		"Merge check finding: a/b.go:5-3 criterion=resolution severity=major handling=fixed":                    {unreadable: true},
+		"Merge check: not run " + merge + " (no-target)":                                                        {unreadable: true},
+		"High review: kept a/b.go:42 (minor; rejected by human)":                                                {unreadable: true},
+		"High review: kept a/b.go (major; rejected by human)":                                                   {unreadable: true},
+		"Local CLI review: not run":                                                                             {unreadable: true},
 	} {
 		r := readMessages(t, "subject\n\n"+line)
 		_, isRecord, ok := parseRecordLine(line)
@@ -141,6 +143,24 @@ func TestRecordForms(t *testing.T) {
 		}
 		if !reflect.DeepEqual(r.Runs, runs) || !reflect.DeepEqual(r.Findings, findings) || !reflect.DeepEqual(r.Unreadable, unreadable) || (len(r.Counts) > 0) != tc.counted {
 			t.Errorf("%q: got %+v", line, r)
+		}
+	}
+}
+
+// TestRecordValues checks the values TestRecordForms does not use.
+func TestRecordValues(t *testing.T) {
+	for form, values := range map[string]string{
+		"Cross-check finding: a/b.go criterion=% kind=go severity=minor local=same handling=deferred":             "trust-boundary external-claim undecided-choice resolution unreadable",
+		"Cross-check finding: a/b.go criterion=prior-docs kind=% severity=unreadable local=none handling=invalid": "command agent-config task-doc adr go-test extension-test extension script doc other unreadable",
+		"Cross-check review: not run " + testRange + " (%)":                                                       "unavailable wrong-model unreadable",
+		"Merge check finding: a/b.go criterion=% severity=minor handling=fixed":                                   "main-reference exclusion-error unreadable",
+		"Merge check: not run " + testOID + " (%)":                                                                "unavailable wrong-model unreadable agent-cannot-call",
+	} {
+		for _, value := range strings.Fields(values) {
+			line := strings.Replace(form, "%", value, 1)
+			if _, _, ok := parseRecordLine(line); !ok {
+				t.Errorf("%q cannot be read", line)
+			}
 		}
 	}
 }

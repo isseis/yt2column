@@ -24,7 +24,7 @@ func TestThreadHandling(t *testing.T) {
 	m := &prMaterial{Commits: []commitItem{{OID: parent, CommittedAt: at(10, 0), Message: "base"}}}
 	fix := "fix: address PR #5 review comments"
 	f.addCommit(m, at(10, 10), fix+"\n\nbody", map[string]string{"a.go": "2\n"})
-	f.addCommit(m, at(10, 20), fix, map[string]string{"old.go": "", "new.go": "a file\nof two lines\n"})
+	f.addCommit(m, at(10, 20), fix+"\r\n\r\nbody", map[string]string{"old.go": "", "new.go": "a file\nof two lines\n"})
 	f.addCommit(m, at(10, 12), fix+" again", map[string]string{"b.go": "1\n"})
 	f.addCommit(m, at(10, 12), "fix: address PR #55 review comments", map[string]string{"c.go": "1\n"})
 

@@ -219,6 +219,7 @@
 -   [x] `testdata/context.md` に、`_context.md` の「Harness model mapping」の節の写しを置く。`Launch` が `none` の行を含める。
 -   [x] テストを足す。
     -   `TestRecordForms`: 設計書 4.2 の表の各形（旧形式を含む）を、形の出典の例の行と同じ行で読めること。読み飛ばす形、形に合わない行、CR と NUL を含む行、ちょうど `CodeRabbit local review: not run` の行、`Implementation model:` の行の扱い。
+    -   `TestRecordValues`: `TestRecordForms` の行にない、基準・種類・走らなかった理由の値を読めること。
     -   `TestRecordLocation`: 場所の各形と、`CodeRabbit local review:` の行で、パスが PR の変更したファイルにあるときだけ場所を持つこと。
     -   `TestRecordRole`: 各役割、役割不明（合わないモデル ID、モデル ID のない記録）、`Launch` が `none` の行を使わないこと、両方の型に合うモデル ID で止まること。
     -   `TestRecordSource`: 同じコミットのほかの行とコミットの時刻から決まる、クロスチェックの指摘の発見元、作成の後の記録、役割。

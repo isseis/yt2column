@@ -37,8 +37,8 @@
 | 4 | cross-check | no-target | - | - | - | - | - | - | - | - |
 | 4 | merge-gate | no-record | - | - | - | - | - | - | - | - |
 | 4 | merge-check | no-record | - | - | - | - | - | - | - | - |
-| 4 | high-review | no-record | - | - | - | - | - | - | - | - |
-| 4 | relay | no-record | - | - | - | - | - | - | - | - |
+| 4 | high-review | ran | no-record | 0 | 1 | no-record | no-record | 0 | 1 | 0 |
+| 4 | relay | ran | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 0 |
 | 4 | pr-review | no-record | - | - | - | - | - | - | - | - |
 | 4 | human | no-record | - | - | - | - | - | - | - | - |
 
@@ -51,4 +51,4 @@ The state tells why a row has no counts. A row for the records after creation is
 | 1 | expected | 0 | 0 | 0 | 0 |
 | 2 | unexpected | 0 | 0 | 0 | 0 |
 | 3 | expected | 1 | 1 | 0 | 0 |
-| 4 | expected | 0 | 0 | 0 | 0 |
+| 4 | expected | 0 | 0 | 1 | 2 |

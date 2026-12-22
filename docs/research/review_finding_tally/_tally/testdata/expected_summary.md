@@ -19,8 +19,8 @@
 | cross-check (after creation) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
 | merge-gate | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
 | merge-check | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
-| high-review | 1 | no-record | 1 | 0 | no-record | no-record | 2 | 3 | 0 | 1 | 0 | 0 | 2 |
-| relay | 1 | 1 | 1 | 1 | 1 | 1 | 0 | 5 | 0 | 1 | 0 | 0 | 2 |
+| high-review | 2 | no-record | 1 | 1 | no-record | no-record | 2 | 4 | 0 | 2 | 0 | 0 | 1 |
+| relay | 3 | 1 | 1 | 1 | 1 | 1 | 2 | 7 | 0 | 2 | 0 | 0 | 1 |
 | pr-review | no-record | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | 1 | 0 | 0 | 2 |
 | human | no-record | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
 
@@ -34,7 +34,7 @@ run records counts the runs that left a record line. A relay review that fixed n
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | cross-check | heavy | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 |
 | cross-check | light | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| cross-check | unknown | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| cross-check | unknown | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | cross-check (after creation) | heavy | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | cross-check (after creation) | light | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 |
 | cross-check (after creation) | unknown | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -48,12 +48,12 @@ run records counts the runs that left a record line. A relay review that fixed n
 |---|---|---|---|---|---|
 | self-review | no-record | no-record | no-record | no-record | no-record |
 | local-cli | 0 | 0 | 0 | 0 | 2 |
-| cross-check | 0 | 1 | 1 | 0 | 0 |
+| cross-check | 0 | 1 | 0 | 1 | 0 |
 | cross-check (after creation) | 0 | 0 | 1 | 0 | 0 |
 | merge-gate | 1 | 0 | 0 | 0 | 0 |
 | merge-check | 0 | 0 | 1 | 0 | 0 |
 | high-review | 0 | 2 | 1 | 0 | 0 |
-| relay | 0 | 0 | 0 | 0 | 5 |
+| relay | 0 | 0 | 0 | 0 | 7 |
 | pr-review | 0 | 0 | 0 | 0 | 2 |
 | human | 0 | 0 | 0 | 0 | 1 |
 
@@ -67,5 +67,5 @@ high-review counts the findings of the done records; its kept findings are among
 | unexpected PRs | 1 |
 | unexpected threads | 1 |
 | unreadable record lines | 1 |
-| high-review severities with more kept than done findings | 0 |
-| relay runs that fixed more than they judged necessary or optional | 0 |
+| high-review severities with more kept than done findings | 1 |
+| relay runs that fixed more than they judged necessary or optional | 2 |

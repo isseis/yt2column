@@ -5,7 +5,6 @@ package main
 import (
 	"errors"
 	"flag"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,7 +21,8 @@ var updateGolden = flag.Bool("update", false, "write the expected output of Test
 const bodyMark = "BODY-MARK"
 
 // newFullFixture has PR 3, whose material uses every kind of source, PR 2 of
-// another author, PR 1 without records, and PR 4 on which reviews did not run.
+// another author, PR 1 without records, and PR 4 with reviews that did not run
+// and with more kept or fixed findings than its records judged.
 func newFullFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
@@ -40,7 +40,7 @@ func newFullFixture(t *testing.T) *fixture {
 	heavy := strings.Replace(testRun, "claude-opus-5-5", "claude-fable-5-1", 1)
 	lines := func(l ...string) string { return "subject " + bodyMark + "\n\n" + strings.Join(l, "\n") + "\n" }
 	f.addCommit(m, at(9, 0), lines(
-		heavy, finding("Cross-check", "major", "fixed"), finding("Cross-check", "minor", "invalid"),
+		heavy, finding("Cross-check", "major", "fixed"), finding("Cross-check", "unreadable", "invalid"),
 		"Cross-check review: run "+bodyMark,
 		"Local CLI reviewed: "+testRange+" (coderabbit)",
 		"CodeRabbit local review: rejected a.go:3: "+bodyMark, "CodeRabbit local review: "+bodyMark,
@@ -73,7 +73,10 @@ func newFullFixture(t *testing.T) *fixture {
 	f.addPR(1, owner)
 	m = f.addPR(4, owner)
 	f.addCommit(m, at(9, 0), lines("Cross-check review: not run "+testRange+" (no-target; model claude-opus-5-5; 12s, tokens 500)",
-		"Local CLI review: not run "+testRange+" (coderabbit: rate_limit)"), nil)
+		"Cross-check review: not run "+testRange+" (timeout)", "Local CLI review: not run "+testRange+" (coderabbit: rate_limit)",
+		"High review: done "+testRange+" (critical 0, major 0, minor 0)", "High review: kept a.go:4 (major; decision change declined)",
+		relayLine("necessary 1, optional 0, rejected 0, unverified 0, malformed 0; fixed F1,F2"),
+		relayLine("necessary 0, optional 1, rejected 0, unverified 0, malformed 0; fixed F1,F2")), nil)
 	f.save()
 	return f
 }
@@ -148,10 +151,10 @@ func TestRunDeterministic(t *testing.T) {
 		if slices.Contains(seen, got) {
 			t.Errorf("the output does not show the change of %s", filepath.Base(edit.path))
 		}
-		if again := run(f.repo); again != got {
-			t.Errorf("a second run differs:\n%s", again)
-		}
 		seen = append(seen, got)
+	}
+	if again := run(f.repo); again != seen[len(seen)-1] {
+		t.Errorf("a second run differs:\n%s", again)
 	}
 
 	if err := os.Remove(filepath.Join(code, "extra.go")); err != nil {
@@ -250,8 +253,13 @@ func TestRunOutputDir(t *testing.T) {
 	if want := []string{perPRFile, summaryFile, unreadableFile}; !slices.Equal(names(), want) || f.results() != first {
 		t.Errorf("a run that failed before the renames left %q:\n%s", names(), f.results())
 	}
-	failAt(stepRename, unreadableFile)
+	failAt(stepRename, summaryFile) // the first one renamed
 	r := f.run(f.repo)
+	if stop, ok := errors.AsType[*StopError](r.err); !ok || stop.Rule != ErrOutWrite || stop.Cause != "" || f.results() != first {
+		t.Errorf("a failed first rename: %v:\n%s", r.err, f.results())
+	}
+	failAt(stepRename, unreadableFile)
+	r = f.run(f.repo)
 	stop, ok := errors.AsType[*StopError](r.err)
 	if !ok || stop.Rule != ErrOutWrite || stop.Cause == "" || len(names()) != 3 {
 		t.Errorf("a failed rename: %v, files %q", r.err, names())
@@ -286,8 +294,9 @@ func TestNoBodyInOutput(t *testing.T) {
 
 func TestCellEscape(t *testing.T) {
 	cells := map[string]string{"a|b": `a\|b`, "a\nb\x1b\u0085": `a\x0ab\x1b\x85`, "docs/\u6f22.md": "docs/\u6f22.md"}
-	for _, value := range slices.Sorted(maps.Keys(cells)) {
-		if got, want := table([]string{"h"}, [][]string{{value}}), "| h |\n|---|\n| "+cells[value]+" |\n"; got != want {
+	for value, want := range cells {
+		want = "| h |\n|---|\n| " + want + " |\n"
+		if got := table([]string{"h"}, [][]string{{value}}); got != want {
 			t.Errorf("%q: got %q, want %q", value, got, want)
 		}
 	}
