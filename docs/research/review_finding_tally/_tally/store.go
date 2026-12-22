@@ -81,7 +81,9 @@ type prItem struct {
 }
 
 // expected reports whether the PR is the repository owner's, from a branch of
-// the repository. No text or commit of any other PR is stored or fetched.
+// the repository. Of any other PR only the item of the list is stored, whose
+// title and branch name are then an outsider's text; nothing else of it is
+// fetched.
 func (p prItem) expected(owner string) bool { return p.Author.isOwner(owner) && !p.CrossRepo }
 
 func (p prItem) valid() bool {
@@ -121,11 +123,13 @@ type commitItem struct {
 	CheckRuns   []checkRun `json:"check_runs"`
 }
 
-// valid reports whether each of the material's own collections is there, if
-// empty, and every commit is valid.
+// valid reports whether every collection of the material, nested ones included,
+// is there, if empty, and every commit is valid.
 func (m prMaterial) valid() bool {
 	return m.Files != nil && m.Commits != nil && m.Threads != nil && m.Comments != nil && m.Reviews != nil &&
-		!slices.ContainsFunc(m.Commits, func(c commitItem) bool { return !c.valid() })
+		!slices.ContainsFunc(m.Commits, func(c commitItem) bool { return !c.valid() || c.CheckRuns == nil }) &&
+		!slices.ContainsFunc(m.Threads, func(t threadItem) bool { return t.Comments == nil }) &&
+		!slices.ContainsFunc(m.Comments, func(c conversation) bool { return c.EditedAt == nil })
 }
 
 func (c commitItem) valid() bool {

@@ -94,6 +94,16 @@ func TestOutCheck(t *testing.T) {
 		t.Setenv("GIT_DIR", filepath.Join(newTestRepo(t), ".git"))
 		check(t, repo, filepath.Join(repo, "new"), filepath.Join(repo, "new"), ErrOutInWorktree)
 	})
+	t.Run("work tree moved by hand", func(t *testing.T) {
+		repo := newTestRepo(t)
+		linked := filepath.Join(t.TempDir(), "linked")
+		testGit(t, repo, "worktree", "add", "--quiet", "--detach", linked)
+		moved := linked + "-moved"
+		if err := os.Rename(linked, moved); err != nil {
+			t.Fatal(err)
+		}
+		check(t, repo, filepath.Join(moved, "new"), filepath.Join(moved, "new"), ErrWorktreeList)
+	})
 	t.Run("relative path", func(t *testing.T) {
 		t.Chdir(repo)
 		check(t, "", "relative", filepath.Join(repo, "relative"), ErrOutInWorktree)

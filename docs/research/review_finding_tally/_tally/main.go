@@ -66,7 +66,7 @@ type StopError struct {
 	PR         int    // 0 when no PR applies
 	Collection string // the collection the rule stopped at
 	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code
-	File       string // the table file; ErrOutInWorktree: the work tree; ErrBadStore, ErrOutWrite: the store file
+	File       string // the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the store file
 	Lines      []int  // the offending row numbers of a table file
 }
 

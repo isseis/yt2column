@@ -70,8 +70,17 @@ func TestStoreRead(t *testing.T) {
 			}
 		})
 	}
-	for _, collection := range []string{"files", "commits", "threads", "comments", "reviews"} {
-		t.Run("no "+collection, func(t *testing.T) {
+	for _, tc := range []struct{ in, collection string }{
+		{"", "files"},
+		{"", "commits"},
+		{"", "threads"},
+		{"", "comments"},
+		{"", "reviews"},
+		{"commits", "check_runs"},
+		{"threads", "comments"},
+		{"comments", "edited_at"},
+	} {
+		t.Run("no "+tc.in+" "+tc.collection, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "store")
 			if err := os.CopyFS(dir, os.DirFS(stored)); err != nil {
 				t.Fatal(err)
@@ -85,7 +94,14 @@ func TestStoreRead(t *testing.T) {
 			if err := json.Unmarshal(data, &file); err != nil {
 				t.Fatal(err)
 			}
-			delete(file["material"].(object), collection)
+			parent := file["material"].(object)
+			if tc.in != "" {
+				parent = parent[tc.in].([]any)[0].(object)
+			}
+			if _, ok := parent[tc.collection]; !ok {
+				t.Fatal("the collection is not in the store")
+			}
+			delete(parent, tc.collection)
 			if data, err = json.Marshal(file); err != nil {
 				t.Fatal(err)
 			}

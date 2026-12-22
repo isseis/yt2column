@@ -105,17 +105,15 @@ type worktree struct {
 	info fs.FileInfo
 }
 
-// statWorktrees reads the work trees' top levels. One that no longer exists
-// holds nothing and is left out.
+// statWorktrees reads the work trees' top levels. It stops at one that is not
+// where git lists it: a work tree moved by hand is still one, at a path that
+// nothing here knows.
 func statWorktrees(paths []string) ([]worktree, error) {
 	var trees []worktree
 	for _, path := range paths {
 		info, err := os.Stat(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
 		if err != nil {
-			return nil, &StopError{Rule: ErrWorktreeList}
+			return nil, &StopError{Rule: ErrWorktreeList, File: path}
 		}
 		trees = append(trees, worktree{path: path, info: info})
 	}
