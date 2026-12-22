@@ -31,10 +31,14 @@ func TestStoreRead(t *testing.T) {
 		"another version":              {recordFile, replace(`"version": 1`, `"version": 2`), ErrBadStore, 0},
 		"PR file of another PR":        {"pr-42.json", replace(`"number": 42`, `"number": 41`), ErrBadStore, 42},
 		"bad commit ID":                {"pr-42.json", replace(`"oid": "0`, `"oid": "-`), ErrBadStore, 42},
-		"repeated PR":                  {listFile, replace(`"number": 42`, `"number": 41`), ErrBadStore, 0},
-		"no fetch.json":                {recordFile, remove, ErrIncomplete, 0},
-		"not complete":                 {recordFile, replace("true", "false"), ErrIncomplete, 0},
-		"no PR file":                   {"pr-42.json", remove, ErrMissingPR, 42},
+		"no collections": {"pr-42.json", func(text string) (string, bool) {
+			return text[:strings.Index(text, `"material"`)] + `"material": {}}`, true
+		}, ErrBadStore, 42},
+		"null PR list":  {listFile, func(string) (string, bool) { return "null", true }, ErrBadStore, 0},
+		"repeated PR":   {listFile, replace(`"number": 42`, `"number": 41`), ErrBadStore, 0},
+		"no fetch.json": {recordFile, remove, ErrIncomplete, 0},
+		"not complete":  {recordFile, replace("true", "false"), ErrIncomplete, 0},
+		"no PR file":    {"pr-42.json", remove, ErrMissingPR, 42},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := newStore(t, repo, gh)

@@ -142,6 +142,8 @@
     -   `TestFetchCounts`: PR の一覧と集まりごとに、`totalCount` と読んだ件数が違う応答で止まること。コミットが 249 件で通り、250 件で止まること。止まったときに、その PR のファイルと `fetch.json` が残らないこと。示す文が PR の番号と集まりの名前を持つこと。
     -   `TestFetchPeriod`: `mergedAt` が開始の時刻と同じ PR を残さないこと。
     -   `TestFetchedAtOrder`: 取得した日時を、PR の一覧を読む前に取ること。
+    -   `TestFetchFields`: 1 件の PR のファイルの全体が、応答の項目をそのまま移したものであること。
+    -   `TestFetchMissingMember`: 応答に必要な項目がないとき、既定の値にせずに `ErrBadResponse` で止まること。
     -   `TestFetchFailures`: 壊れた JSON、UTF-8 でない応答、GraphQL のエラー、`gh` の 0 でない終了コードで止まり、失敗した PR の番号を示すこと。その PR のファイル、`fetch.json`、一時ファイルが残らないこと。
     -   `TestFetchTrust`: 信頼しない著者のコメントか著者の空のコメントを 1 件含むスレッド、所有者と自動レビュアーでない著者の会話のコメント、所有者でない PR、`Bot` の PR、別のリポジトリからの PR の本文とコミットメッセージが、保存したファイルにないこと。本文には決まった印の文字列を入れ、保存先のすべてのファイルにその印がないことで確かめる。あわせて、信頼する著者だけのスレッドと所有者の会話のコメントの印が、保存先に**ある**ことを確かめる。
     -   `TestFetchComplete`: 偽の応答で全体を走らせ、`fetch.json` が最後に書かれ、`complete: true` と開始の時刻と取得した日時を持つこと。走らせる前と後で、テストのリポジトリの ref（`git for-each-ref`）、`HEAD`、index が変わらないこと。
@@ -151,7 +153,7 @@
 
 -   **変更するファイル:** `_tally/store.go`・`_tally/refspecs.go` と、それぞれのテスト
 -   [x] `store.go` に、保存先の読み込みを書く。知らない項目と版の違う `fetch.json` は `ErrBadStore`、`fetch.json` がないときは `ErrIncomplete`、`prs.json` にある PR のファイルがないときは `ErrMissingPR` で止まる（設計書 3.2、要件書 AC-14）。
--   [x] `git.go` に、作業ツリーの `origin` の URL が `fetch.json` のリポジトリを指すことの確かめを 1 つの関数として書く。`refspecs` と `run` がこれを使う。URL は `git config --get remote.origin.url` で書かれたまま読み（`insteadOf` を当てない）、受け付ける形は `https://github.com/<所有者>/<名前>`、`git@github.com:<所有者>/<名前>`、`ssh://git@github.com/<所有者>/<名前>`（どれも末尾の `.git` はあってもなくてもよい）に限る。ほかの形は止まる。
+-   [x] `git.go` に、作業ツリーの `origin` の URL が `fetch.json` のリポジトリを指すことの確かめを 1 つの関数として書く。`refspecs` と `run` がこれを使う。URL は `git config --get-all remote.origin.url` で書かれたまま読み（`insteadOf` を当てない）、受け付ける形は `https://github.com/<所有者>/<名前>`、`git@github.com:<所有者>/<名前>`、`ssh://git@github.com/<所有者>/<名前>`（どれも末尾の `.git` はあってもなくてもよい）に限る。ほかの形は止まる。
 -   [x] `refspecs.go` に、想定外でない PR ごとの `+refs/pull/<番号>/head:refs/tally/pull/<番号>` の行の出力を書く（設計書 3.5・4.12）。
 -   [x] テストを足す。
     -   `TestStoreRead`: 知らない項目、違う版、`fetch.json` の欠け、`pr-<番号>.json` の欠けで、それぞれの番兵で止まること。欠けた PR の番号を示すこと。

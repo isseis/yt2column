@@ -851,10 +851,10 @@ var (
 	ErrOutNotEmpty      = errors.New("out: exists and is not an empty directory") // AC-02
 	ErrOutWrite         = errors.New("out: cannot create or write")
 	ErrWorktreeList     = errors.New("out: cannot list the work trees")           // AC-02
-	ErrLimitReached     = errors.New("count differs from totalCount")             // AC-03
+	ErrLimitReached     = errors.New("collection may be incomplete: limit reached or count differs from totalCount") // AC-03
 	ErrListIncomplete   = errors.New("list: a squash commit's PR is missing")     // AC-03, AC-14
 	ErrFetchFailed      = errors.New("fetch failed")                              // AC-04
-	ErrBadResponse      = errors.New("response is not valid UTF-8 JSON")          // AC-04
+	ErrBadResponse      = errors.New("response is not UTF-8 JSON of the expected form") // AC-04
 	ErrBadStore         = errors.New("data: unknown version or field")
 	ErrIncomplete       = errors.New("data: no completion marker")                // AC-14
 	ErrMissingPR        = errors.New("data: a listed PR has no file")             // AC-14

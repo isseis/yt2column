@@ -17,7 +17,7 @@ import (
 // arguments that keep it read-only. Nothing else runs.
 var gitCommands = [][]string{
 	{"worktree", "list"},
-	{"config", "--get"},
+	{"config", "--get-all"},
 }
 
 // gitClient runs git in one directory, with an environment and options that
@@ -130,9 +130,10 @@ var originPrefixes = []string{
 }
 
 // checkOrigin stops unless origin's URL, as written in the configuration, names
-// repo (owner/name) on github.com in an accepted form.
+// repo (owner/name) on github.com in an accepted form. More than one URL stops
+// it, because which of them git fetches from depends on the command.
 func (g gitClient) checkOrigin(ctx context.Context, repo string) error {
-	out, err := g.run(ctx, "config", "--get", "remote.origin.url")
+	out, err := g.run(ctx, "config", "--get-all", "remote.origin.url")
 	if err != nil {
 		return err
 	}

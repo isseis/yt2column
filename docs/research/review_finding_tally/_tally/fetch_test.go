@@ -3,9 +3,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -81,6 +84,12 @@ func TestOutCheck(t *testing.T) {
 			}
 		})
 	}
+	t.Run("GIT_DIR of another repository", func(t *testing.T) {
+		t.Setenv("GIT_DIR", filepath.Join(newTestRepo(t), ".git"))
+		if r := runTally(t, repo, newFakeGitHub(t), fetchArgs(filepath.Join(repo, "new"))...); !strings.Contains(r.stderr, ErrOutInWorktree.Error()) {
+			t.Errorf("exit %d, stderr %q", r.code, r.stderr)
+		}
+	})
 	t.Run("relative path", func(t *testing.T) {
 		t.Chdir(repo)
 		if r := runTally(t, "", newFakeGitHub(t), fetchArgs("relative")...); !strings.Contains(r.stderr, ErrOutInWorktree.Error()) {
@@ -151,6 +160,8 @@ func TestFetchPeriod(t *testing.T) {
 		gh.addPR(i+1, user(testOwner), false)
 		gh.prs[i].(object)["mergedAt"] = mergedAt
 	}
+	// A PR outside the period cannot stop the fetch.
+	gh.prs[0].(object)["mergeCommit"] = nil
 	dir := newStore(t, newTestRepo(t), gh)
 	if got, want := fileNames(t, dir), []string{"fetch.json", "pr-3.json", "prs.json"}; !slices.Equal(got, want) {
 		t.Errorf("files %q, want %q", got, want)
@@ -204,6 +215,110 @@ func TestFetchFailures(t *testing.T) {
 	})
 }
 
+// TestFetchFields compares a whole PR file with the answers it was made from.
+// Every value differs from the others, so a swapped member shows.
+func TestFetchFields(t *testing.T) {
+	at := func(minute int) string { return fmt.Sprintf("2026-01-10T00:%02d:00Z", minute) }
+	oid := func(digit string) string { return strings.Repeat(digit, len(testOID)) }
+	gh := newFakeGitHub(t)
+	pull := gh.addPR(1, user(testOwner), false)
+	item := gh.prs[0].(object)
+	item["title"], item["headRefName"], item["mergeCommit"] = "the title", "the-branch", object{"oid": oid("1")}
+	item["createdAt"], item["mergedAt"] = at(1), at(2)
+	pull.body = "the body"
+	pull.files = []any{object{"path": "a.go", "changeType": "RENAMED"}}
+	run := object{"name": "the run", "status": "COMPLETED", "conclusion": "FAILURE", "title": "the run title", "startedAt": at(3), "completedAt": at(4)}
+	suite := object{"id": "s", "app": object{"slug": reviewCheckApp}, "checkRuns": gh.nest("s", queryCheckRuns, collectionCheckRuns, run)}
+	pull.commits = []any{object{"commit": object{
+		"id": "c", "oid": oid("2"), "committedDate": at(5), "message": "the message",
+		"checkSuites": gh.nest("c", queryCheckSuites, collectionCheckSuites, suite),
+	}}}
+	pull.threads = []any{object{
+		"id": "t", "isResolved": true, "path": "b.go", "startLine": 11, "line": 12, "originalStartLine": 13, "originalLine": 14,
+		"comments": gh.nest("t", queryThreadComments, collectionThreadComments, object{
+			"id": "tc", "author": bot("coderabbitai"), "createdAt": at(6), "body": "the finding", "pullRequestReview": object{"id": "r"},
+		}),
+	}}
+	pull.comments = []any{object{
+		"id": "cc", "author": bot("sourcery-ai"), "createdAt": at(7), "updatedAt": at(8), "lastEditedAt": at(9), "body": "the comment",
+		"userContentEdits": gh.nest("cc", queryCommentEdits, collectionCommentEdits, object{"editedAt": at(9)}),
+	}}
+	pull.reviews = []any{object{
+		"id": "r", "author": user("stranger"), "submittedAt": at(10), "state": "APPROVED", "commit": object{"oid": oid("3")}, "body": "",
+	}}
+	want := `{
+		"pr": {"number": 1, "title": "the title", "author": {"login": "example", "kind": "User"}, "cross_repo": false,
+			"created_at": "` + at(1) + `", "merged_at": "` + at(2) + `", "merge_commit": "` + oid("1") + `", "head_ref": "the-branch"},
+		"unexpected": false,
+		"material": {
+			"body": "the body",
+			"files": [{"path": "a.go", "change_type": "RENAMED"}],
+			"commits": [{"oid": "` + oid("2") + `", "committed_at": "` + at(5) + `", "message": "the message", "check_runs": [
+				{"app_slug": "coderabbitai", "name": "the run", "status": "COMPLETED", "conclusion": "FAILURE", "title": "the run title",
+					"started_at": "` + at(3) + `", "completed_at": "` + at(4) + `"}]}],
+			"threads": [{"id": "t", "resolved": true, "path": "b.go",
+				"start_line": 11, "line": 12, "original_start_line": 13, "original_line": 14, "comments": [
+				{"id": "tc", "author": {"login": "coderabbitai", "kind": "Bot"}, "created_at": "` + at(6) + `", "review_id": "r", "body": "the finding"}]}],
+			"comments": [{"id": "cc", "author": {"login": "sourcery-ai", "kind": "Bot"},
+				"created_at": "` + at(7) + `", "updated_at": "` + at(8) + `", "edited_at": ["` + at(9) + `"], "body": "the comment"}],
+			"reviews": [{"id": "r", "author": {"login": "stranger", "kind": "User"}, "submitted_at": "` + at(10) + `",
+				"state": "APPROVED", "commit": "` + oid("3") + `", "body_empty": true}]
+		}
+	}`
+	data, err := os.ReadFile(filepath.Join(newStore(t, newTestRepo(t), gh), "pr-1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotValue, wantValue any
+	if err := errors.Join(json.Unmarshal(data, &gotValue), json.Unmarshal([]byte(want), &wantValue)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(gotValue, wantValue) {
+		t.Errorf("stored:\n%s\nwant:\n%s", data, want)
+	}
+}
+
+// TestFetchMissingMember checks that a member the store needs is never read as
+// its zero value when the answer lacks it.
+func TestFetchMissingMember(t *testing.T) {
+	repo := newTestRepo(t)
+	at := func(o any, keys ...string) object {
+		for _, key := range keys {
+			o = o.(object)[key]
+		}
+		return o.(object)
+	}
+	first := func(o object, connection string) any { return at(o, connection)["nodes"].([]any)[0] }
+	for name, tc := range map[string]struct {
+		in     func(gh *fakeGitHub, pull *fakePull) object
+		member string
+	}{
+		"pull request, fork":       {func(gh *fakeGitHub, _ *fakePull) object { return at(gh.prs[0]) }, "isCrossRepository"},
+		"pull request, merge time": {func(gh *fakeGitHub, _ *fakePull) object { return at(gh.prs[0]) }, "mergedAt"},
+		"pull request, commit":     {func(gh *fakeGitHub, _ *fakePull) object { return at(gh.prs[0]) }, "mergeCommit"},
+		"file":                     {func(_ *fakeGitHub, p *fakePull) object { return at(p.files[0]) }, "changeType"},
+		"commit":                   {func(_ *fakeGitHub, p *fakePull) object { return at(p.commits[0], "commit") }, "committedDate"},
+		"check suites":             {func(_ *fakeGitHub, p *fakePull) object { return at(p.commits[0], "commit") }, "checkSuites"},
+		"thread":                   {func(_ *fakeGitHub, p *fakePull) object { return at(p.threads[0]) }, "isResolved"},
+		"thread comment":           {func(_ *fakeGitHub, p *fakePull) object { return at(first(at(p.threads[0]), "comments")) }, "createdAt"},
+		"comment":                  {func(_ *fakeGitHub, p *fakePull) object { return at(p.comments[0]) }, "updatedAt"},
+		"edits of an edited one":   {func(_ *fakeGitHub, p *fakePull) object { return at(p.comments[0]) }, "userContentEdits"},
+		"edit":                     {func(_ *fakeGitHub, p *fakePull) object { return at(first(at(p.comments[0]), "userContentEdits")) }, "editedAt"},
+		"review":                   {func(_ *fakeGitHub, p *fakePull) object { return at(p.reviews[0]) }, "body"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gh := newFakeGitHub(t)
+			o := tc.in(gh, gh.addFullPR(1))
+			if _, ok := o[tc.member]; !ok {
+				t.Fatalf("the fixture has no %s", tc.member)
+			}
+			delete(o, tc.member)
+			out := filepath.Join(t.TempDir(), "store")
+			checkStopped(t, runTally(t, repo, gh, fetchArgs(out)...), out, ErrBadResponse, "pr 1")
+		})
+	}
+}
+
 func TestFetchTrust(t *testing.T) {
 	gh := newFakeGitHub(t)
 	pull := gh.addFullPR(1)
@@ -227,7 +342,12 @@ func TestFetchTrust(t *testing.T) {
 		delete(gh.pulls, n)
 	}
 
-	dir := newStore(t, newTestRepo(t), gh)
+	// The owner's name in another case: GitHub's spelling decides who is trusted.
+	dir := filepath.Join(t.TempDir(), "store")
+	args := []string{"fetch", "--repo", strings.ToUpper(testRepo), "--since", testSince, "--out", dir}
+	if r := runTally(t, newTestRepo(t), gh, args...); r.code != exitOK {
+		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+	}
 	stored := readAllFiles(t, dir)
 	if strings.Contains(stored, "dropped") {
 		t.Error("the store holds a body that must be dropped")

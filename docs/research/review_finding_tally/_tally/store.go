@@ -121,6 +121,13 @@ type commitItem struct {
 	CheckRuns   []checkRun `json:"check_runs"`
 }
 
+// valid reports whether the material has the form fetch writes: every
+// collection is there, if empty, and every commit is valid.
+func (m prMaterial) valid() bool {
+	return m.Files != nil && m.Commits != nil && m.Threads != nil && m.Comments != nil && m.Reviews != nil &&
+		!slices.ContainsFunc(m.Commits, func(c commitItem) bool { return !c.valid() })
+}
+
 func (c commitItem) valid() bool {
 	return gitstate.ValidObjectID(c.OID) && !c.CommittedAt.IsZero()
 }
@@ -221,7 +228,7 @@ func loadStore(dir string) (store, error) {
 		return store{}, &StopError{Rule: ErrIncomplete}
 	}
 	var list prList
-	if err := readStoreFile(dir, listFile, &list); err != nil {
+	if err := readStoreFile(dir, listFile, &list); err != nil || list.PRs == nil {
 		return store{}, badStore(0, listFile)
 	}
 	for _, item := range list.PRs {
@@ -240,7 +247,7 @@ func loadStore(dir string) (store, error) {
 		if f.PR != item || f.Unexpected == expected || (f.Material != nil) != expected {
 			return store{}, badStore(item.Number, name)
 		}
-		if f.Material != nil && slices.ContainsFunc(f.Material.Commits, func(c commitItem) bool { return !c.valid() }) {
+		if f.Material != nil && !f.Material.valid() {
 			return store{}, badStore(item.Number, name)
 		}
 		s.Files[item.Number] = f

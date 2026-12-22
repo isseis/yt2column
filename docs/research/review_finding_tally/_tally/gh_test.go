@@ -20,7 +20,7 @@ func TestGHFixedQueries(t *testing.T) {
 
 	stringArg := regexp.MustCompile(`^(owner|name|id|after)=`)
 	numberArg := regexp.MustCompile(`^number=[0-9]+$`)
-	used := map[string]bool{}
+	used := map[string]struct{}{}
 	for _, call := range gh.calls {
 		if !slices.Equal(call[:5], []string{"gh", "api", "graphql", "--hostname", "github.com"}) || slices.Contains(call[5:], "--hostname") {
 			t.Fatalf("call starts with %q", call[:5])
@@ -29,7 +29,7 @@ func TestGHFixedQueries(t *testing.T) {
 		if call[5] != "-f" || !ok {
 			t.Fatalf("no query in %q", call)
 		}
-		used[text] = true
+		used[text] = struct{}{}
 		for rest := call[7:]; len(rest) > 0; rest = rest[2:] {
 			if ok := rest[0] == "-f" && stringArg.MatchString(rest[1]) || rest[0] == "-F" && numberArg.MatchString(rest[1]); !ok {
 				t.Errorf("argument %q", rest[:2])
@@ -43,7 +43,7 @@ func TestGHFixedQueries(t *testing.T) {
 		if strings.Count(text, "{") != strings.Count(text, "}") {
 			t.Errorf("query %d has unbalanced braces", id)
 		}
-		if !used[text] {
+		if _, ok := used[text]; !ok {
 			t.Errorf("query %d was not used, so its call was not checked", id)
 		}
 	}

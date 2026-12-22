@@ -32,6 +32,13 @@ func TestRefspecs(t *testing.T) {
 			t.Errorf("%s: the repository changed from %q to %q", url, before, after)
 		}
 	}
+	testGit(t, repo, "config", "--replace-all", "remote.origin.url", "https://github.com/example/other")
+	testGit(t, repo, "config", "--add", "remote.origin.url", "https://github.com/"+testRepo)
+	if r := runTally(t, repo, gh, "refspecs", "--data", dir); r.code != exitStop || !strings.Contains(r.stderr, ErrOrigin.Error()) {
+		t.Errorf("two URLs: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	testGit(t, repo, "config", "--unset-all", "remote.origin.url")
+	testGit(t, repo, "config", "remote.origin.url", "https://github.com/"+testRepo)
 	// A URL rewrite of the user's must not make another repository pass.
 	testGit(t, repo, "config", "url.https://github.com/"+testRepo+".insteadOf", "https://github.com/example/other")
 	for _, url := range []string{

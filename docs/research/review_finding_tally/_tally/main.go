@@ -38,10 +38,10 @@ var (
 	ErrOutNotEmpty      = errors.New("out: exists and is not an empty directory")
 	ErrOutWrite         = errors.New("out: cannot create or write")
 	ErrWorktreeList     = errors.New("out: cannot list the work trees")
-	ErrLimitReached     = errors.New("count differs from totalCount")
+	ErrLimitReached     = errors.New("collection may be incomplete: limit reached or count differs from totalCount")
 	ErrListIncomplete   = errors.New("list: a squash commit's PR is missing")
 	ErrFetchFailed      = errors.New("fetch failed")
-	ErrBadResponse      = errors.New("response is not valid UTF-8 JSON")
+	ErrBadResponse      = errors.New("response is not UTF-8 JSON of the expected form")
 	ErrBadStore         = errors.New("data: unknown version or field")
 	ErrIncomplete       = errors.New("data: no completion marker")
 	ErrMissingPR        = errors.New("data: a listed PR has no file")
@@ -66,7 +66,7 @@ type StopError struct {
 	PR         int    // 0 when no PR applies
 	Collection string // the collection whose count differs
 	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code
-	File       string // the table file, or the work tree of ErrOutInWorktree
+	File       string // the table file; ErrOutInWorktree: the work tree; ErrBadStore, ErrOutWrite: the store file
 	Lines      []int  // the offending row numbers of a table file
 }
 

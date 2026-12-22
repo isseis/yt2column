@@ -452,6 +452,13 @@ func (f fetcher) list(ctx context.Context, since time.Time, record *fetchRecord)
 	}
 	list := prList{PRs: []prItem{}}
 	for _, n := range nodes {
+		if n.MergedAt.IsZero() {
+			return prList{}, &StopError{Rule: ErrBadResponse, PR: n.Number}
+		}
+		// Before the other checks: a PR outside the period stops nothing.
+		if !n.MergedAt.After(since) {
+			continue
+		}
 		item := prItem{
 			Number: n.Number, Title: n.Title, Author: actorOf(n.Author),
 			CreatedAt: n.CreatedAt, MergedAt: n.MergedAt, MergeCommit: n.MergeCommit.OID, HeadRef: n.HeadRef,
@@ -460,9 +467,7 @@ func (f fetcher) list(ctx context.Context, since time.Time, record *fetchRecord)
 			return prList{}, &StopError{Rule: ErrBadResponse, PR: n.Number}
 		}
 		item.CrossRepo = *n.CrossRepo
-		if item.MergedAt.After(since) {
-			list.PRs = append(list.PRs, item)
-		}
+		list.PRs = append(list.PRs, item)
 	}
 	slices.SortFunc(list.PRs, func(a, b prItem) int { return a.Number - b.Number })
 	return list, nil

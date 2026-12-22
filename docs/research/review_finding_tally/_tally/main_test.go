@@ -58,6 +58,10 @@ func TestExitCodes(t *testing.T) {
 			cases[command+" without "+flags[i]] = append(args, flags[i+2:]...)
 		}
 	}
+	// A complete run command line stops too, but not as a usage error.
+	if r := runTally(t, t.TempDir(), newFakeGitHub(t), append([]string{"run"}, complete["run"]...)...); r.code != exitStop {
+		t.Errorf("run: exit %d, want %d", r.code, exitStop)
+	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
 			gh := newFakeGitHub(t)
