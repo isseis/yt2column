@@ -291,7 +291,7 @@
 
 **変更するファイル:** `.claude/commands/_lib/pr-review-request.md`（新規）
 
--   [ ] 新しい共有の手順書を英語で書く（CLAUDE.md の「Document language」の (b)）。ほかの `_lib/*.md` と同じく、冒頭に `description: "Internal: ... (not a command)"` の front matter を置く。次の節を持たせ、各節の中身は設計の該当の節のとおりにする。
+-   [x] 新しい共有の手順書を英語で書く（CLAUDE.md の「Document language」の (b)）。ほかの `_lib/*.md` と同じく、冒頭に `description: "Internal: ... (not a command)"` の front matter を置く。次の節を持たせ、各節の中身は設計の該当の節のとおりにする。
     -   入力（Part B が渡すもの: COMMAND、TASK_DIR、`D`、run identifier など）。
     -   要否の判定（設計 3.2）: `origin/main` の版の `pr-review-escalation.md` の「Procedure」を、PR なし、LAST_REVIEWED = `none`、HEAD = `D`、FINDINGS = `none` で走らせること、手順と基準とプロンプトを `origin/main` から読むこと、`<WORKER>` を `pinned-worker` の結果から宣言し理由の文を読み分けないこと、`request-decision` の呼び出し（`_lib/decide-tool.md` の 3 行）と読み方、止まるとき（AC-05〜AC-09）。
     -   記録の行（設計 3.4）: 要否の判定の記録の行は判定のツールの契約にあることを示し、依頼の結果の記録の行の形と値（`_lib/high-review.md` の「Record lines」と同じく、コードブロックか表で形を示す）、作るときと作らないとき、作り方（`review-begin`・`review-check`・`review-push`、メンションの確かめ）、最新の行の読み方（AC-24・AC-25・AC-28）。
@@ -302,8 +302,8 @@
     -   止まるか渡すか（設計 3.3.4 の表と、その後の 4 つの項目）（AC-17〜AC-19）。
     -   (B) の問い（設計 3.3.5）（AC-20・AC-21）。
     -   報告の形（設計 4 章）。
--   [ ] `append-pr` の節と、記録のコミットを作る節に、**Mention check.** の段落を、今の手順書と同じ形で置く（ステップ 2-6 のテストが読む）。依頼のコメントの投稿の節では、`runpr.md` の step 4 と同じく、`Post request` の本文にメンションの確かめをかけない（本文がメンションそのものなので、かければ (A) が必ず止まる）。この例外は、依頼の投稿の場所を 2 か所に限る `TestPostingCommandsInventory` が固定する。
--   [ ] `fixprguard` の呼び出しは、`--protocol` を含めて `runpr.md` と `fixpr.md` の今の形で書く。番号は今の `main` の値である（プロトコル番号は上がらない）。
+-   [x] `append-pr` の節と、記録のコミットを作る節に、**Mention check.** の段落を、今の手順書と同じ形で置く（ステップ 2-6 のテストが読む）。依頼のコメントの投稿の節では、`runpr.md` の step 4 と同じく、`Post request` の本文にメンションの確かめをかけない（本文がメンションそのものなので、かければ (A) が必ず止まる）。この例外は、依頼の投稿の場所を 2 か所に限る `TestPostingCommandsInventory` が固定する。
+-   [x] `fixprguard` の呼び出しは、`--protocol` を含めて `runpr.md` と `fixpr.md` の今の形で書く。番号は今の `main` の値である（プロトコル番号は上がらない）。
 
 **完了の条件:** 上の節が揃っている。グリーンゲートはステップ 2-6 の後に確かめる（1.2 の 10 番目）。
 
@@ -311,13 +311,13 @@
 
 **変更するファイル:** `.claude/commands/_lib/task-pr-handoff.md`
 
--   [ ] step 2.6 の後に step 2.8 を足す。`_lib/pr-review-request.md` の要否の判定を走らせ、出力の 2 行目で `R` を `git commit --allow-empty` で作り、`R` の親がちょうど 1 つで `D` であること、ツリーが `D` と同じであることを確かめて `D` を `R` に置き換える。確かめが通らないときと判定で止まるときは、push せずに止まる（設計 3.1、AC-01・AC-03）。step 2.6 の 1 と 3（`:275`・`:288`）の「continue to step 3」を、step 2.8 へ進む形に直す（直さないと、`VALID` のときに step 2.8 を飛ばして step 3 へ進む）。step 3 の冒頭の、`<D>` は step 2.6 が返した `D` である、という文（`:294-295`）は、step 2.8 を走らせた実行では `<D>` を `R` とする形に直す（直さないと、`<D>` が `R` の前のコミットに戻る）。
--   [ ] step 3 に、step 2.8 を走らせた実行では、push の直前に `HEAD` が `R` と違えば今の立て直しをせずに止まる規則を足す。PR の本文の最後に要否の判定の節を置くこと（step 2.8 を走らせた実行だけ）、「push の直前の判定」の行には step 2.6 が返したコミットを書くことを足す（設計 3.1）。
--   [ ] step 4 の後に step 4.5 を足し、`_lib/pr-review-request.md` の (A)・(B) の手順を呼ぶ。step 5 の知らせと step 6 の報告を、step 4.5 が止まらずに終わった後に移す。止まったときは、`_lib/pr-review-request.md` の報告をする（AC-02）。
--   [ ] 冒頭の、Part B はローカルの CLI レビューを走らせないという文（`:15-20`）、作成コマンドはレビューを待たないという文（`:26-32`）、step 6 の「PR レビューを待たずに止まる」（`:499`）を、(A) の待機と処理と AC-14 の例外に合わせて書き直す。
--   [ ] step 2.8 の `R` のメッセージは、記録の行の接頭辞で始まらない件名（例: `chore: record the manual PR review decision`。言い回しは書くときに決める）と、本文の判定のツールの 2 行目の記録の行からなる形にする。コミットの前に、メッセージに `<mention-check>` をかける段落を、今の手順書と同じ形で置く（設計 3.4、AC-25。ステップ 2-6 の `TestRecordCommitsCheckMention` が読む）。
--   [ ] Part A の step 3 の、既存の PR があるときに止まる規則は変えない（AC-04。7 章の差分の記録で読む）。
--   [ ] 「Authorization」に、その PR に限って、設計 3.8 の「認可」の操作を足す（AC-27）。
+-   [x] step 2.6 の後に step 2.8 を足す。`_lib/pr-review-request.md` の要否の判定を走らせ、出力の 2 行目で `R` を `git commit --allow-empty` で作り、`R` の親がちょうど 1 つで `D` であること、ツリーが `D` と同じであることを確かめて `D` を `R` に置き換える。確かめが通らないときと判定で止まるときは、push せずに止まる（設計 3.1、AC-01・AC-03）。step 2.6 の 1 と 3（`:275`・`:288`）の「continue to step 3」を、step 2.8 へ進む形に直す（直さないと、`VALID` のときに step 2.8 を飛ばして step 3 へ進む）。step 3 の冒頭の、`<D>` は step 2.6 が返した `D` である、という文（`:294-295`）は、step 2.8 を走らせた実行では `<D>` を `R` とする形に直す（直さないと、`<D>` が `R` の前のコミットに戻る）。
+-   [x] step 3 に、step 2.8 を走らせた実行では、push の直前に `HEAD` が `R` と違えば今の立て直しをせずに止まる規則を足す。PR の本文の最後に要否の判定の節を置くこと（step 2.8 を走らせた実行だけ）、「push の直前の判定」の行には step 2.6 が返したコミットを書くことを足す（設計 3.1）。
+-   [x] step 4 の後に step 4.5 を足し、`_lib/pr-review-request.md` の (A)・(B) の手順を呼ぶ。step 5 の知らせと step 6 の報告を、step 4.5 が止まらずに終わった後に移す。止まったときは、`_lib/pr-review-request.md` の報告をする（AC-02）。
+-   [x] 冒頭の、Part B はローカルの CLI レビューを走らせないという文（`:15-20`）、作成コマンドはレビューを待たないという文（`:26-32`）、step 6 の「PR レビューを待たずに止まる」（`:499`）を、(A) の待機と処理と AC-14 の例外に合わせて書き直す。
+-   [x] step 2.8 の `R` のメッセージは、記録の行の接頭辞で始まらない件名（例: `chore: record the manual PR review decision`。言い回しは書くときに決める）と、本文の判定のツールの 2 行目の記録の行からなる形にする。コミットの前に、メッセージに `<mention-check>` をかける段落を、今の手順書と同じ形で置く（設計 3.4、AC-25。ステップ 2-6 の `TestRecordCommitsCheckMention` が読む）。
+-   [x] Part A の step 3 の、既存の PR があるときに止まる規則は変えない（AC-04。7 章の差分の記録で読む）。
+-   [x] 「Authorization」に、その PR に限って、設計 3.8 の「認可」の操作を足す（AC-27）。
 
 **完了の条件:** 上の変更が揃っている。グリーンゲートはステップ 2-6 の後に確かめる。
 
@@ -335,7 +335,7 @@
 
 **変更するファイル:** `.claude/commands/_lib/local-cli-review.md`
 
--   [ ] 冒頭の呼び出し元の一覧と RECORD の表に、`_lib/pr-review-request.md`（RECORD `return`）を足す（AC-14、1.2 の 6 つ目）。`TestLocalCLIReviewCallers` の `callerPairs` は、項目の最初のコードスパンをファイル名（`path.Base`）と比べる。そのため、項目は今の項目と同じくファイル名 `pr-review-request.md` と節の名前で書く。
+-   [x] 冒頭の呼び出し元の一覧と RECORD の表に、`_lib/pr-review-request.md`（RECORD `return`）を足す（AC-14、1.2 の 6 つ目）。`TestLocalCLIReviewCallers` の `callerPairs` は、項目の最初のコードスパンをファイル名（`path.Base`）と比べる。そのため、項目は今の項目と同じくファイル名 `pr-review-request.md` と節の名前で書く。
 
 **完了の条件:** 上の変更が揃っている。グリーンゲートはステップ 2-6 の後に確かめる。
 
@@ -343,11 +343,11 @@
 
 **変更するファイル:** `.claude/commands/_context.md`、`.claude/commands/runpr.md`、`.claude/commands/fixpr.md`、`.claude/commands/_lib/harness.md`、`.claude/commands/_lib/pr-review-escalation.md`
 
--   [ ] `_context.md` の「Rejected mentions」の行、「PR reviewers」の説明文、「Guard tool」の行に、`_lib/pr-review-request.md` の依頼の投稿（(B) から入るものを含む）と、そこで使う `fixprguard` の呼び出しを足す（設計 3.8、AC-26）。
--   [ ] `runpr.md:2033-2034` の文の前後の完全な形を確かめたうえで、投稿してよい場所を「`runpr.md` の step 4 と `_lib/pr-review-request.md` の依頼の投稿」に直す。`runpr.md` のほかの文は変えない（AC-26・AC-31）。
--   [ ] `fixpr.md` の「Convergence policy」（`:172-176`）の、依頼は `runpr.md` の step 4 だけ、という記述に、作成コマンドの (A) を足す。
--   [ ] `harness.md` の「OpenCode Fallback Rules」の 8 の、エスカレーションの判定の項（今は `/runpr` の使い方だけを述べる）に、作成コマンドでは `<WORKER>` を `not-run` として (B) になることを足す（設計 2.2 の「OpenCode の規則を含む」、設計 3.2）。
--   [ ] `pr-review-escalation.md` の冒頭（依頼は `runpr.md` の step 4 で利用者が選んだときだけ、答えを使うのは `runpr.md` の step 3 だけ）を直し、入力の PR を任意とし、基準 4 の関門の一覧に設計 3.8 の「関門の一覧」の項目を足し、「Procedure」の手順 3 に、求める呼び出し元へワーカーの答えそのもの（1 行目のモデルの宣言より後）と起動の結果（`ran` か `not-run`）を返すことを足す。基準 1〜3・5、「None applies to」、手順 1・2 は変えない（AC-30・AC-31）。
+-   [x] `_context.md` の「Rejected mentions」の行、「PR reviewers」の説明文、「Guard tool」の行に、`_lib/pr-review-request.md` の依頼の投稿（(B) から入るものを含む）と、そこで使う `fixprguard` の呼び出しを足す（設計 3.8、AC-26）。
+-   [x] `runpr.md:2033-2034` の文の前後の完全な形を確かめたうえで、投稿してよい場所を「`runpr.md` の step 4 と `_lib/pr-review-request.md` の依頼の投稿」に直す。`runpr.md` のほかの文は変えない（AC-26・AC-31）。
+-   [x] `fixpr.md` の「Convergence policy」（`:172-176`）の、依頼は `runpr.md` の step 4 だけ、という記述に、作成コマンドの (A) を足す。
+-   [x] `harness.md` の「OpenCode Fallback Rules」の 8 の、エスカレーションの判定の項（今は `/runpr` の使い方だけを述べる）に、作成コマンドでは `<WORKER>` を `not-run` として (B) になることを足す（設計 2.2 の「OpenCode の規則を含む」、設計 3.2）。
+-   [x] `pr-review-escalation.md` の冒頭（依頼は `runpr.md` の step 4 で利用者が選んだときだけ、答えを使うのは `runpr.md` の step 3 だけ）を直し、入力の PR を任意とし、基準 4 の関門の一覧に設計 3.8 の「関門の一覧」の項目を足し、「Procedure」の手順 3 に、求める呼び出し元へワーカーの答えそのもの（1 行目のモデルの宣言より後）と起動の結果（`ran` か `not-run`）を返すことを足す。基準 1〜3・5、「None applies to」、手順 1・2 は変えない（AC-30・AC-31）。
 
 **完了の条件:** 上の変更が揃っている。グリーンゲートはステップ 2-6 の後に確かめる。
 
@@ -357,17 +357,17 @@
 
 設計 7.3 の表のうち、PR-2 で済ませたもの（ステップ 1-6 の GUARD の宣言のテスト、ステップ 1-8 の `TestFixprPhase6CountFilter`）を除いたものを広げ、ステップ 1-6 のテストに呼び出し側の確かめを足す。1.2 の 10 番目のとおり、文書の変更と、それを読むテストの変更は同じコミットに入れる。
 
--   [ ] `TestPostingCommandsInventory`: 依頼の投稿を許す場所に `_lib/pr-review-request.md` の投稿の節を足し、数の決まりを 2 つにする（AC-11・AC-15・AC-26）。
--   [ ] `postingSections` と `TestPostingPathsCheckMention`: `_lib/pr-review-request.md` の追記の節を足す。挙げる投稿のコマンドは `fixprguard append-pr` だけにする。依頼のコメントの投稿の節は、投稿がメンションの確かめの例外なので足さない（AC-23・AC-25）。
--   [ ] `TestRecordLinePrefixesDistinct`: `Manual PR review outcome:` を比べる接頭辞に足す（`Manual PR review decision:` はステップ 1-3 で足した）。接頭辞は `_lib/pr-review-request.md` の記録の行の節のコードブロックか表から読み、テストに写しを持たない（AC-24）。
--   [ ] `TestRecordCommitsCheckMention`: 2 つの記録のコミットを作る節（Part B の step 2.8 と、`_lib/pr-review-request.md` の依頼の結果の記録のコミットの節）を足す（AC-25）。
--   [ ] `TestReviewRecordsCallSite`・`TestDecideToolCallForm`: `review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>` の実行を許す実行の一覧（`decideRuns`）と呼び出しの場所に足す。PR-3 の文書がほかの形のスパンで判定のツールを名指すときは、そのスパンを `decideToolNames` に足す。
--   [ ] `TestLocalCLIReviewCallers`: 新しい呼び出し元を足す（AC-14）。
--   [ ] ステップ 1-6 のテスト: `_lib/pr-review-request.md` が `local-cli-review.md` を呼ぶところで GUARD に `fixprguard review-check` を渡すことの確かめを足す（`TestLocalReviewGuard` の `runpr.md` の step 3 の確かめと同じ形。AC-14・AC-28）。
--   [ ] `TestFixprguardCallSites`: `_lib/pr-review-request.md` の呼び出しを足す。`pr-state` と、`wait --for chosen-review` の 2 つの形（投稿した後の `--posted-request` 付きと、`waiting` で投稿しなかったときの形、`internal/devguard/fixpr_docs_test.go:541` の別の鍵）の場面の割り当て、`review-begin`・`review-check`・`review-push`・`append-pr` の置き場所、文書全体の呼び出しの数、`stateSubcommands` の確かめを含める（AC-10・AC-12・AC-28）。
--   [ ] `TestDocumentedInvocationsParse`: 文書の一覧に `_lib/pr-review-request.md` を足す（AC-28）。
--   [ ] Phase 6 が数える見出しと段落の先頭の文字列が、書く側（節の見出しを書く `task-pr-handoff.md` の step 3 か `_lib/pr-review-request.md`、追記の段落を書く `_lib/pr-review-request.md`）の文字列と同じであることを確かめるテストを、`TestFixprPhase6CountFilter` とは別に足す（AC-22）。日本語の文字列は、ステップ 1-8 と同じくガードのテストの文字列の例外に当たる。
--   [ ] 各テストについて、文書の該当の呼び出しや節を壊して落ちることを確かめ、コミットメッセージに書く。`TestFixprRouteCallSite` は変えず、そのまま通ることを確かめる。
+-   [x] `TestPostingCommandsInventory`: 依頼の投稿を許す場所に `_lib/pr-review-request.md` の投稿の節を足し、数の決まりを 2 つにする（AC-11・AC-15・AC-26）。
+-   [x] `postingSections` と `TestPostingPathsCheckMention`: `_lib/pr-review-request.md` の追記の節を足す。挙げる投稿のコマンドは `fixprguard append-pr` だけにする。依頼のコメントの投稿の節は、投稿がメンションの確かめの例外なので足さない（AC-23・AC-25）。
+-   [x] `TestRecordLinePrefixesDistinct`: `Manual PR review outcome:` を比べる接頭辞に足す（`Manual PR review decision:` はステップ 1-3 で足した）。接頭辞は `_lib/pr-review-request.md` の記録の行の節のコードブロックか表から読み、テストに写しを持たない（AC-24）。
+-   [x] `TestRecordCommitsCheckMention`: 2 つの記録のコミットを作る節（Part B の step 2.8 と、`_lib/pr-review-request.md` の依頼の結果の記録のコミットの節）を足す（AC-25）。
+-   [x] `TestReviewRecordsCallSite`・`TestDecideToolCallForm`: `review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>` の実行を許す実行の一覧（`decideRuns`）と呼び出しの場所に足す。PR-3 の文書がほかの形のスパンで判定のツールを名指すときは、そのスパンを `decideToolNames` に足す。
+-   [x] `TestLocalCLIReviewCallers`: 新しい呼び出し元を足す（AC-14）。
+-   [x] ステップ 1-6 のテスト: `_lib/pr-review-request.md` が `local-cli-review.md` を呼ぶところで GUARD に `fixprguard review-check` を渡すことの確かめを足す（`TestLocalReviewGuard` の `runpr.md` の step 3 の確かめと同じ形。AC-14・AC-28）。
+-   [x] `TestFixprguardCallSites`: `_lib/pr-review-request.md` の呼び出しを足す。`pr-state` と、`wait --for chosen-review` の 2 つの形（投稿した後の `--posted-request` 付きと、`waiting` で投稿しなかったときの形、`internal/devguard/fixpr_docs_test.go:541` の別の鍵）の場面の割り当て、`review-begin`・`review-check`・`review-push`・`append-pr` の置き場所、文書全体の呼び出しの数、`stateSubcommands` の確かめを含める（AC-10・AC-12・AC-28）。
+-   [x] `TestDocumentedInvocationsParse`: 文書の一覧に `_lib/pr-review-request.md` を足す（AC-28）。
+-   [x] Phase 6 が数える見出しと段落の先頭の文字列が、書く側（節の見出しを書く `task-pr-handoff.md` の step 3 か `_lib/pr-review-request.md`、追記の段落を書く `_lib/pr-review-request.md`）の文字列と同じであることを確かめるテストを、`TestFixprPhase6CountFilter` とは別に足す（AC-22）。日本語の文字列は、ステップ 1-8 と同じくガードのテストの文字列の例外に当たる。
+-   [x] 各テストについて、文書の該当の呼び出しや節を壊して落ちることを確かめ、コミットメッセージに書く。`TestFixprRouteCallSite` は変えず、そのまま通ることを確かめる。
 
 **完了の条件:** `make test` と `make doc-guard` が通る。
 

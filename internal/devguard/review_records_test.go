@@ -162,7 +162,8 @@ func TestDecideToolCallForm(t *testing.T) {
 // runplan.md's step 7.7 and B1, runpr.md's step 1 and step 3 (coverage and
 // merge-gate), cross-check-review.md's validity decision, which the launch,
 // checkpoint, and pre-push entries run, the merge-reference runs of its
-// merge check and merge gate, and crosscheck.md's decision have the
+// merge check and merge gate, crosscheck.md's decision, and
+// pr-review-request.md's request-decision run have the
 // reading of the reference, the write-out, and the run on consecutive lines,
 // so a renamed form does not pass by matching nothing, and each names
 // _lib/decide-tool.md, which gives the reading of a build failure.
@@ -186,6 +187,7 @@ func TestReviewRecordsCallSite(t *testing.T) {
 		{"cross-check-review.md's merge check", crossCheckReviewPath, reviewRecordsRunMergeRef, headingSection("## The merge check")},
 		{"cross-check-review.md's merge gate", crossCheckReviewPath, reviewRecordsRunMergeRef, headingSection(mergeGateEntry)},
 		{"crosscheck.md's decision", crosscheckPath, reviewRecordsRunRange, headingSection("## Procedure")},
+		{"pr-review-request.md's decision", prReviewRequestPath, reviewRecordsRunRequest, headingSection(requestDecision)},
 	} {
 		checkDecideCallSite(t, site.name, site.section(t, doctestutil.ReadDoc(t, site.path)), site.run)
 	}
@@ -201,7 +203,8 @@ func TestReviewRecordsCallSite(t *testing.T) {
 // local CLI review's readers read, and the legacy prefixes the readers still accept
 // (legacyRecordPrefixes); the new ones are those of cross-check-review.md's
 // "Record lines" table, the seen-range line, and those the tools that write
-// the relay review's and the manual PR review decision's lines export.
+// the relay review's and the manual PR review decision's lines export, and the
+// outcome line of pr-review-request.md's "The outcome record line".
 func TestRecordLinePrefixesDistinct(t *testing.T) {
 	t.Parallel()
 	const seenPrefix = "Local CLI reviewed:"
@@ -242,6 +245,12 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 	// The relay review's record line and the manual PR review decision's:
 	// decide must count none of them.
 	added = append(added, fixprguard.RelayRecordPrefix, decide.ManualReviewDecisionPrefix)
+	// The outcome line's form is the one line of its section's code block.
+	outcome, _ := doctestutil.CodeTexts(doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestOutcomeLine))
+	if len(outcome) != 1 {
+		t.Fatalf("pr-review-request.md %q gives %d code block lines, want the one form of the outcome line", requestOutcomeLine, len(outcome))
+	}
+	added = append(added, recordPrefix(t, "pr-review-request.md", outcome[0]))
 	// The lower bounds keep a table the reading misses from passing with
 	// nothing compared.
 	if localCount < 3 || highCount < 2 || len(families[false]) < 5 || len(families[true]) < 3 ||
@@ -264,8 +273,8 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 }
 
 // TestRecordCommitsCheckMention checks that each section that makes a commit
-// holding a cross-check, merge check, or high-model review line runs the
-// mention check first: it holds the check's command or names
+// holding a cross-check, merge check, high-model review, or manual PR review
+// line runs the mention check first: it holds the check's command or names
 // local-cli-review.md step 7's "Mention check". Such a line carries the
 // session's summaries of findings, which may hold the mention.
 func TestRecordCommitsCheckMention(t *testing.T) {
@@ -287,6 +296,8 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 		{"cross-check-review.md \"Entry 5: merge gate\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, mergeGateEntry)},
 		{"cross-check-review.md \"The handoff stop\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, "## The handoff stop")},
 		{"high-review.md \"Record lines\"", doctestutil.RequireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")},
+		{"task-pr-handoff.md Part B step 2.8", handoffStep28(t, doctestutil.ReadDoc(t, handoffPath))},
+		{"pr-review-request.md \"The outcome commit\"", doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestOutcomeCommit)},
 	} {
 		text := flat(site.text)
 		if text == "" {
@@ -309,6 +320,10 @@ var (
 // handoffStep3 finds task-pr-handoff.md's Part B step 3, which writes the PR
 // body.
 var handoffStep3 = itemSection("3. Push and create the PR for the current branch.", "\n4. Run AFTER_CREATE")
+
+// handoffStep28 finds task-pr-handoff.md's Part B step 2.8, which commits the
+// decision record line.
+var handoffStep28 = itemSection("2.8. Decide whether the PR needs", "\n3. Push and create the PR")
 
 // crosscheckPath is the standalone cross-check command, which runs the
 // review-range mode.
@@ -342,6 +357,7 @@ const (
 	reviewRecordsRunCrossCheck = decideRunPrefix + "review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
 	reviewRecordsRunRange      = decideRunPrefix + "review-records review-range <HEAD> <PLAN> <SIDE>"
 	reviewRecordsRunMergeRef   = decideRunPrefix + "review-records merge-reference <MERGE> <HEAD>"
+	reviewRecordsRunRequest    = decideRunPrefix + "review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>"
 )
 
 // The state check's run before the launch, and its write-out and run from
@@ -359,6 +375,7 @@ var decideRuns = []string{
 	reviewRecordsRunCoverage, reviewRecordsRunTaskDocs, reviewRecordsRunUnreviewed,
 	reviewRecordsRunAttempts, reviewRecordsRunFixes, reviewRecordsRunMergeGate,
 	reviewRecordsRunCrossCheck, reviewRecordsRunRange, reviewRecordsRunMergeRef,
+	reviewRecordsRunRequest,
 	highReviewDecisionRun, adrCandidatesRun, fixprRouteRun, relayInputsRun, stateRun,
 }
 

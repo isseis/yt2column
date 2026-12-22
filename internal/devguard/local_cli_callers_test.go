@@ -128,11 +128,12 @@ type cliCaller struct {
 func (c cliCaller) name() string { return path.Base(c.path) + " " + c.label }
 
 // cliCallers are the callers the procedure lists: runplan.md's step 7.7 and
-// B1, and runpr.md's step 1.
+// B1, runpr.md's step 1, and pr-review-request.md's review of the fixes.
 var cliCallers = []cliCaller{
 	{"step 7.7", runplanPath, runplanStep77},
 	{"B1", runplanPath, runplanB1},
 	{"step 1", runprPath, headingSection(runprStep1)},
+	{strings.TrimPrefix(requestLocalCLI, "### "), prReviewRequestPath, headingSection(requestLocalCLI)},
 }
 
 // callerPairs returns, for an entry of the procedure that names callers (a

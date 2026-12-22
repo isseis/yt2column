@@ -54,7 +54,8 @@ func itemSection(first, next string) func(t *testing.T, doc string) string {
 	}
 }
 
-// postingSections are the eight sections that post text to GitHub. fixpr.md
+// postingSections are the nine sections that post text to GitHub under a
+// mention check. fixpr.md
 // Phase 4 is one: the correction lines finish commits reach GitHub with the
 // push.
 var postingSections = []postingSection{
@@ -76,7 +77,37 @@ var postingSections = []postingSection{
 		itemSection("3. Push and create the PR for the current branch.", "\n4. Run AFTER_CREATE"),
 		[]string{"gh pr create "},
 	},
+	{
+		"_lib/pr-review-request.md appended paragraphs", prReviewRequestPath, headingSection(requestAppend),
+		[]string{"fixprguard append-pr "},
+	},
 }
+
+// requestPosts are the only two sections that may post the PR review request,
+// the one text that holds a rejected mention and so has no mention check.
+var requestPosts = []struct {
+	name    string
+	path    string
+	section func(t *testing.T, doc string) string
+}{
+	{"runpr.md step 4", runprPath, headingSection(runprStep4)},
+	{"_lib/pr-review-request.md posting", prReviewRequestPath, headingSection(requestPosting)},
+}
+
+// Path and section headings of _lib/pr-review-request.md, the manual PR
+// review a command requests right after it opens a PR.
+const (
+	prReviewRequestPath    = "../../.claude/commands/_lib/pr-review-request.md"
+	requestDecision        = "## The decision"
+	requestDecisionSection = "## The decision section"
+	requestChecks          = "## The checks before the request"
+	requestPosting         = "## Posting the request"
+	requestWait            = "## The wait"
+	requestLocalCLI        = "### The local CLI review of the fixes"
+	requestOutcomeLine     = "## The outcome record line"
+	requestOutcomeCommit   = "## The outcome commit"
+	requestAppend          = "## The appended paragraphs"
+)
 
 // Section headings of runpr.md and _lib/task-pr-handoff.md that only these
 // tests read.
@@ -250,8 +281,9 @@ func isPost(command string) bool {
 }
 
 // TestPostingCommandsInventory checks every invocation of a posting command in
-// the command documents: it must be the single PR review request in runpr.md
-// step 4 (the one text that holds a rejected mention, allowed nowhere else),
+// the command documents: it must be the PR review request in one of the two
+// requestPosts sections, once in each (the one text that holds a rejected
+// mention, allowed nowhere else),
 // or the squash merge in mergepr.md, which is not a comment, or one of a
 // posting section's listed commands, after that section's mention check. A new
 // posting command added without the check fails here, inside a posting section
@@ -277,14 +309,16 @@ func TestPostingCommandsInventory(t *testing.T) {
 		key := filepath.Clean(ps.path)
 		sections[key] = append(sections[key], span{at, at + check, at + len(section), ps.commands})
 	}
-	runprDoc := doctestutil.ReadDoc(t, runprPath)
-	step4 := doctestutil.RequireSection(t, "runpr.md", runprDoc, runprStep4)
-	step4Start := strings.Index(runprDoc, step4)
-	step4End := step4Start + len(step4)
-	runprKey := filepath.Clean(runprPath)
+	requestSpans := make([]span, len(requestPosts))
+	for i, rp := range requestPosts {
+		doc := doctestutil.ReadDoc(t, rp.path)
+		section := rp.section(t, doc)
+		at := strings.Index(doc, section)
+		requestSpans[i] = span{start: at, end: at + len(section)}
+	}
 
 	posts := 0
-	requestPosts := 0
+	requests := make([]int, len(requestPosts))
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		path := filepath.Join(repositoryRoot, rel)
 		doc := doctestutil.ReadDoc(t, path)
@@ -297,9 +331,15 @@ func TestPostingCommandsInventory(t *testing.T) {
 			}
 			line := strings.Count(doc[:m[0]], "\n") + 1
 			if strings.HasPrefix(command, `gh pr comment <number> --body "<post-request>"`) {
-				requestPosts++
-				if key != runprKey || m[0] < step4Start || step4End <= m[0] {
-					t.Errorf("%s:%d posts the PR review request (%q) outside runpr.md step 4", path, line, command)
+				allowed := false
+				for i, s := range requestSpans {
+					if key == filepath.Clean(requestPosts[i].path) && s.start <= m[0] && m[0] < s.end {
+						requests[i]++
+						allowed = true
+					}
+				}
+				if !allowed {
+					t.Errorf("%s:%d posts the PR review request (%q) outside the two sections that may", path, line, command)
 				}
 				continue
 			}
@@ -325,8 +365,10 @@ func TestPostingCommandsInventory(t *testing.T) {
 	if posts == 0 {
 		t.Error("found no posting command in the command documents")
 	}
-	if requestPosts != 1 {
-		t.Errorf("found %d PR review request commands in the command documents, want 1 (in runpr.md step 4)", requestPosts)
+	for i, n := range requests {
+		if n != 1 {
+			t.Errorf("%s holds %d PR review request commands, want 1", requestPosts[i].name, n)
+		}
 	}
 }
 

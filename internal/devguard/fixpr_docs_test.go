@@ -389,6 +389,7 @@ func TestFixprguardCallSites(t *testing.T) {
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
 	runpr := doctestutil.ReadDoc(t, runprPath)
 	relay := doctestutil.ReadDoc(t, relayreviewPath)
+	request := doctestutil.ReadDoc(t, prReviewRequestPath)
 	for _, tc := range []struct {
 		name, doc, heading, call string
 	}{
@@ -405,6 +406,11 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"runpr.md", runpr, runprStep3, "fixprguard review-push "},
 		{"runpr.md", runpr, runprStep4, "fixprguard reply "},
 		{"runpr.md", runpr, runprStep4, "fixprguard edit-pr "},
+		{"pr-review-request.md", request, requestLocalCLI, "fixprguard review-check "},
+		{"pr-review-request.md", request, requestOutcomeCommit, "fixprguard review-begin "},
+		{"pr-review-request.md", request, requestOutcomeCommit, "fixprguard review-check "},
+		{"pr-review-request.md", request, requestOutcomeCommit, "fixprguard review-push "},
+		{"pr-review-request.md", request, requestAppend, "fixprguard append-pr "},
 		{"relayreview.md", relay, relayreviewCheck, "fixprguard relay-check "},
 		{"relayreview.md", relay, relayreviewPrompt, "fixprguard relay-prompt "},
 		{"relayreview.md", relay, relayreviewInspect, "fixprguard relay-take "},
@@ -445,6 +451,9 @@ func TestFixprguardCallSites(t *testing.T) {
 			"list",                  // a return to the full process
 			"list",                  // after the bookkeeping commit
 		}},
+		{"pr-review-request.md", request, requestChecks, []string{
+			"head+interaction-limits+mentions+review-state", // right before the request
+		}},
 	} {
 		section := doctestutil.RequireSection(t, tc.name, tc.doc, tc.heading)
 		want := slices.Sorted(slices.Values(tc.want))
@@ -454,43 +463,48 @@ func TestFixprguardCallSites(t *testing.T) {
 		placed[tc.name] += len(tc.want)
 	}
 	// Each wait is called in two forms, the start and the continuation, in
-	// the part of runpr.md that holds it; the wait after a manual PR review
-	// request passes the request it posted. A wait call is written as
+	// the part of the document that holds it; the wait after a manual PR
+	// review request passes the request it posted. A wait call is written as
 	// waitCalls returns it.
-	waitPlaced := 0
+	waitPlaced := map[string]int{}
 	for _, tc := range []struct {
-		heading string
-		want    []string
+		name, doc, heading string
+		want               []string
 	}{
-		{runprStep3, []string{
+		{"runpr.md", runpr, runprStep3, []string{
 			"reviews+approved+start", "reviews+approved+resume", // the wait for a manual PR review
 			"ci+start", "ci+resume", // the wait for CI
 		}},
-		{runprStep4, []string{
+		{"runpr.md", runpr, runprStep4, []string{
 			"chosen-review+approved+posted+start", "chosen-review+approved+posted+resume", // the wait after a request
 		}},
+		{"pr-review-request.md", request, requestWait, []string{
+			"chosen-review+approved+posted+start", "chosen-review+approved+posted+resume", // after a request it posted
+			"chosen-review+approved+start", "chosen-review+approved+resume", // for a request already in progress
+		}},
 	} {
-		section := doctestutil.RequireSection(t, "runpr.md", runpr, tc.heading)
+		section := doctestutil.RequireSection(t, tc.name, tc.doc, tc.heading)
 		want := slices.Sorted(slices.Values(tc.want))
 		if got := waitCalls(section); !slices.Equal(got, want) {
-			t.Errorf("runpr.md %q wait calls are %q, want %q", tc.heading, got, want)
+			t.Errorf("%s %q wait calls are %q, want %q", tc.name, tc.heading, got, want)
 		}
-		waitPlaced += len(tc.want)
+		waitPlaced[tc.name] += len(tc.want)
 	}
-	if got := len(waitCalls(runpr)); got != waitPlaced {
-		t.Errorf("runpr.md has %d wait calls, want %d, all in the parts above", got, waitPlaced)
-	}
-	if got := len(waitCalls(fixpr)); got != 0 {
-		t.Errorf("fixpr.md has %d wait calls, want none", got)
+	// The documents that read the PR's state. fixpr.md has no wait call.
+	stateDocs := []struct{ name, doc string }{{"fixpr.md", fixpr}, {"runpr.md", runpr}, {"pr-review-request.md", request}}
+	for _, d := range stateDocs {
+		if got := len(waitCalls(d.doc)); got != waitPlaced[d.name] {
+			t.Errorf("%s has %d wait calls, want %d, all in the parts above", d.name, got, waitPlaced[d.name])
+		}
 	}
 	// A pr-state call outside the parts above is a scene the design does
 	// not assign; a poll that a wait replaced is one of them.
-	for _, d := range []struct{ name, doc string }{{"fixpr.md", fixpr}, {"runpr.md", runpr}} {
+	for _, d := range stateDocs {
 		if got := len(prStateReadSets(d.doc)); got != placed[d.name] {
 			t.Errorf("%s has %d pr-state calls, want %d, all in the parts above", d.name, got, placed[d.name])
 		}
 	}
-	for _, d := range []struct{ name, doc string }{{"fixpr.md", fixpr}, {"runpr.md", runpr}} {
+	for _, d := range stateDocs {
 		lines, _ := doctestutil.CodeTexts(d.doc)
 		for _, line := range lines {
 			for _, sub := range stateSubcommands {
@@ -592,6 +606,46 @@ func prStateReadSets(section string) []string {
 	}
 	slices.Sort(sets)
 	return sets
+}
+
+// TestFixprPhase6CountedLinesWritten: the review decision heading and the
+// outcome paragraph's opening that fixpr.md Phase 6 counts, so a rewrite of
+// the description keeps them, are the ones pr-review-request.md has written:
+// each is written once there, as a code block line or a code span. A form changed on one side only
+// would make Phase 6 count nothing and let a rewrite drop the record.
+func TestFixprPhase6CountedLinesWritten(t *testing.T) {
+	t.Parallel()
+	doc := doctestutil.ReadDoc(t, prReviewRequestPath)
+	greps := countGrepCommand.FindAllStringSubmatch(doctestutil.RequireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase6), -1)
+	for _, tc := range []struct{ heading, opener string }{
+		{requestDecisionSection, decisionHeading},
+		{requestAppend, outcomeOpener},
+	} {
+		lines, spans := doctestutil.CodeTexts(doctestutil.RequireSection(t, "pr-review-request.md", doc, tc.heading))
+		var written []string
+		for _, line := range slices.Concat(lines, spans) {
+			if strings.HasPrefix(line, tc.opener) {
+				written = append(written, line)
+			}
+		}
+		if len(written) != 1 {
+			t.Errorf("pr-review-request.md %q writes %d lines starting %q, want 1", tc.heading, len(written), tc.opener)
+			continue
+		}
+		counted := 0
+		for _, grep := range greps {
+			cmd := exec.Command("grep", "-c", grep[1])
+			cmd.Stdin = strings.NewReader(written[0] + "\n")
+			// grep exits 1 for a count of 0, so only its output is judged.
+			out, _ := cmd.Output()
+			if strings.TrimSpace(string(out)) == "1" {
+				counted++
+			}
+		}
+		if counted != 1 {
+			t.Errorf("%d of fixpr.md Phase 6's counts match the written line %q, want 1", counted, written[0])
+		}
+	}
 }
 
 // bodyRead matches a gh --json field list that asks for the body.
@@ -1261,7 +1315,8 @@ func TestLocalReviewGuard(t *testing.T) {
 // of its procedure that starts git runs GUARD at the point where it matters
 // most: 1 at the start, 2 and 6 before the CLI, which starts git itself, 5
 // before the staging, and 7 before the record commit. The other points of a
-// step are read in review.
+// step are read in review. The caller that passes a FIXER,
+// pr-review-request.md, passes fixprguard review-check as GUARD.
 func TestLocalCLIReviewGuard(t *testing.T) {
 	t.Parallel()
 	doc := doctestutil.ReadDoc(t, localReviewPath)
@@ -1283,6 +1338,13 @@ func TestLocalCLIReviewGuard(t *testing.T) {
 		if !strings.Contains(flat(doctestutil.ProcedureStep(procedure, tc.step)), tc.point) {
 			t.Errorf("local-cli-review.md step %d does not say %q", tc.step, tc.point)
 		}
+	}
+	// The value passed runs from the GUARD item to the end of its code block.
+	call := doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestLocalCLI)
+	_, after, ok := strings.Cut(call, "- **GUARD** = this call:")
+	lines, _ := doctestutil.CodeTexts(after)
+	if !ok || len(lines) != 1 || !strings.HasPrefix(lines[0], "fixprguard review-check ") {
+		t.Errorf("pr-review-request.md %q passes %q as GUARD, want the one fixprguard review-check call", requestLocalCLI, lines)
 	}
 }
 

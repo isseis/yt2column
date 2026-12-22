@@ -517,7 +517,8 @@ func documentedInvocations(doc string) [][]string {
 }
 
 // TestDocumentedInvocationsParse runs every fixprguard call written in
-// fixpr.md, runpr.md, and relayreview.md through the tool's own command-line parser: the
+// fixpr.md, runpr.md, _lib/pr-review-request.md, and relayreview.md through
+// the tool's own command-line parser: the
 // subcommand, the flag names, the positional argument, and --protocol must be
 // what this binary accepts, and --reviewer must be given once, as the
 // placeholder for the names in _context.md. Each document must also call the
@@ -531,6 +532,7 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 	}{
 		{".claude/commands/fixpr.md", []string{cmdPRState, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}, []prStateItem{itemInteractionLimits, itemMentions}},
 		{".claude/commands/runpr.md", []string{cmdPRState, cmdWait, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}, prStateItems()},
+		{".claude/commands/_lib/pr-review-request.md", []string{cmdPRState, cmdWait, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdAppendPR}, []prStateItem{itemHead, itemInteractionLimits, itemMentions, itemReviewState}},
 		{".claude/commands/relayreview.md", []string{cmdRelayCheck, cmdRelayPrompt, cmdRelayTake, cmdRelayChanges, cmdRelayFinish, cmdRelayRecord, cmdRelayPush, cmdRelaySection}, nil},
 	} {
 		calls := documentedInvocations(readRepoFile(t, tc.rel))

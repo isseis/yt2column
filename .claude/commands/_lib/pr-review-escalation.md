@@ -7,7 +7,9 @@ description: "Internal: whether to recommend a manual PR review in runpr's merge
 Neither reviewer runs an automatic PR review in this workflow: CodeRabbit's
 are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
 review label allowlist. A manual PR review (CodeRabbit or Sourcery AI) is
-requested only when the user chooses it in `runpr.md` step 4. Changes are
+requested only when the user chooses it in `runpr.md` step 4, and, from
+CodeRabbit alone, by the commands that open a task PR right after they open it
+(`_lib/pr-review-request.md`). Changes are
 reviewed locally: by the local CLI review (CodeRabbit CLI;
 `_lib/local-cli-review.md`) once per implementation PR and standalone
 change, and by the
@@ -16,13 +18,19 @@ opens and, in `runpr.md` step 3, before the merge (the merge gate).
 
 This file judges whether unreviewed changes since LAST_REVIEWED (or since the
 merge-base with `origin/main` when LAST_REVIEWED is none) are of a kind the
-local review cannot stand in for. Its answer never posts a request by itself:
-`runpr.md` step 3 uses it (together with COVERAGE) only to decide whether the
-merge question in step 4 recommends "先に PR レビューを依頼" or merging.
+local review cannot stand in for. This file never posts a request. Two callers
+use its answer:
+
+- `runpr.md` step 3 uses it (together with COVERAGE) only to decide whether the
+  merge question in step 4 recommends "先に PR レビューを依頼" or merging;
+- `_lib/pr-review-request.md`, "The decision", passes the worker's reply to
+  the decision tool (`review-records request-decision`), which decides whether
+  the command requests the review, asks the human, or does neither.
 
 ## Inputs the calling command must supply
 
-- **PR** — the PR number.
+- **PR** (optional) — the PR number. A caller that decides before its PR opens
+  has none; the Procedure does not use it.
 - **LAST_REVIEWED** — the commit of the last completed manual PR review (the
   union of CodeRabbit and Sourcery AI manual completion markers), as `runpr.md` step 3,
   "LAST_REVIEWED", defines it, or `none` when there is none.
@@ -105,7 +113,16 @@ or merging.
    `cross-check-light` rows of `_context.md`, "Harness model mapping"); and
    `fixprguard` (`pr-state` and its items `review-state`, `mentions`, and
    `ci-checks`, `wait`, and the merge gate's `review-begin`, `review-check`, and
-   `review-push` included). A change to another part of a
+   `review-push` included); the whole of `_lib/pr-review-request.md` (its
+   decision and its call of the decision tool, the forms of its record lines
+   and how they are read, its procedures for (A) and (B), its table of when
+   to stop and when to hand over, and what it does with the answer in (B)), and
+   the decision tool's `request-decision`; `_lib/task-pr-handoff.md`, Part B
+   steps 2.8 and 4.5, and the comparison of `HEAD` in its step 3;
+   `fixpr.md`'s creating-command declaration, its table of launch forms
+   included; the FIXER and GUARD of `_lib/local-cli-review.md`; and the role
+   `high` of the harness's `subagent-role` with how each adapter carries it
+   out. A change to another part of a
    command document is judged by the other criteria.
 5. **Add a mechanism the earlier review never saw.** A new code path, concurrency,
    or state that did not exist at `<range-start>`.
@@ -164,4 +181,10 @@ change to a cache write or to a review gate touches the fourth.
    section), stop the calling command instead, using no result, and report
    the parts that differ.
 3. Return the decision and its reason to the calling command, which reports the
-   reason whatever the decision is.
+   reason whatever the decision is. To a caller that asks for them
+   (`_lib/pr-review-request.md`), return instead the launch result and the
+   worker's reply as it came: `ran`, with everything after the first-line
+   model declaration, unrepaired and whatever its form, and the model ID
+   `pinned-worker` verified; or `not-run`, with no reply, when the worker did
+   not run or did not reply (each cause of `ask` in step 2 but the form of the
+   reply). The stops of step 2 are the same for both.
