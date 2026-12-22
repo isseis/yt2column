@@ -52,7 +52,7 @@
 | `internal/modelpattern` | `New`（`modelpattern.go:30`）、`Pattern.Matches`（`:40`）、`MatchesAny`（`:68`） | 同上。記録の行のモデル ID と比べる |
 | `internal/planmarker` | `FindCreatedURLMatches`（`planmarker.go:842`）、`ErrPlanForm`（`:34`） | `prs.go` から呼び、Plan PR を判定する |
 | `internal/decide` の `gitEnv` | `internal/decide/git.go:56-70` | 使わず、`git.go` に同じ考え方の環境を組み立てる（設計書 4.13） |
-| `internal/cmdrunner` の git の守り | `GitHardening`（`internal/cmdrunner/git.go:15`）。`GitEnv`（`:49`）は `os.Environ` を引き継ぐ | `git.go` の全体のオプションを `GitHardening` から作り、設計書 4.13 のフラグを足す。環境は `GitEnv` を使わず、設計書 4.13 のとおり組み立てる |
+| `internal/cmdrunner` の git の守り | `GitHardening`（`internal/cmdrunner/git.go:15`）。`GitEnv`（`:49`）は `os.Environ` を引き継ぐ | `git.go` の全体のオプションを `GitHardening` から作り、設計書 4.13 のうちどのサブコマンドにも効くものを足す。`diff` や `blame` だけが持つフラグは、それを呼ぶステップ 2-2・6-2 で、呼び出しの引数に足す。環境は `GitEnv` を使わず、設計書 4.13 のとおり組み立てる |
 | `internal/tasknaming` | `ParseNumber`（`tasknaming.go:31`）、`ParseTaskDir`（`:85`） | `prs.go` から呼び、タイトルの 4 桁のスコープと `docs/tasks/<番号>_<名前>/` を読む（設計書 4.6） |
 | `internal/doctestutil`（テスト用） | `FencedCommandBlocks`（`commands.go:216`）、`CommandArgs`（`:131`） | `readme_test.go` から呼び、`README.md` のコマンドを取り出す |
 | `internal/fixprguard` の `firstLine` | `internal/fixprguard/mentions.go:564` | 使わず、同じ規則（最初の LF の前、末尾の CR を 1 つ除く）を `threads.go` に書く（設計書 4.4） |
@@ -102,44 +102,50 @@
 #### ステップ 1-1: 骨組みと実行の部品
 
 -   **変更するファイル:** `_tally/main.go`・`_tally/gh.go`・`_tally/git.go`・`_tally/test_helpers.go` と、それぞれのテスト（パスはどれも `docs/research/review_finding_tally/` の下。以下同じ）
--   [ ] `main.go` に、サブコマンド `fetch`・`run`・`refspecs` の振り分けと、設計書 3.5 のフラグの解析と、終了コード（成功 `0`、止まったとき `1`、使い方の誤り `2`）を書く。`run` と `refspecs` の中身は後のステップで足す。
--   [ ] `main.go` に、設計書 5.1 の番兵のエラーと `StopError` を置く。止まるときの標準エラーの出力を、設計書 5.2 の形にする。
--   [ ] `main.go` に `--since` の検査を書く（RFC 3339 の形と時差を持つことに限る。設計書 3.5）。検査は `gh` を呼ぶより前に行う。
--   [ ] `gh.go` に、`gh api graphql` だけを起動する実行の部品を書く。引数の形は `api graphql --hostname github.com -f query=<定数>` と変数だけにする。クエリは `query` の操作のコードの定数に限る。文字列の変数は `-f` で、整数の変数（PR の番号、ページの大きさ）は 10 進の数字だけから成る値に限って `-F` で渡す（`gh api --help`、gh 2.96.0。`-F` は `{owner}` などを置き換え、`@` で始まる値をファイルとして読むので、数字だけに限る）。`-X`・`--method`・`--repo` は渡さない（設計書 4.1 の「書き込まない」）。`--hostname github.com` をいつも渡すのは、引き継いだ環境の `GH_HOST` が読む先のホストを変えないようにするためである（設計書 4.1 の「`gh` の推測に頼らない」）。終了コードと GraphQL のエラーの `type` から、止まる理由の名前（`rate-limited`・`auth`・`not-found`・`other`）を決める。
--   [ ] `git.go` に、設計書 4.13 の環境とフラグで `git` を呼ぶ実行の部品を書く。全体のオプションは `cmdrunner.GitHardening` から作り、設計書 4.13 のフラグを足す（1.3）。設計書 4.13 の `PATH`・`HOME`・`TMPDIR` の値は、環境を読む関数を使わずに作る（1.3 の `TestEnvAccessConfined`）。`PATH` は `exec.LookPath("git")` が返すファイルのディレクトリ、`TMPDIR` は `os.TempDir()` とする。`HOME` には、`tally` が走るたびに `os.MkdirTemp` で作る空の非公開のディレクトリを渡し、終わるときに消す。git は全体の設定を読まなくても `HOME` の下の属性のファイルなどを読みうるので、共有の一時ディレクトリを渡さない（設計書 4.13 の `core.attributesFile` の上書きも渡す）。`PATH` で見つかる git が、シェルのスクリプトなどで包んだものでも、区別しない。`PATH` のほかのコマンドを使う包みは動かずに `ErrGit` で止まるが、本物の git を絶対パスで呼ぶ包みは動き、設定や環境変数を足せる。どの git を `PATH` に置くかは走らせる人が決めることなので、その git を信頼し、包みが出力を変えうることを受け入れる。`gh.go` は、`gh` が認証の情報を環境から読むので、`exec.Cmd` の `Env` を設定せずに環境をそのまま引き継がせ、`Environ` も呼ばない。呼ぶリポジトリのディレクトリを引数で受け取る（1.2）。`git` の失敗は、サブコマンドの名前と終了コードだけを示す `ErrGit` にする。`tally` が呼ぶ git のサブコマンドを、読むだけのものの一覧に限る。
--   [ ] `test_helpers.go` に、偽の `gh` の実行の部品（受け取った引数を記録し、決めた応答を返すもの）と、一時ディレクトリに git のリポジトリを作る補助を置く。リポジトリの補助は 1.2 の「テストの前提をそろえる部品」の決まり（決めた作者と日時、署名なし、全体の設定を読まない）に従う。
--   [ ] テストを足す。
+-   [x] `main.go` に、サブコマンド `fetch`・`run`・`refspecs` の振り分けと、設計書 3.5 のフラグの解析と、終了コード（成功 `0`、止まったとき `1`、使い方の誤り `2`）を書く。`run` と `refspecs` の中身は後のステップで足す。
+-   [x] `main.go` に、設計書 5.1 の番兵のエラーと `StopError` を置く。`run` は、中身を足すまで、フラグの検査の後に「まだ作っていない」と示して終了コード `1` で止まる。止まるときの標準エラーの出力を、設計書 5.2 の形にする。
+-   [x] `main.go` に `--since` の検査を書く（RFC 3339 の形と時差を持つことに限る。設計書 3.5）。検査は `gh` を呼ぶより前に行う。
+-   [x] `gh.go` に、`gh api graphql` だけを起動する実行の部品を書く。引数の形は `api graphql --hostname github.com -f query=<定数>` と変数だけにする。クエリは `query` の操作のコードの定数に限る。文字列の変数は `-f` で、整数の変数（PR の番号、ページの大きさ）は 10 進の数字だけから成る値に限って `-F` で渡す（`gh api --help`、gh 2.96.0。`-F` は `{owner}` などを置き換え、`@` で始まる値をファイルとして読むので、数字だけに限る）。`-X`・`--method`・`--repo` は渡さない（設計書 4.1 の「書き込まない」）。`--hostname github.com` をいつも渡すのは、引き継いだ環境の `GH_HOST` が読む先のホストを変えないようにするためである（設計書 4.1 の「`gh` の推測に頼らない」）。終了コードと GraphQL のエラーの `type` から、止まる理由の名前（`rate-limited`・`auth`・`not-found`・`other`）を決める。
+-   [x] `git.go` に、設計書 4.13 の環境とフラグで `git` を呼ぶ実行の部品を書く。全体のオプションは `cmdrunner.GitHardening` から作り、設計書 4.13 のうちどのサブコマンドにも効くものを足す（1.3）。`diff` や `blame` だけが持つフラグは、それを呼ぶステップ（2-2・6-2）で、その呼び出しの引数に足す。設計書 4.13 の `PATH`・`HOME`・`TMPDIR` の値は、環境を読む関数を使わずに作る（1.3 の `TestEnvAccessConfined`）。`PATH` は `exec.LookPath("git")` が返すファイルのディレクトリ、`TMPDIR` は `os.TempDir()` とする。`HOME` には、`tally` が走るたびに `os.MkdirTemp` で作る空の非公開のディレクトリを渡し、終わるときに消す。git は全体の設定を読まなくても `HOME` の下の属性のファイルなどを読みうるので、共有の一時ディレクトリを渡さない（設計書 4.13 の `core.attributesFile` の上書きも渡す）。`PATH` で見つかる git が、シェルのスクリプトなどで包んだものでも、区別しない。`PATH` のほかのコマンドを使う包みは動かずに `ErrGit` で止まるが、本物の git を絶対パスで呼ぶ包みは動き、設定や環境変数を足せる。どの git を `PATH` に置くかは走らせる人が決めることなので、その git を信頼し、包みが出力を変えうることを受け入れる。`gh.go` は、`gh` が認証の情報を環境から読むので、`exec.Cmd` の `Env` を設定せずに環境をそのまま引き継がせ、`Environ` も呼ばない。呼ぶリポジトリのディレクトリを引数で受け取る（1.2）。`git` の失敗は、サブコマンドの名前と終了コードだけを示す `ErrGit` にする。`tally` が呼ぶ git のサブコマンドを、読むだけのものの一覧に限る。
+-   [x] `test_helpers.go` に、偽の `gh` の実行の部品（受け取った引数を記録し、決めた応答を返すもの）と、一時ディレクトリに git のリポジトリを作る補助を置く。リポジトリの補助は 1.2 の「テストの前提をそろえる部品」の決まり（決めた作者と日時、署名なし、全体の設定を読まない）に従う。
+-   [x] テストを足す。
     -   `TestGHFixedQueries`: 偽の部品が受け取った引数が、どれも上の形（`api graphql`、`--hostname github.com`、クエリの定数、許した変数）だけであること。どの呼び出しも `--hostname github.com` をちょうど 1 つ持ち、欠けていれば失敗すること。どの定数も `mutation` を持たないこと。
     -   `TestSinceForm`: 形に合わない値と時差のない値で、`gh` を呼ぶ前に終了コード `1` で止まること。
     -   `TestExitCodes`: 知らないサブコマンド、サブコマンドごとの欠けた必須のフラグ、余分な位置の引数で終了コード `2` になること。
     -   `TestGHFailureCause`: 終了コードと GraphQL のエラーの組から、止まる理由の名前が決まること。標準エラーとエラーの `message` を出さないこと。
     -   `TestGitReadOnly`: 部品が受け付けない git のサブコマンド（`fetch`、`update-ref` など）を拒むこと。
+    -   `TestWithGit`: `HOME` に渡す一時ディレクトリが、終わった後に残らないこと。
 -   **完了の条件:** 上のテストが通る。`make test`（`TestEnvAccessConfined` を含む）が通る。
 
 #### ステップ 1-2: 保存先の検査と書き込み
 
 -   **変更するファイル:** `_tally/fetch.go`・`_tally/fetch_test.go`
--   [ ] 設計書 4.1 の「保存先の検査」を書く。`git worktree list --porcelain -z` の作業ツリーの最上位と、保存先と、その物理的な祖先を `os.SameFile` で比べる。保存先がないときは祖先を検査してから `os.Mkdir` で作り、作ったディレクトリも検査する。当たったときは作ったディレクトリを消して止まる。
--   [ ] 検査の後の書き込みを、保存先を根とする `os.OpenRoot` に限る。各ファイルを同じディレクトリの一時ファイル（1.3 の `os.Root` の作り方）に書き、閉じてから名前を変える。失敗したときは一時ファイルを消す（設計書 3.2）。
--   [ ] テスト `TestOutCheck` を足す。`gh` を呼ばずに止まることを、次で確かめる。
+-   [x] 設計書 4.1 の「保存先の検査」を書く。`git worktree list --porcelain -z` の作業ツリーの最上位と、保存先と、その物理的な祖先を `os.SameFile` で比べる。保存先がないときは祖先を検査してから `os.Mkdir` で作り、作ったディレクトリも検査する。当たったときは作ったディレクトリを消して止まる。
+-   [x] 検査の後の書き込みを、保存先を根とする `os.OpenRoot` に限る。各ファイルを同じディレクトリの一時ファイル（1.3 の `os.Root` の作り方）に書き、閉じてから名前を変える。失敗したときは一時ファイルを消す（設計書 3.2）。
+-   [x] テスト `TestOutCheck` を足す。`gh` を呼ばずに止まることを、次で確かめる。
     -   元の checkout から走らせ、リンクした worktree の中を指すとき。リンクした worktree から走らせ、元の checkout の中を指すとき（要件書 AC-02 の「ほかの worktree と元の checkout」）。
     -   作業ツリーを指すシンボリックリンクの下。
     -   最も近い既にある祖先が作業ツリーの中にある、ないディレクトリ。このときディレクトリを作っていないこと（`os.Lstat` が「ない」を返すこと）も確かめる。
     -   空でないディレクトリ、ふつうのファイル、作業ツリーの一覧を読めないとき（リポジトリの外で走らせたとき）。
     -   リポジトリの外の、ないディレクトリと空のディレクトリを受け付けること。
+    -   一覧にある作業ツリーを手で移すと、作業ツリーの一覧の検査で止まること。
 -   **完了の条件:** `TestOutCheck` が通る。
 
 #### ステップ 1-3: PR の一覧と PR ごとの材料の取得
 
 -   **変更するファイル:** `_tally/fetch.go`・`_tally/gh.go`・`_tally/store.go` と、それぞれのテスト
--   [ ] `store.go` に、`prs.json`・`pr-<番号>.json`・`fetch.json` の型と、保存先の形の版を書く（設計書 3.2）。F-001 の項目だけを持つ。ほかに、変更したファイルの変更の種類（`changeType`。設計書 4.6 の「足した」が使う）と、スレッドの場所の `originalStartLine` と `originalLine`（設計書 4.5）を持つ。保存先の形の版は PR-1 で決め、ステップ 1-5 の実物の取得でも使うので、フェーズ 2〜6 が読む項目をすべて持つことを、設計書 3.2〜4.10 と突き合わせて確かめる。
--   [ ] `fetch.go` に、取得した日時を PR の一覧を読む前に取ること、`repository.pullRequests`（状態 `MERGED`、base `main`）をすべて読んで `mergedAt` が開始の時刻より後のものを残すことを書く（設計書 4.1）。PR の一覧も、読んだ件数が `totalCount` と違えば止まる。
--   [ ] PR ごとに、設計書 4.1 の「集まりの件数」のすべての集まりをページを送って読む。読んだ件数が `totalCount` と違うとき、PR のコミットが 250 件に達したときは、PR の番号と集まりの名前を示して止まる。CheckRun は slug が `coderabbitai` の CheckSuite のものだけを読む。
--   [ ] 応答の検査（UTF-8、JSON、GraphQL のエラー、`gh` の終了コード）を書く（設計書 4.1）。もう一度は試さない。
--   [ ] 信頼の判定と本文の落としを書く（設計書 4.1 の「信頼の判定」）。想定外の PR は、想定外であることと PR の一覧の項目だけを保存する。
--   [ ] すべての `pr-<番号>.json` と `prs.json` を書いた後、最後に `fetch.json` を書く。
--   [ ] テストを足す。
-    -   `TestFetchCounts`: PR の一覧と集まりごとに、`totalCount` と読んだ件数が違う応答で止まること。コミットが 249 件で通り、250 件で止まること。止まったときに、その PR のファイルと `fetch.json` が残らないこと。示す文が PR の番号と集まりの名前を持つこと。`mergedAt` が開始の時刻と同じ PR を残さないこと。
+-   [x] `store.go` に、`prs.json`・`pr-<番号>.json`・`fetch.json` の型と、保存先の形の版を書く（設計書 3.2）。F-001 の項目だけを持つ。ほかに、変更したファイルの変更の種類（`changeType`。設計書 4.6 の「足した」が使う）と、スレッドの場所の `originalStartLine` と `originalLine`（設計書 4.5）を持つ。保存先の形の版は PR-1 で決め、ステップ 1-5 の実物の取得でも使うので、フェーズ 2〜6 が読む項目をすべて持つことを、設計書 3.2〜4.10 と突き合わせて確かめる。
+-   [x] `fetch.go` に、取得した日時を PR の一覧を読む前に取ること、`repository.pullRequests`（状態 `MERGED`、base `main`）をすべて読んで `mergedAt` が開始の時刻より後のものを残すことを書く（設計書 4.1）。PR の一覧も、読んだ件数が `totalCount` と違えば止まる。
+-   [x] PR ごとに、設計書 4.1 の「集まりの件数」のすべての集まりをページを送って読む。読んだ件数が `totalCount` と違うとき、PR のコミットが 250 件に達したときは、PR の番号と集まりの名前を示して止まる。CheckRun は slug が `coderabbitai` の CheckSuite のものだけを読む。
+-   [x] 応答の検査（UTF-8、JSON、GraphQL のエラー、`gh` の終了コード）を書く（設計書 4.1）。もう一度は試さない。
+-   [x] 信頼の判定と本文の落としを書く（設計書 4.1 の「信頼の判定」）。想定外の PR は、想定外であることと PR の一覧の項目だけを保存する。
+-   [x] すべての `pr-<番号>.json` と `prs.json` を書いた後、最後に `fetch.json` を書く。
+-   [x] テストを足す。
+    -   `TestFetchCounts`: PR の一覧と集まりごとに、`totalCount` と読んだ件数が違う応答で止まること。コミットが 249 件で通り、250 件で止まること。止まったときに、その PR のファイルと `fetch.json` が残らないこと。示す文が PR の番号と集まりの名前を持つこと。
+    -   `TestFetchPeriod`: `mergedAt` が開始の時刻と同じ PR を残さないこと。
+    -   `TestFetchedAtOrder`: 取得した日時を、PR の一覧を読む前に取ること。
+    -   `TestFetchFields`: 1 件の PR のファイルの全体が、応答の項目をそのまま移したものであること。
+    -   `TestFetchMissingMember`: 応答に必要な項目がないとき、既定の値にせずに `ErrBadResponse` で止まること。
     -   `TestFetchFailures`: 壊れた JSON、UTF-8 でない応答、GraphQL のエラー、`gh` の 0 でない終了コードで止まり、失敗した PR の番号を示すこと。その PR のファイル、`fetch.json`、一時ファイルが残らないこと。
     -   `TestFetchTrust`: 信頼しない著者のコメントか著者の空のコメントを 1 件含むスレッド、所有者と自動レビュアーでない著者の会話のコメント、所有者でない PR、`Bot` の PR、別のリポジトリからの PR の本文とコミットメッセージが、保存したファイルにないこと。本文には決まった印の文字列を入れ、保存先のすべてのファイルにその印がないことで確かめる。あわせて、信頼する著者だけのスレッドと所有者の会話のコメントの印が、保存先に**ある**ことを確かめる。
     -   `TestFetchComplete`: 偽の応答で全体を走らせ、`fetch.json` が最後に書かれ、`complete: true` と開始の時刻と取得した日時を持つこと。走らせる前と後で、テストのリポジトリの ref（`git for-each-ref`）、`HEAD`、index が変わらないこと。
@@ -148,10 +154,10 @@
 #### ステップ 1-4: 保存先の読み込みと `refspecs`
 
 -   **変更するファイル:** `_tally/store.go`・`_tally/refspecs.go` と、それぞれのテスト
--   [ ] `store.go` に、保存先の読み込みを書く。知らない項目と版の違う `fetch.json` は `ErrBadStore`、`fetch.json` がないときは `ErrIncomplete`、`prs.json` にある PR のファイルがないときは `ErrMissingPR` で止まる（設計書 3.2、要件書 AC-14）。
--   [ ] `git.go` に、作業ツリーの `origin` の URL が `fetch.json` のリポジトリを指すことの確かめを 1 つの関数として書く。`refspecs` と `run` がこれを使う。URL は `git config --get remote.origin.url` で書かれたまま読み（`insteadOf` を当てない）、受け付ける形は `https://github.com/<所有者>/<名前>`、`git@github.com:<所有者>/<名前>`、`ssh://git@github.com/<所有者>/<名前>`（どれも末尾の `.git` はあってもなくてもよい）に限る。ほかの形は止まる。
--   [ ] `refspecs.go` に、想定外でない PR ごとの `+refs/pull/<番号>/head:refs/tally/pull/<番号>` の行の出力を書く（設計書 3.5・4.12）。
--   [ ] テストを足す。
+-   [x] `store.go` に、保存先の読み込みを書く。知らない項目と版の違う `fetch.json` は `ErrBadStore`、`fetch.json` がないときは `ErrIncomplete`、`prs.json` にある PR のファイルがないときは `ErrMissingPR` で止まる（設計書 3.2、要件書 AC-14）。
+-   [x] `git.go` に、作業ツリーの `origin` の URL が `fetch.json` のリポジトリを指すことの確かめを 1 つの関数として書く。`refspecs` と `run` がこれを使う。URL は `git config --get-all remote.origin.url` で書かれたまま読み（`insteadOf` を当てない）、受け付ける形は `https://github.com/<所有者>/<名前>`、`git@github.com:<所有者>/<名前>`、`ssh://git@github.com/<所有者>/<名前>`（どれも末尾の `.git` はあってもなくてもよい）に限る。ほかの形は止まる。
+-   [x] `refspecs.go` に、想定外でない PR ごとの `+refs/pull/<番号>/head:refs/tally/pull/<番号>` の行の出力を書く（設計書 3.5・4.12）。
+-   [x] テストを足す。
     -   `TestStoreRead`: 知らない項目、違う版、`fetch.json` の欠け、`pr-<番号>.json` の欠けで、それぞれの番兵で止まること。欠けた PR の番号を示すこと。
     -   `TestRefspecs`: 所有者でない PR、`Bot` の PR、別のリポジトリからの PR が行を出さないこと。出す行が決まった形だけであること。`origin` が別のリポジトリを指すとき、受け付けない形の URL のときに、何も出さずに止まること。受け付ける 3 つの形を通すこと。走らせる前と後で ref が変わらないこと。
 -   **完了の条件:** 上のテストが通る。
@@ -159,19 +165,26 @@
 #### ステップ 1-5: 実物の取得での確かめ
 
 -   **変更するファイル:** `03_implementation_plan.md`（このステップの確かめた結果の欄）
--   [ ] ネットワークの操作（`git fetch origin main` と `tally fetch`）を走らせる前に、人の承認を得る（CLAUDE.md の「Tool Execution Safety」）。
--   [ ] `git fetch origin main` の後、`go run ./docs/research/review_finding_tally/_tally fetch --repo <所有者/名前> --since 2026-11-26T07:16:49Z --out <リポジトリの外の、ないか空のディレクトリ>` を走らせる。`<所有者/名前>` は作業ツリーの `origin` のリポジトリである。
--   [ ] 取得が止まったときは、止まった規則と PR の番号から原因を調べる。API が設計書 4.1 の前提の形でないと分かったときは、コードを直さずに止まり、決定の変更として人に示す（要件定義のプロセスの「Editing an approved document」）。
--   [ ] 取得が通ったときは、保存先を読み、次を確かめる。保存先の文を本書に写さず、結果は「確かめた」「確かめられなかった」と PR の番号と件数だけで書く。
+-   [x] ネットワークの操作（`git fetch origin main` と `tally fetch`）を走らせる前に、人の承認を得る（CLAUDE.md の「Tool Execution Safety」）。
+-   [x] `git fetch origin main` の後、`go run ./docs/research/review_finding_tally/_tally fetch --repo <所有者/名前> --since 2026-11-26T07:16:49Z --out <リポジトリの外の、ないか空のディレクトリ>` を走らせる。`<所有者/名前>` は作業ツリーの `origin` のリポジトリである。
+-   [x] 取得が止まったときは、止まった規則と PR の番号から原因を調べる。API が設計書 4.1 の前提の形でないと分かったときは、コードを直さずに止まり、決定の変更として人に示す（要件定義のプロセスの「Editing an approved document」）。
+-   [x] 取得が通ったときは、保存先を読み、次を確かめる。保存先の文を本書に写さず、結果は「確かめた」「確かめられなかった」と PR の番号と件数だけで書く。
     -   `repository.pullRequests` が `states` と `baseRefName` を受け付けたこと、各集まりが `totalCount` を返したこと（設計書 4.1）。
     -   古くなったスレッドで `line` が空で、`originalLine` があること（設計書 4.5）。古くなったスレッドがないときは、そのことを書く。
     -   Sourcery AI の `linked_issues` のコメントの編集の一覧が、編集ごとの時刻を持つこと。作成がその一覧にどう現れるか（設計書 4.4 の「作成と各編集」）。
     -   slug が `coderabbitai` の CheckRun が、名前、状態、結論、題、開始と完了の時刻を持つこと（設計書 4.4）。
     -   設計書 4.4 の Sourcery AI の 2 つの観測（既に `linked_issues` のコメントがある PR への依頼で、指摘のないレビューがそのコメントを編集するか。issue を参照しない PR で `linked_issues` のコメントが作られるか）。材料から決められないときは、そのことを書く。
--   [ ] 編集の一覧か CheckRun の項目が求める形でないときも、決定の変更として人に示す。
--   [ ] 観測の結果が設計書 4.4 の扱いを変える必要を示すときは、決定の変更として人に示す。変える必要がないときは、ステップ 7-1 で研究の記録の「受け入れる偏り」に結果を書く。
--   [ ] 保存先はリポジトリの外に残してよい。後の PR の手元の確かめに使ってよいが、ステップ 7-2 では取得し直す。
--   **確かめた結果:** （`/runplan` が書く）
+-   [x] 編集の一覧か CheckRun の項目が求める形でないときも、決定の変更として人に示す。
+-   [x] 観測の結果が設計書 4.4 の扱いを変える必要を示すときは、決定の変更として人に示す。変える必要がないときは、ステップ 7-1 で研究の記録の「受け入れる偏り」に結果を書く。
+-   [x] 保存先はリポジトリの外に残してよい。後の PR の手元の確かめに使ってよいが、ステップ 7-2 では取得し直す。
+-   **確かめた結果（2026-12-22）:** 取得は 1 回で通った（終了コード `0`、約 14 分）。対象は #1180 から #1457 までの 204 件で、想定外の PR はなかった。前提が外れたものはなく、決定の変更はない。
+    -   **PR の一覧と `totalCount`:** 確かめた。`states` と `baseRefName` は受け付けられ、どの集まりも `totalCount` を返し、読んだ件数と一致した。1 件の PR のコミットは最大 50 件だった。
+    -   **入れ子の集まりの続きのページ:** 上の取得では 1 ページに収まり、続きのページを読むクエリ（check suite、check run、スレッドのコメント、コメントの編集）が使われなかったおそれがある。そこで、1 ページの件数を 1 に減らした一時の上書き（`go run -overlay`。コードは変えない）で #1453・#1456・#1457 を取得し直した。4 つのクエリはどれも送られて通り、3 件のファイルは上の取得とバイト単位で一致した。
+    -   **古くなったスレッド:** 確かめた。スレッド 287 件のうち、`line` が空のものは 156 件で、すべてに `originalLine` があり、`startLine` はすべて空だった。`originalStartLine` は、複数行の指摘にだけあり、1 行の指摘では空である（`line` のあるスレッドで比べた）。
+    -   **編集の一覧:** `linked_issues` のコメントは 6 件（#1254・#1258・#1260・#1361・#1422・#1434）で、どれも編集されていないので、このコメントの編集の時刻は確かめられなかった。ほかのコメントでは、編集ごとの時刻があった。編集されたコメント 260 件のすべてで、一覧の最も古い時刻は作成の時刻と同じだった。編集のないコメントの一覧は空である。作成を一覧の外でも数えると、二重になる。
+    -   **CheckRun:** 確かめた。slug が `coderabbitai` の CheckRun 1059 件のすべてに、名前、状態、結論、題、開始と完了の時刻があった。結論が `SUCCESS` で題が `Finished` のものは 112 件で、残りの 947 件は、自動の PR レビューを切ってあることを示す `SKIPPED` だった。
+    -   **Sourcery AI の観測 1（既にコメントがある PR への依頼）:** 確かめられなかった。該当する依頼は #1260 の 2 回目だけで、割り当て切れで断られている。
+    -   **Sourcery AI の観測 2（issue を参照しない PR）:** 確かめられなかった。レビューが完了した 6 件は、どれも本文に issue か PR の参照がある。
 -   **完了の条件:** 上の確かめの結果が本書に書かれている。前提が外れたときは、決定の変更が済んでいる。
 
 ### PR-1 作成ポイント: fetch and refspecs
@@ -188,10 +201,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1460
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: 記録の行と発見元の集計
 
@@ -215,7 +228,7 @@
 -   **変更するファイル:** `_tally/records.go`・`_tally/threads.go`・`_tally/git.go` と、それぞれのテスト
 -   [ ] 設計書 4.2 の「発見元の区分への当てはめ」の表を書く。ローカルの CLI レビューの語の規則、上位モデルのレビューの `done` から `kept` を引く規則（負になる重大度の件数）、受け渡しのレビューの差の規則（負になる run の数）を含む。
 -   [ ] `threads.go` に、スレッドの発見元と、設計書 4.3 の対応の結果の規則（5 つの分岐）を書く。
--   [ ] `git.go` に、コミットと親の差分のパスの一覧の読み取りを足す（名前の変更を追わない。設計書 4.3・4.13）。
+-   [ ] `git.go` に、コミットと親の差分のパスの一覧の読み取りを足す（名前の変更を追わない。設計書 4.3・4.13）。設計書 4.13 の差分の出力のフラグを、この呼び出しの引数に足す。
 -   [ ] テストを足す。
     -   `TestHandlingMapping`: 発見元ごとの当てはめ。ローカルの CLI レビューで語が 1 つだけのとき、2 つあるとき、ないとき。上位モデルのレビューで差が負になる重大度。受け渡しのレビューで差が負になる run。
     -   `TestThreadHandling`: 設計書 4.3 の規則の各分岐。修正のコミットがスレッドのパスを変えたときと変えないとき、所有者の返信の前と後の修正のコミット。テストのリポジトリでパスの変更を作る。
@@ -416,7 +429,7 @@
 #### ステップ 6-2: 漏れの候補
 
 -   **変更するファイル:** `_tally/leaks.go`・`_tally/leaks_test.go`・`_tally/git.go`・`_tally/report_test.go`（`TestRunDeterministic`）・`_tally/test_helpers.go`
--   [ ] 設計書 4.10 の (1) `fix` の PR の候補を書く。squash コミットと親の差分の変えた行の範囲、親の側の `git blame`（機械で読む形の出力）、期間内の PR の squash コミットへの対応、候補なしの理由（足しただけの範囲、新しいファイル、バイナリのファイル）を含む。
+-   [ ] 設計書 4.10 の (1) `fix` の PR の候補を書く。squash コミットと親の差分の変えた行の範囲、親の側の `git blame`（機械で読む形の出力）、期間内の PR の squash コミットへの対応、候補なしの理由（足しただけの範囲、新しいファイル、バイナリのファイル）を含む。設計書 4.13 のハンクの読み取りと `blame` のフラグ（textconv を止めるもの、`blame.ignoreRevsFile` の上書きを含む）を、それぞれの呼び出しの引数に足す。
 -   [ ] 設計書 4.10 の (2) (b) と判断した指摘の候補を書く。first-parent の履歴をさかのぼり、`conflict` のパスを変えた最も新しい期間内の PR を探す。候補なしの 2 つの理由を含む。
 -   [ ] 作業の一覧の `leak_candidates.md` を書く。
 -   [ ] テスト `TestLeakCandidates` を足す。テストのリポジトリで、(1) の候補（消したファイルと移動したファイルの元のパスの行を含む）、期間より前のコミットと `main` への直接の push を候補にしないこと、候補なしの各理由、(2) の候補とその候補なしの 2 つの理由。
@@ -599,7 +612,7 @@
 
 各 PR で、1.2 の `_tally` のゲートが通ること（`/runplan` が `_tally/` を変えるすべてのコミットの前に走らせる）、PR の説明に、作成ポイントのレビュー観点とゲートの 4 つのコマンドを書いたこと（PR を作成した後に `_tally/` か研究の記録の `README.md` を変えたときに、マージの前に走らせるため）、7.2 のファイルの一覧の記録を書いたことを確かめる。
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
@@ -672,6 +685,108 @@ PR-1:
 Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
+- Merge-base: `4e175c5f1bdf19c80d368103246262402173c86e`
+- Compared commit: `c1b6041d861517bed454b1c7f9f6f1ad851804cd`
+
+Path diff:
+
+````text
+diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
+index 1294b861daf22a5fe30884635a1c5692541cc966..72b159cd3500a5e9e29e1716cbde4cb311ba56a4 100644
+--- a/docs/tasks/0169_review_finding_tally/02_architecture.md
++++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -4,11 +4,11 @@
+
+ | Item | Value |
+ |---|---|
+-| Status | `approved` |
++| Status | `draft` |
+ | Created | 2026-12-20 |
+-| Review date | 2026-12-21 |
+-| Reviewer | isseis |
+-| Comments | - |
++| Review date | - |
++| Reviewer | - |
++| Comments | 決定の変更で draft に戻した：一覧にある作業ツリーがそのパスにないときも `fetch` が止まることにし、検査が見分けない場合を 4.1 に書いた |
+
+ ## 1. 設計の全体像 (Design Overview)
+
+@@ -522,8 +522,9 @@ sequenceDiagram
+ -   **書き込まない（AC-01）:** `gh.go` は `gh api graphql` だけを起動し、クエリはコードの定数のどれかに限る。定数はどれも `query` の操作で、`mutation` を持たない。リポジトリはクエリの変数（`--repo` の値）で渡し、`gh` の推測（リモートや `GH_REPO`）に頼らない。文字列の変数は `-f` で渡す。`-F` は値の `{owner}` と `{repo}` を今のディレクトリのリポジトリで置き換えるからである（`gh api --help`、gh 2.96.0）。`git` は作業ツリーの一覧を読むだけで、`fetch` も ref の変更もしない。
+ -   **保存先の検査（AC-02）:**
+     -   保存先がないときは、まず保存先の最も近い既にある祖先とその物理的な祖先を、下の作業ツリーの検査にかけ、通ったときだけ `os.Mkdir` で作る。既にあるときは、空のディレクトリだけを受け付け、それ以外（空でないディレクトリ、ふつうのファイルなど）は止まる。
+-    -   作ったか受け付けたディレクトリについても同じ検査をする（作る間に祖先が変わったときのため）。作ったディレクトリで当たったときは、止まる前にそのディレクトリを消す。検査は、ディレクトリと、その物理的な祖先のそれぞれについて、`git worktree list` が挙げるどれかの作業ツリーの最上位と同じディレクトリか（`os.SameFile`）を調べる。当たれば、作業ツリーのパスを示して止まる。シンボリックリンク、`..`、macOS の大文字と小文字を区別しないファイルシステムを、パスの文字列を比べずに正しく扱うためである。
++    -   作ったか受け付けたディレクトリについても同じ検査をする（作る間に祖先が変わったときのため）。作ったディレクトリで当たったときは、止まる前にそのディレクトリを消す。検査は、ディレクトリと、その物理的な祖先のそれぞれについて、`git worktree list` が挙げるどれかの作業ツリーの最上位と同じディレクトリか（`os.SameFile`）を調べる。当たれば、作業ツリーのパスを示して止まる。一覧にある作業ツリーがそのパスにないときも、手で移した作業ツリーの今の場所が分からないので、そのパスを示して止まる（`ErrWorktreeList`）。消した作業ツリーが一覧に残っているだけのときも止まる。どちらも走らせる人が、移したなら `git worktree repair`、消したなら `git worktree prune` で一覧を直してから走らせ直す。シンボリックリンク、`..`、macOS の大文字と小文字を区別しないファイルシステムを、パスの文字列を比べずに正しく扱うためである。
+     -   作業ツリーの一覧を読めないとき（`tally` をリポジトリの外で走らせたときを含む）も止まる。
++    -   次の 2 つは見分けず、受け入れる。移した作業ツリーの元のパスに別のディレクトリがあるときと、`git init --separate-git-dir` で作ったリポジトリ（一覧に、元の checkout ではなく git のディレクトリが出る）である。どちらもふつうの使い方では起きず、起きても、書くのは人が `--out` で指した、空か新しく作るディレクトリの中だけである。
+     -   検査はどれも、最初の `gh` の呼び出しより前に行う。検査の後の書き込みは、すべて保存先を根とする `os.OpenRoot` を通す。検査の後に保存先の外へ書かないためである。
+ -   **PR の一覧:** `repository.pullRequests`（状態 `MERGED`、base `main`）を、ページを送ってすべて読み、`mergedAt` が T より後のものを残す。検索の API は使わない。検索の索引は遅れることがあり、その結果 PR が欠けても、GraphQL の応答からは気づけないからである。
+ -   **一覧の確かめ:** 一覧の欠けは、取得の後でも見つけられる。`run` は、次の条件をすべて満たすコミットの PR 番号が、すべて `prs.json` にあることを確かめる。ないときは、その番号を示して止まる（AC-03、AC-14）。
+@@ -849,14 +850,16 @@ var (
+ 	ErrBadSince         = errors.New("since: not an RFC 3339 time")               // AC-05
+ 	ErrOutInWorktree    = errors.New("out: inside a work tree of this repository") // AC-02
+ 	ErrOutNotEmpty      = errors.New("out: exists and is not an empty directory") // AC-02
++	ErrOutWrite         = errors.New("out: cannot create or write")
+ 	ErrWorktreeList     = errors.New("out: cannot list the work trees")           // AC-02
+-	ErrLimitReached     = errors.New("count differs from totalCount")             // AC-03
++	ErrLimitReached     = errors.New("collection may be incomplete: limit reached or count differs from totalCount") // AC-03
+ 	ErrListIncomplete   = errors.New("list: a squash commit's PR is missing")     // AC-03, AC-14
+ 	ErrFetchFailed      = errors.New("fetch failed")                              // AC-04
+-	ErrBadResponse      = errors.New("response is not valid UTF-8 JSON")          // AC-04
++	ErrBadResponse      = errors.New("response is not UTF-8 JSON of the expected form") // AC-04
+ 	ErrBadStore         = errors.New("data: unknown version or field")
+ 	ErrIncomplete       = errors.New("data: no completion marker")                // AC-14
+ 	ErrMissingPR        = errors.New("data: a listed PR has no file")             // AC-14
++	ErrOrigin           = errors.New("origin: not the fetched repository")
+ 	ErrMissingCommit    = errors.New("repository: commit not found")              // AC-14
+ 	ErrSinceBeforeFetch = errors.New("since: earlier than the fetched start")     // AC-18
+ 	ErrBadTableRow      = errors.New("table: row does not match the form")        // AC-22, AC-29
+@@ -871,8 +874,8 @@ type StopError struct {
+ 	Rule       error  // one of the sentinel errors above
+ 	PR         int    // 0 when no PR applies
+ 	Collection string // AC-03: the collection whose count differs
+-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other
+-	File       string // AC-22, AC-29: the table file
++	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code
++	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the store file
+ 	Lines      []int  // AC-22, AC-29: the offending row numbers
+ }
+ ```
+@@ -880,7 +883,7 @@ type StopError struct {
+ ### 5.2. 止まるときの出力
+
+ -   **終了コード:** 成功は `0`、止まったときは `1`、使い方の誤り（フラグ）は `2` とする。
+--   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
++-   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先のファイルの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
+ -   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消す。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
+
+ ## 6. テスト戦略 (Test Strategy)
+@@ -1037,3 +1040,4 @@ PR の分け方は実装計画書で決める。
+ ## 変更履歴
+
+ - 2026-12-21 承認（isseis、#1453）
++- 2026-12-22 draft への戻し：一覧にある作業ツリーがそのパスにないときも `fetch` が止まることにし、検査が見分けない場合を 4.1 に書いた（#1460）
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+docs/research/review_finding_tally/_tally/fetch.go
+docs/research/review_finding_tally/_tally/fetch_test.go
+docs/research/review_finding_tally/_tally/gh.go
+docs/research/review_finding_tally/_tally/gh_test.go
+docs/research/review_finding_tally/_tally/git.go
+docs/research/review_finding_tally/_tally/git_test.go
+docs/research/review_finding_tally/_tally/main.go
+docs/research/review_finding_tally/_tally/main_test.go
+docs/research/review_finding_tally/_tally/refspecs.go
+docs/research/review_finding_tally/_tally/refspecs_test.go
+docs/research/review_finding_tally/_tally/store.go
+docs/research/review_finding_tally/_tally/store_test.go
+docs/research/review_finding_tally/_tally/test_helpers.go
+docs/tasks/0169_review_finding_tally/02_architecture.md
+docs/tasks/0169_review_finding_tally/03_implementation_plan.md
+````
 
 PR-2:
 
