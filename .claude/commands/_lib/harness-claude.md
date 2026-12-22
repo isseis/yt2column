@@ -70,12 +70,16 @@ instruct the subagent to inspect git ranges directly when needed.
 ## 7. subagent-role
 
 Look up `Model` in `.claude/commands/_context.md` ("Harness model mapping",
-`Claude Code` row for `standard` or `low`).
+`Claude Code` row for `high`, `standard`, or `low`).
 
-- Call `Agent` with `model` set to that `Model` value (`sonnet` for `standard`,
-  `haiku` for `low`).
+- Call `Agent` with `model` set to that `Model` value (`opus` for `high`,
+  `sonnet` for `standard`, `haiku` for `low`).
 - Never use the `fork` subagent type when setting `model`, because `fork`
   ignores `model`.
+- The role `high` launches an agent that edits files, for the uses
+  `_lib/harness.md` lists for it only. It is not `pinned-worker` (section 8):
+  its model ID is not verified, and the worktree state check, which a file
+  edit would fail, is not run.
 
 ## 8. pinned-worker
 
