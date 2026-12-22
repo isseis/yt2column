@@ -685,6 +685,85 @@ PR-1:
 Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
+- Merge-base: `4e175c5f1bdf19c80d368103246262402173c86e`
+- Compared commit: `08e8d0070185b844c12970818ee4718e4228c1b5`
+
+Path diff:
+
+````text
+diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
+index 1294b861daf22a5fe30884635a1c5692541cc966..4f3da404a373ae9ec80204be881c1b03e1deeb77 100644
+--- a/docs/tasks/0169_review_finding_tally/02_architecture.md
++++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -522,7 +522,7 @@ sequenceDiagram
+ -   **書き込まない（AC-01）:** `gh.go` は `gh api graphql` だけを起動し、クエリはコードの定数のどれかに限る。定数はどれも `query` の操作で、`mutation` を持たない。リポジトリはクエリの変数（`--repo` の値）で渡し、`gh` の推測（リモートや `GH_REPO`）に頼らない。文字列の変数は `-f` で渡す。`-F` は値の `{owner}` と `{repo}` を今のディレクトリのリポジトリで置き換えるからである（`gh api --help`、gh 2.96.0）。`git` は作業ツリーの一覧を読むだけで、`fetch` も ref の変更もしない。
+ -   **保存先の検査（AC-02）:**
+     -   保存先がないときは、まず保存先の最も近い既にある祖先とその物理的な祖先を、下の作業ツリーの検査にかけ、通ったときだけ `os.Mkdir` で作る。既にあるときは、空のディレクトリだけを受け付け、それ以外（空でないディレクトリ、ふつうのファイルなど）は止まる。
+-    -   作ったか受け付けたディレクトリについても同じ検査をする（作る間に祖先が変わったときのため）。作ったディレクトリで当たったときは、止まる前にそのディレクトリを消す。検査は、ディレクトリと、その物理的な祖先のそれぞれについて、`git worktree list` が挙げるどれかの作業ツリーの最上位と同じディレクトリか（`os.SameFile`）を調べる。当たれば、作業ツリーのパスを示して止まる。シンボリックリンク、`..`、macOS の大文字と小文字を区別しないファイルシステムを、パスの文字列を比べずに正しく扱うためである。
++    -   作ったか受け付けたディレクトリについても同じ検査をする（作る間に祖先が変わったときのため）。作ったディレクトリで当たったときは、止まる前にそのディレクトリを消す。検査は、ディレクトリと、その物理的な祖先のそれぞれについて、`git worktree list` が挙げるどれかの作業ツリーの最上位と同じディレクトリか（`os.SameFile`）を調べる。当たれば、作業ツリーのパスを示して止まる。一覧にある作業ツリーがそのパスにないときも、手で移した作業ツリーの今の場所が分からないので、そのパスを示して止まる（`ErrWorktreeList`）。シンボリックリンク、`..`、macOS の大文字と小文字を区別しないファイルシステムを、パスの文字列を比べずに正しく扱うためである。
+     -   作業ツリーの一覧を読めないとき（`tally` をリポジトリの外で走らせたときを含む）も止まる。
+     -   検査はどれも、最初の `gh` の呼び出しより前に行う。検査の後の書き込みは、すべて保存先を根とする `os.OpenRoot` を通す。検査の後に保存先の外へ書かないためである。
+ -   **PR の一覧:** `repository.pullRequests`（状態 `MERGED`、base `main`）を、ページを送ってすべて読み、`mergedAt` が T より後のものを残す。検索の API は使わない。検索の索引は遅れることがあり、その結果 PR が欠けても、GraphQL の応答からは気づけないからである。
+@@ -849,14 +849,16 @@ var (
+ 	ErrBadSince         = errors.New("since: not an RFC 3339 time")               // AC-05
+ 	ErrOutInWorktree    = errors.New("out: inside a work tree of this repository") // AC-02
+ 	ErrOutNotEmpty      = errors.New("out: exists and is not an empty directory") // AC-02
++	ErrOutWrite         = errors.New("out: cannot create or write")
+ 	ErrWorktreeList     = errors.New("out: cannot list the work trees")           // AC-02
+-	ErrLimitReached     = errors.New("count differs from totalCount")             // AC-03
++	ErrLimitReached     = errors.New("collection may be incomplete: limit reached or count differs from totalCount") // AC-03
+ 	ErrListIncomplete   = errors.New("list: a squash commit's PR is missing")     // AC-03, AC-14
+ 	ErrFetchFailed      = errors.New("fetch failed")                              // AC-04
+-	ErrBadResponse      = errors.New("response is not valid UTF-8 JSON")          // AC-04
++	ErrBadResponse      = errors.New("response is not UTF-8 JSON of the expected form") // AC-04
+ 	ErrBadStore         = errors.New("data: unknown version or field")
+ 	ErrIncomplete       = errors.New("data: no completion marker")                // AC-14
+ 	ErrMissingPR        = errors.New("data: a listed PR has no file")             // AC-14
++	ErrOrigin           = errors.New("origin: not the fetched repository")
+ 	ErrMissingCommit    = errors.New("repository: commit not found")              // AC-14
+ 	ErrSinceBeforeFetch = errors.New("since: earlier than the fetched start")     // AC-18
+ 	ErrBadTableRow      = errors.New("table: row does not match the form")        // AC-22, AC-29
+@@ -871,8 +873,8 @@ type StopError struct {
+ 	Rule       error  // one of the sentinel errors above
+ 	PR         int    // 0 when no PR applies
+ 	Collection string // AC-03: the collection whose count differs
+-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other
+-	File       string // AC-22, AC-29: the table file
++	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code
++	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the store file
+ 	Lines      []int  // AC-22, AC-29: the offending row numbers
+ }
+ ```
+@@ -880,7 +882,7 @@ type StopError struct {
+ ### 5.2. 止まるときの出力
+
+ -   **終了コード:** 成功は `0`、止まったときは `1`、使い方の誤り（フラグ）は `2` とする。
+--   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
++-   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先のファイルの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
+ -   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消す。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
+
+ ## 6. テスト戦略 (Test Strategy)
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+docs/research/review_finding_tally/_tally/fetch.go
+docs/research/review_finding_tally/_tally/fetch_test.go
+docs/research/review_finding_tally/_tally/gh.go
+docs/research/review_finding_tally/_tally/gh_test.go
+docs/research/review_finding_tally/_tally/git.go
+docs/research/review_finding_tally/_tally/git_test.go
+docs/research/review_finding_tally/_tally/main.go
+docs/research/review_finding_tally/_tally/main_test.go
+docs/research/review_finding_tally/_tally/refspecs.go
+docs/research/review_finding_tally/_tally/refspecs_test.go
+docs/research/review_finding_tally/_tally/store.go
+docs/research/review_finding_tally/_tally/store_test.go
+docs/research/review_finding_tally/_tally/test_helpers.go
+docs/tasks/0169_review_finding_tally/02_architecture.md
+docs/tasks/0169_review_finding_tally/03_implementation_plan.md
+````
 
 PR-2:
 
