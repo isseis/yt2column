@@ -244,8 +244,9 @@ func refspecsCommand(ctx context.Context, env environment, args []string) error 
 }
 
 // sincePattern is the RFC 3339 form, which always carries its offset. time.Parse
-// alone also accepts forms outside RFC 3339, such as a one-digit hour.
-var sincePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
+// alone also accepts values outside RFC 3339, such as a one-digit hour or the
+// offsets +24:00 and +00:60.
+var sincePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
 
 func parseSince(text string) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339, text)

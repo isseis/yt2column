@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -106,13 +105,13 @@ type worktree struct {
 }
 
 // statWorktrees reads the work trees' top levels. It stops at one that is not
-// where git lists it: a work tree moved by hand is still one, at a path that
-// nothing here knows.
+// where git lists it, even if a file is there now: a work tree moved by hand is
+// still one, at a path that nothing here knows.
 func statWorktrees(paths []string) ([]worktree, error) {
 	var trees []worktree
 	for _, path := range paths {
 		info, err := os.Stat(path)
-		if err != nil {
+		if err != nil || !info.IsDir() {
 			return nil, &StopError{Rule: ErrWorktreeList, File: path}
 		}
 		trees = append(trees, worktree{path: path, info: info})
@@ -170,7 +169,7 @@ func checkOutside(path string, trees []worktree) error {
 // left when it fails.
 func writeJSON(root *os.Root, name string, v any) error {
 	stop := &StopError{Rule: ErrOutWrite, File: name}
-	data, err := json.MarshalIndent(v, "", "  ")
+	data, err := encodeStoreFile(v)
 	if err != nil {
 		return stop
 	}
@@ -181,7 +180,7 @@ func writeJSON(root *os.Root, name string, v any) error {
 	if err != nil {
 		return stop
 	}
-	_, err = f.Write(append(data, '\n'))
+	_, err = f.Write(data)
 	if err = errors.Join(err, f.Close()); err == nil {
 		err = root.Rename(temp, name)
 	}

@@ -103,6 +103,8 @@ func TestOutCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(t, repo, filepath.Join(moved, "new"), filepath.Join(moved, "new"), ErrWorktreeList)
+		write(linked)
+		check(t, repo, filepath.Join(moved, "new"), filepath.Join(moved, "new"), ErrWorktreeList)
 	})
 	t.Run("relative path", func(t *testing.T) {
 		t.Chdir(repo)

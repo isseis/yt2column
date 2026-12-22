@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,8 +124,9 @@ type commitItem struct {
 	CheckRuns   []checkRun `json:"check_runs"`
 }
 
-// valid reports whether every collection of the material, nested ones included,
-// is there, if empty, and every commit is valid.
+// valid reports whether no collection of the material, nested ones included, is
+// null, and every commit is valid. readStoreFile lets a null collection pass: it
+// is encoded as null again.
 func (m prMaterial) valid() bool {
 	return m.Files != nil && m.Commits != nil && m.Threads != nil && m.Comments != nil && m.Reviews != nil &&
 		!slices.ContainsFunc(m.Commits, func(c commitItem) bool { return !c.valid() || c.CheckRuns == nil }) &&
@@ -215,7 +217,8 @@ type store struct {
 // loadStore reads the store fetch wrote to dir.
 //
 // Contract: it returns a store only when every file has the form this program
-// writes, down to the collections of each PR, the completion marker is there, and every listed PR has its file.
+// writes, with every member there and no collection null, the completion marker
+// is there, and every listed PR has its file.
 func loadStore(dir string) (store, error) {
 	s := store{Files: map[int]prFile{}}
 	if err := readStoreFile(dir, recordFile, &s.Record); err != nil {
@@ -264,10 +267,34 @@ func badStore(pr int, file string) error {
 	return &StopError{Rule: ErrBadStore, PR: pr, File: file}
 }
 
+// encodeStoreFile returns the content of the store file that holds v.
+func encodeStoreFile(v any) ([]byte, error) {
+	data, err := json.MarshalIndent(v, "", "  ")
+	return append(data, '\n'), err
+}
+
+// errNotAsWritten reports a store file this program did not write as it is.
+var errNotAsWritten = errors.New("not the form the store is written in")
+
+// readStoreFile decodes the file name of dir into v, which must be a pointer to
+// a zero value.
+//
+// Contract: it accepts only the bytes encodeStoreFile gives for the decoded
+// value. Decoding alone would read a missing member as an empty one.
 func readStoreFile(dir, name string, v any) error {
 	data, err := os.ReadFile(filepath.Join(dir, name))
 	if err != nil {
 		return err
 	}
-	return decodeOne(data, v, (*json.Decoder).DisallowUnknownFields)
+	if err := decodeOne(data, v, (*json.Decoder).DisallowUnknownFields); err != nil {
+		return err
+	}
+	written, err := encodeStoreFile(v)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(data, written) {
+		return errNotAsWritten
+	}
+	return nil
 }

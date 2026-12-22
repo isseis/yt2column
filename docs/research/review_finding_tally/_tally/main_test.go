@@ -8,12 +8,12 @@ import (
 )
 
 func TestSinceForm(t *testing.T) {
-	for _, since := range []string{"2026-11-26", "2026-11-26T07:16:49", "2026-11-26 07:16:49Z", "2026-11-26T7:16:49Z"} {
+	for _, since := range []string{"2026-11-26", "2026-11-26T07:16:49", "2026-11-26 07:16:49Z", "2026-11-26T7:16:49Z", "2026-11-26T07:16:49+24:00", "2026-11-26T07:16:49+00:60"} {
 		if _, err := parseSince(since); !errors.Is(err, ErrBadSince) {
 			t.Errorf("parseSince(%q): got %v, want ErrBadSince", since, err)
 		}
 	}
-	for _, since := range []string{"2026-11-26T07:16:49Z", "2026-11-26T16:16:49+09:00"} {
+	for _, since := range []string{"2026-11-26T07:16:49Z", "2026-11-26T16:16:49+09:00", "2026-11-27T07:15:49+23:59"} {
 		got, err := parseSince(since)
 		if err != nil || got.Format("2006-01-02T15:04:05Z07:00") != "2026-11-26T07:16:49Z" {
 			t.Errorf("parseSince(%q) = %v, %v", since, got, err)
