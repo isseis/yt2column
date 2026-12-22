@@ -256,6 +256,8 @@ section only when the caller passes FIXER.
    - the instruction to read `_lib/triage-pattern.md`, "Triage rules" below,
      and `fixpr.md`, "Shared rules", in full, and to triage every finding
      and fix by them;
+   - the task's directory and its process record as this session read it, or
+     that the change belongs to no task;
    - that it makes no decision change, no change an R1-R5 rule answers with a
      status set back to `draft` or a handoff item, and, in a task whose
      process record is `simple`, no change excluded by
@@ -290,7 +292,8 @@ section only when the caller passes FIXER.
    file the status lists. When HEAD moved, or a change is of a kind item 1
    forbids, stop as item 5 says. Then, with GUARD, run GUARD again, stage by
    name exactly the paths the last status listed, make one commit for all
-   the fixes, and list the paths in SUMMARY.
+   the fixes, and list the paths in SUMMARY. When the last status listed no
+   path, make no fix commit; the record lines go as step 7 says.
 5. **A build check that fails.** Launch the agent once more in the same form,
    with the failed target and its output as data and the same prohibitions,
    to fix the failure. When the build checks still fail, stop this procedure
