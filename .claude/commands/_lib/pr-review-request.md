@@ -79,17 +79,16 @@ The table that turns them into a result is in the decision tool
    the side of COMMAND. Write the reply to the file whatever its form is: the
    tool checks the form. Do not repair it, and do not judge it.
 5. **The tool.** Run once, through `origin/main`'s launcher, as
-   `_lib/decide-tool.md` says:
+   `_lib/decide-tool.md` says, but from the pinned commit:
 
    ```bash
-   git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-   bash <launcher> --run <command-run> <origin-main-commit> review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>
+   git --no-replace-objects show <pinned-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+   bash <launcher> --run <command-run> <pinned-commit> review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>
    ```
 
-   In the second and third lines, use the commit item 1 printed, even when the
-   first line now prints another: the worker ran in between and could have
-   moved the ref.
+   `<pinned-commit>` is the commit item 1 printed. Never resolve the ref again
+   here: the worker ran in between and could have moved it. When that commit
+   is no longer in this session's context word for word, stop.
 
    On exit `0`, standard output has exactly two lines:
    - line 1, `<result> <cause>`: the result is `A`, `B`, or `C`; keep both
@@ -100,7 +99,7 @@ The table that turns them into a result is in the decision tool
      the commit it makes, byte for byte.
 6. **A failure of the tool.** Exit `3` stops as `_lib/decide-tool.md`, "A build
    failure", says. Any other exit status but `0`, an output of another form,
-   and a failure of one of the first two lines stop too. There is no safe-side
+   and a failure of the write-out line stop too. There is no safe-side
    result to go on with.
 
 Every stop of this section stops the calling command before the push: push
@@ -348,7 +347,7 @@ no row names is a stop.
 | `finished`, the CodeRabbit row is `completed` | "After the review completes" |
 | `finished`, the row is `rate-limited`, `skipped`, `timed-out`, or `unrecognized` | Hand over, with that word as the outcome |
 | `finished`, the row has another state | Stop |
-| `mention` | As `runpr.md`, "After `mention`", says; stop when the user does not answer to continue. Where it says to take the next step of the `finished` row, take it from this table |
+| `mention` | As `runpr.md`, "After `mention`", says; stop when the user does not answer to continue. The `finished` condition and the `review-state` stop results it applies are those of the `mention` and `stop-result` rows of `runpr.md`'s `wait --for chosen-review` table: a state other than `waiting` is not enough when this run posted the request, whose ID must match too. Where it says to take the next step of the `finished` row, take it from this table |
 | `stop-result` | Stop |
 | `request-replaced` | Stop |
 | `call-limit` | Call again as a continuation |

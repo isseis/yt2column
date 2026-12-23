@@ -27,7 +27,8 @@ exceptions, because a worker that ran could have moved that ref. The state
 check's calls after the first of a review run use the commit the first call
 resolved ("The state check call"). `review-records request-decision` uses the
 commit resolved before its worker ran (`_lib/pr-review-request.md`, "The
-decision").
+decision"). Both write the launcher out and run it from that commit, as
+`<pinned-commit>`, and leave out the line that resolves the ref.
 
 This file is the one place that gives the form of the call, the run
 identifier, and the reading of a build failure, and, for `worktree-state`,
@@ -47,8 +48,8 @@ bash <launcher> --run <command-run> <origin-main-commit> <subcommand> <argument>
 ```
 
 - `<origin-main-commit>` is the full commit ID the first line printed; the
-  second and third lines take the same value, but for the two exceptions
-  above. `--no-replace-objects` keeps a
+  second and third lines take the same value (the two exceptions above run
+  only those two lines, with `<pinned-commit>`). `--no-replace-objects` keeps a
   replace ref from substituting another launcher.
 - `<launcher>` is a new file in the scratchpad (the `scratchpad` operation of
   `_lib/harness.md`), outside the work tree.

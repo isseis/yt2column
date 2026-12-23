@@ -1217,7 +1217,8 @@ func contextLine(t *testing.T, doc, name string) string {
 // cross-check-review.md run none of the hand-written commands that would
 // bypass the guard tool: staging, committing, and pushing by hand, fetching
 // thread comments itself, and passing a PR title inline (fixpr.md), and
-// pushing by hand (the merge gate, and runpr.md's step 3, which runs it).
+// pushing by hand (the merge gate, runpr.md's step 3, which runs it, and
+// pr-review-request.md, which pushes after untrusted findings were processed).
 func TestRemovedCommandLiterals(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
@@ -1237,10 +1238,12 @@ func TestRemovedCommandLiterals(t *testing.T) {
 		}
 	}
 	// The merge gate's commits are pushed only by runpr.md's
-	// fixprguard review-push, under the baseline review-begin took.
+	// fixprguard review-push, under the baseline review-begin took, and
+	// pr-review-request.md's by its own.
 	for _, site := range []struct{ name, section string }{
 		{"cross-check-review.md " + mergeGateEntry, doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry)},
 		{"runpr.md " + runprStep3, doctestutil.RequireSection(t, "runpr.md", doctestutil.ReadDoc(t, runprPath), runprStep3)},
+		{"pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath)},
 	} {
 		if strings.Contains(site.section, "git push") {
 			t.Errorf("%q pushes with git push instead of fixprguard review-push", site.name)
