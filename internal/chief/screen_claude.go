@@ -50,9 +50,6 @@ const (
 	claudeWidgetHeadLines = 2
 	// claudePermissionTail is a blank line and the footer.
 	claudePermissionTail = 2
-	// claudeMinOptions is the fewest options a question has besides its
-	// free-text option.
-	claudeMinOptions = 1
 	// claudeMinTabs is the fewest tabs of a tabbed question.
 	claudeMinTabs = 2
 )
@@ -314,8 +311,9 @@ func claudeTextLines(lines []screenLine) ([]string, bool) {
 
 // claudeQuestionText reads the text of a question. Contract: it accepts only
 // the two shapes of the samples, one line without a bar, or two or more
-// lines each starting with the bar; and it refuses a merge question followed
-// by more lines, which would otherwise read as an ordinary question.
+// lines each starting with the bar; and it refuses several lines that hold
+// the merge question, wrapped or not, which would otherwise read as an
+// ordinary question.
 func claudeQuestionText(lines []screenLine) (string, bool) {
 	texts, ok := claudeTextLines(lines)
 	if !ok {
@@ -329,10 +327,11 @@ func claudeQuestionText(lines []screenLine) (string, bool) {
 			return "", false
 		}
 	}
-	if mergeQuestionText.MatchString(texts[0]) {
+	joined := joinTexts(texts)
+	if mergeQuestionWithin.MatchString(strings.Join(strings.Fields(joined), "")) {
 		return "", false
 	}
-	return joinTexts(texts), true
+	return joined, true
 }
 
 // claudeReview reads the options of the last page of a tabbed question and
@@ -361,8 +360,8 @@ func claudeReview(body []screenLine) *Question {
 // claudeOptions reads numbered options, each followed by its description
 // lines, ending with the free-text option, into q. Exactly one option carries
 // the cursor, and it is not the free-text one: with the cursor there, the
-// number a relay sends might be typed as the answer. It returns the number of
-// that option.
+// number a relay sends might be typed as the answer. So a question it accepts
+// has at least one other option. It returns the number of that option.
 func claudeOptions(q *Question, lines []screenLine, multi bool) (cursor int, ok bool) {
 	descIndent := claudeDescIndent
 	if multi {
@@ -406,7 +405,7 @@ func claudeOptions(q *Question, lines []screenLine, multi bool) (cursor int, ok 
 		// the label shown to the human, as the screen draws it.
 		q.Options[len(q.Options)-1].Label = claudeMultiBox + claudeFreeText
 	}
-	return cursor, cursors == 1 && freeText && len(q.Options) > claudeMinOptions
+	return cursor, cursors == 1 && freeText
 }
 
 // boolCount is 1 for true and 0 for false.

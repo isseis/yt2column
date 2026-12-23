@@ -504,12 +504,12 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 	}
 	const cq, oq = "claude-question-single.ansi", "opencode-question-single.ansi"
 	const wt, mq, tq = "claude-question-wrapped-text.ansi", "claude-question-multi.ansi", "claude-question-tabs.ansi"
+	const rv = "claude-question-tabs-review.ansi"
 	cases := []mutation{
 		{"claude option number gap", parseClaudeScreen, cq, "    2. Banana", "    3. Banana"},
 		{"claude two cursors", parseClaudeScreen, cq, "    2. Banana", "  ❯ 2. Banana"},
 		{"claude no cursor", parseClaudeScreen, cq, "❯ 1. Apple", "  1. Apple"},
 		{"claude no free-text option", parseClaudeScreen, cq, "4. Type something else", "4. Durian"},
-		{"claude old free-text label", parseClaudeScreen, cq, "Type something else", "Type something."},
 		{"claude description under the free-text option", parseClaudeScreen, cq, "Type something else\r\n", "Type something else\r\n       more\r\n"},
 		{"claude unknown line in options", parseClaudeScreen, cq, "       A yellow fruit", "      A yellow fruit"},
 		{"claude no question text", parseClaudeScreen, cq, "  Which fruit do you prefer?\r\n", ""},
@@ -525,7 +525,18 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 		{"claude tabbed question with a single header", parseClaudeScreen, tq, "  Ask  Fruit   Drink   Submit", "  Ask · Fruit"},
 		{"claude tabbed question with one tab", parseClaudeScreen, tq, "  Ask  Fruit   Drink   Submit", "  Ask  Fruit   Submit"},
 		{"claude tab bar without submit", parseClaudeScreen, tq, "   Submit", "   Send"},
-		{"claude review without cancel", parseClaudeScreen, "claude-question-tabs-review.ansi", "2. Cancel", "2. Stop"},
+		{"claude review without cancel", parseClaudeScreen, rv, "2. Cancel", "2. Stop"},
+		{"claude review without submit", parseClaudeScreen, rv, "1. Submit answers", "1. Send answers"},
+		{"claude review without a cursor", parseClaudeScreen, rv, "❯ 1. Submit", "  1. Submit"},
+		{"claude review with two cursors", parseClaudeScreen, rv, "    2. Cancel", "  ❯ 2. Cancel"},
+		{"claude review number gap", parseClaudeScreen, rv, "2. Cancel", "3. Cancel"},
+		{"claude review with a third option", parseClaudeScreen, rv, "2. Cancel", "2. Cancel\r\n    3. More"},
+		{"claude review with a barred answer", parseClaudeScreen, rv, "  Fruit:", "  │ Fruit:"},
+		{"claude question text without its indent", parseClaudeScreen, cq, "  Which fruit", "Which fruit"},
+		{"claude multi-select option without a box", parseClaudeScreen, mq, "2. [ ] Green", "2. Green"},
+		{"claude over-indented description", parseClaudeScreen, cq, "       A yellow fruit", "        A yellow fruit"},
+		{"claude option after the free-text option", parseClaudeScreen, cq, "4. Type something else", "4. Type something else\r\n    5. Type something else"},
+		{"claude tab name with a stray space", parseClaudeScreen, tq, "Fruit   Drink", "Fruit    Drink"},
 		{"claude permission without proceed line", parseClaudeScreen, "claude-permission.ansi", " Do you want to proceed?", " Proceed?"},
 		{"claude permission with an unindented warning", parseClaudeScreen, "claude-permission-warning.ansi", " Contains brace", "Contains brace"},
 		{"claude permission with a wrapped label left of its column", parseClaudeScreen, "claude-permission-wrapped.ansi", "      /Users/user", "     /Users/user"},
@@ -795,6 +806,14 @@ func TestQuestionShapesNotSampled(t *testing.T) {
 		t.Errorf("an option numbered 10 read as kind %v", got.Kind)
 	}
 
+	onlyFreeText := claudeHead + "  ❯ 1. Apple\r\n    2. Type something else" + claudeTail
+	if got := parseClaudeScreen(onlyFreeText); got.Kind != ScreenQuestion {
+		t.Fatalf("one option and the free-text option read as kind %v", got.Kind)
+	}
+	if got := parseClaudeScreen(claudeHead + "    1. Type something else" + claudeTail); got.Kind != ScreenUnmatched {
+		t.Errorf("a question with only the free-text option read as kind %v", got.Kind)
+	}
+
 	merge := plainSample(t, "claude-merge-question.ansi")
 	if got := parseClaudeScreen(merge); got.Question == nil || !got.Question.Merge {
 		t.Fatal("the sample does not hold the merge question")
@@ -813,6 +832,8 @@ func TestQuestionShapesNotSampled(t *testing.T) {
 		"inside a word":         "  │ " + head + "要約と詳細\r\n  │ " + tail,
 		"at a blank":            "  │ " + strings.Replace(mergeText, "（第 1 回", "（第\r\n  │ 1 回", 1),
 		"followed by more text": "  │ " + mergeText + "\r\n  │ 補足の説明",
+		"after other text":      "  │ 補足の説明\r\n  │ " + mergeText,
+		"wrapped and followed":  "  │ " + head + "要約と\r\n  │ 詳細" + tail + "\r\n  │ 補足の説明",
 	} {
 		t.Run(name, func(t *testing.T) {
 			wrapped := strings.Replace(merge, "\r\n"+line+"\r\n", "\r\n"+lines+"\r\n", 1)
