@@ -101,6 +101,9 @@ func gitOptions() []string {
 		"-c", "advice.graftFileDeprecated=false",
 		"-c", "core.quotePath=false",
 		"-c", "log.showSignature=false",
+		// git reads a larger file as binary, so a low value in the repository
+		// would hide the lines of ordinary sources. This is git's default.
+		"-c", "core.bigFileThreshold=512m",
 	)
 }
 
@@ -297,6 +300,13 @@ func (g gitClient) fileChanges(ctx context.Context, commit string) ([]fileChange
 	return changes, nil
 }
 
+// onlyPath returns the pathspecs of the file at path, from the top level, and
+// of nothing below it. A literal pathspec also matches the files under a
+// directory of that name, as when a commit replaces a file with a directory.
+func onlyPath(path string) []string {
+	return []string{":(top,literal)" + path, ":(top,exclude,literal)" + path + "/"}
+}
+
 // lineRange is count lines from the line start.
 type lineRange struct{ start, count int }
 
@@ -314,7 +324,7 @@ type oldLines struct {
 // first parent.
 func (g gitClient) changedOldLines(ctx context.Context, commit, path string) (oldLines, error) {
 	args := append([]string{"diff", "--unified=0", "--indent-heuristic"}, diffOptions...)
-	out, err := g.run(ctx, append(args, commit+"^1", commit, "--", ":(top,literal)"+path)...)
+	out, err := g.run(ctx, append(append(args, commit+"^1", commit, "--"), onlyPath(path)...)...)
 	if err != nil {
 		return oldLines{}, err
 	}
@@ -379,7 +389,8 @@ func (g gitClient) blame(ctx context.Context, rev, path string, ranges []lineRan
 // lastChanges returns the commits of the first-parent history of rev that
 // changed path, newest first.
 func (g gitClient) lastChanges(ctx context.Context, rev, path string) ([]string, error) {
-	out, err := g.run(ctx, "log", "--first-parent", "--no-follow", "--format=%H", rev, "--", ":(top,literal)"+path)
+	args := []string{"log", "--first-parent", "--no-follow", "--format=%H", rev, "--"}
+	out, err := g.run(ctx, append(args, onlyPath(path)...)...)
 	if err != nil {
 		return nil, err
 	}
