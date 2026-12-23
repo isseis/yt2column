@@ -736,7 +736,7 @@ CI の表示は `ghci` の結果から次のように決める。`passed` は成
 
 | ファイル | 責任 |
 |---|---|
-| `internal/terminal/terminal.go`・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go` | 端末の設定と大きさ |
+| `internal/terminal/terminal.go`・`terminal_ioctl.go`・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go` | 端末の設定と大きさ |
 | `internal/chief/relay_core.go` | chief と staff が共有する中継 |
 | `internal/chief/staff_relay.go` | staff の中継の手順と `staffRelayRecorder` |
 | `internal/chief/staff_work.go` | 残っている作業（3.6 節） |

@@ -124,22 +124,22 @@
 
 #### ステップ 2-1：`internal/terminal`
 
--   **変えるファイル:** `internal/terminal/terminal.go`・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go`、`docs/dev/conventions/package_reference.md`
--   [ ] 設計 3.3 の型と関数を作る。`unsafe` はこのパッケージの中だけで使い、`//nolint:gosec` は、使う行ごとに理由を付けて置く。ファイルの単位では置かない。
--   [ ] macOS と Linux 以外では `ErrUnsupported` を返す。
--   [ ] `package_reference.md` に `internal/terminal` の行を足す。
+-   **変えるファイル:** `internal/terminal/terminal.go`・`terminal_ioctl.go`（macOS と Linux に共通）・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go`、`docs/dev/conventions/package_reference.md`
+-   [x] 設計 3.3 の型と関数を作る。`unsafe` はこのパッケージの中だけで使い、`//nolint:gosec` は、使う行ごとに理由を付けて置く。ファイルの単位では置かない。
+-   [x] macOS と Linux 以外では `ErrUnsupported` を返す。
+-   [x] `package_reference.md` に `internal/terminal` の行を足す。
 -   **完了の条件:** `GOOS=linux`（amd64・arm64）、`GOOS=darwin`、ほかの OS を 1 つ選んだ `go vet` が、`./internal/terminal` に対して通る。
 
 #### ステップ 2-2：疑似端末のテスト
 
 -   **変えるファイル:** `internal/terminal/testutil/` の疑似端末の補助（共通のファイルと、macOS と Linux のファイル）、`internal/terminal/terminal_test.go`、`internal/pipeline/pipeline_test.go`、`docs/dev/conventions/package_reference.md`
--   [ ] 疑似端末を作る補助を、標準ライブラリだけで macOS と Linux に向けて書く。ステップ 5-3 の `internal/chief` のテストも使うので、`testutil/` に置き、各ファイルの先頭を `//go:build test` にする。OS はファイル名の接尾辞で分ける。
+-   [x] 疑似端末を作る補助を、標準ライブラリだけで macOS と Linux に向けて書く。ステップ 5-3 の `internal/chief` のテストも使うので、`testutil/` に置き、各ファイルの先頭を `//go:build test` にする。OS はファイル名の接尾辞で分ける。
     -   開いた端末は、開いた所で `t.Cleanup` に閉じる処理を登録する。
     -   `unsafe` を使う行には、ステップ 2-1 と同じく、行ごとに理由を付けた `//nolint:gosec` を置く。
--   [ ] シェルの代わりをする小さなプロセスを、同じ補助に作る。セッションのリーダーとして疑似端末を持ち、テストの対象を別のプロセスグループに置き、前面と背面を切り替える。対象がセッションのリーダーだと、`SIGTSTP` の既定の動作で止まらず、`fg` と `bg` も再現できないためである。
--   [ ] `TestFakesCarryBuildTag` の数を合わせ、`package_reference.md` に `internal/terminal/testutil` の行を足す。
--   [ ] 次のことを確かめる: 端末でないファイルの拒否、キーを読む設定への切り替えと復元（何度呼んでも同じ）、入力がないときに戻ること、切り替えの前に届いた入力を捨てること、Ctrl-S を打っても出力が止まらないこと、すでに止まっていた出力が再開すること、Ctrl-D が 1 文字として届くこと、大きさと前面のグループの読み取り。
--   [ ] macOS の手元で走らせた結果を PR の説明に書く。
+-   [x] シェルの代わりをする小さなプロセスを、同じ補助に作る。セッションのリーダーとして疑似端末を持ち、テストの対象を別のプロセスグループに置き、前面と背面を切り替える。対象がセッションのリーダーだと、`SIGTSTP` の既定の動作で止まらず、`fg` と `bg` も再現できないためである。
+-   [x] `TestFakesCarryBuildTag` の数を合わせ、`package_reference.md` に `internal/terminal/testutil` の行を足す。
+-   [x] 次のことを確かめる: 端末でないファイルの拒否、キーを読む設定への切り替えと復元（何度呼んでも同じ）、入力がないときに戻ること、切り替えの前に届いた入力を捨てること、Ctrl-S を打っても出力が止まらないこと、すでに止まっていた出力が再開すること、Ctrl-D が 1 文字として届くこと、大きさと前面のグループの読み取り。
+-   [x] macOS の手元で走らせた結果を PR の説明に書く。
 -   **完了の条件:** CI（Linux）と手元（macOS）でテストが通る。飛ばした（skip した）テストがない。`GOOS=linux` と `GOOS=darwin` の `go vet -tags test ./internal/terminal/...` が通る。
 
 ### PR-1 作成ポイント: external premise checks and terminal package
