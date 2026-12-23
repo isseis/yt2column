@@ -469,13 +469,16 @@ above says.
   - `<文書のパス>`: <何を何に直したか>（決定の変更なし）
   ```
 
-  `<書いた手順>` is `PR の作成`, `/fixpr`, `/relayreview`, or `通常の進め方へ戻す`. Each item is a correction line put
+  `<書いた手順>` is `PR の作成`, `/fixpr`, `/relayreview`, `手動の PR レビューの依頼`, or `通常の進め方へ戻す`. Each item is a correction line put
   into Japanese, one item for each correction line. The paragraph carries every
   correction line of the range, whichever document it names. When a PR is created, the paragraph is
   written from the correction lines of `git log origin/main..HEAD`; after that,
   `/fixpr` appends a paragraph for the correction lines of the commits of its
-  round, and the take phase of `/relayreview` adds one, before the relay
-  review section, for the correction lines of its fix commit. A paragraph
+  round, the take phase of `/relayreview` adds one, before the relay
+  review section, for the correction lines of its fix commit, and a command
+  that opened the PR and requested a manual PR review appends one for the
+  correction lines of the fixes its local CLI review made after `/fixpr`
+  (`.claude/commands/_lib/pr-review-request.md`). A paragraph
   already in the description is kept as it is, with one exception: when `/runpr` returns a three-document PR to the full process
   ("Simple Process" below), it rewrites the description and writes the
   corrections as one paragraph, built from the correction lines of

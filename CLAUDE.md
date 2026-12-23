@@ -256,7 +256,7 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/mkreq <issue> [task]` - Create `01_requirements.md` from a GitHub issue and open its PR, after asking whether the task takes the full process or the simple process; in the simple process it also writes `02_architecture.md` and `03_implementation_plan.md` and opens one PR for the three documents
 - `/mkarch <task>` - Create `02_architecture.md` (requires approved requirements) and open its PR; it stops without writing for a task that takes the simple process, whose documents `/mkreq` writes
 - `/mkplan <task>` - Create `03_implementation_plan.md` with its PR boundaries (requires approved architecture) and open its PR; it stops without writing for a task that takes the simple process, whose documents `/mkreq` writes
-- `/runplan <task>` - Implement the phase groups of an approved plan up to the next PR checkpoint, then open the PR
+- `/runplan <task>` - Implement the phase groups of an approved plan up to the next PR checkpoint, then open the PR (and, as the three commands above do, process a manual PR review it requested itself before handing the PR over)
 - `/runpr [PR | branch | task]` - Drive a PR through CI and its review threads, run the merge gate (a cross-check partial review of the commits no recorded review has seen), record its bookkeeping (a document's approval, a plan checkpoint), merge it, and show the next command, which it does not run; it requests a PR review (CodeRabbit or Sourcery AI) only when the user chooses it in the merge question; for a standalone change it also creates the PR
 - `/weakreview [range | PR] [--no-fix | --fix]` - High-model review of a commit range: a correctness review and a weak-model failure review run on the harness's high-role model in one pass; by default it fixes the Critical and Major findings and commits the fixes on the current branch without pushing, and `--no-fix` only reports
 - `/fixpr [PR]` - Resolve unresolved PR review threads. Run directly (not from `/runpr`), it first checks the interaction limits and the mentions by other accounts as `/runpr` does and stops on the same results, then shows the PR's routing class and the recommended agent and model without stopping
@@ -273,7 +273,8 @@ Each task PR is handled by two commands. The command that produces it —
 `/mkreq`, `/mkarch`, `/mkplan`, or `/runplan` — works on its own
 feature branch, reviews its work (subagent review, `japrose` for documents,
 and for `/runplan` the local CodeRabbit CLI review),
-opens the PR, pings the reviewer, and stops. Before it opens the PR, it also
+opens the PR, processes a manual PR review when its decision calls for one
+(below), pings the reviewer, and stops. Before it opens the PR, it also
 runs the cross-check partial review (`_lib/cross-check-review.md`): a worker on
 the model of the harness's role for the PR kind reviews only the places that meet its scope criteria (a trust boundary, the
 prior documents, a claim about outside behavior, a choice made without
@@ -312,18 +313,34 @@ merge question that decides the bookkeeping (for a document, its
 `approved` status) and the merge with `/mergepr`, and shows the next command
 when there is one; the user runs it, which opens the next PR and stops again.
 
+Right before the push, each of the four commands also decides whether the PR
+needs a manual CodeRabbit PR review before the human review
+(`_lib/pr-review-request.md`): the escalation's worker judges the whole
+branch by `origin/main`'s criteria, and the decision tool turns its reply and
+the commits the records show as seen into (A), (B), or (C). In (A) the command
+requests the review by itself right after it opens the PR, waits for it,
+processes its threads with `/fixpr`, and only then hands the PR to the human;
+in (B) it asks the human whether to; in (C) it requests nothing. It requests at
+most one review, and a review that does not complete goes to the human as it
+is. The decision and its outcome are recorded in empty commits and in the PR
+description.
+
 CodeRabbit and Sourcery AI review a PR only when they are asked: neither runs
 an automatic review (`.coderabbit.yaml` turns CodeRabbit's off, and Sourcery
 AI's review label allowlist keeps its automatic review off). Both reviewers are in the
 `PR reviewers` table of `_context.md`, which holds each one's profile, request
-comment, and accepted request texts. `/runpr` waits while a manual request
-comment is outstanding, whether the user chose it in the merge question or
-wrote it by hand. It never waits for an automatic review or shows one, and
+comment, and accepted request texts. Two procedures post a request: `/runpr`,
+when the user chooses it in the merge question, and the commands that open a
+task PR, right after they open it (above; CodeRabbit only). `/runpr` waits while a manual request
+comment is outstanding, whether the user chose it in the merge question, a
+command that opened the PR posted it, or the user wrote it by hand. It never waits for an automatic review or shows one, and
 ignores the `autoReview` member that `fixprguard review-state` still prints
 for Sourcery AI. CodeRabbit's
 allowance is shared across the user's PR reviews. The commits made after the
 PR opens (the `/fixpr` rounds) are reviewed by the merge gate, not by the
-CodeRabbit CLI, whose allowance is separate from the PR review's. In a
+CodeRabbit CLI, whose allowance is separate from the PR review's. The one
+exception: the CLI reviews the fixes `/fixpr` made for the review `/runplan`
+requested itself, before `/runplan` hands the PR over. In a
 context that cannot launch the merge gate's worker for the PR kind's
 cross-check role (OpenCode, or Antigravity on a heavy-side PR), `/runpr`
 stops before the merge gate when there are unseen commits, with no record,
@@ -1601,7 +1618,8 @@ for the agents that read it, and the Antigravity skill entries point here.
   - running the CLI against real services (LLM API calls)
 - `git commit` and `git push` may be executed without explicit approval
 - `coderabbit review` (the local CodeRabbit CLI, a development tool used on the
-  implementation PRs and the PRs `/runpr` creates, not on the task-document
+  implementation PRs, the fixes of a manual PR review `/runplan` requested
+  included, and the PRs `/runpr` creates, not on the task-document
   PRs `/mkreq`, `/mkarch`, and `/mkplan` open) may be executed without
   explicit approval, although it sends the diff to CodeRabbit's service
 - `numreserve task` and `numreserve adr` (the developer tool that decides a task

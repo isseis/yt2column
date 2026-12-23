@@ -29,7 +29,9 @@ import (
 // its first call resolves the reference once, and its later calls write the
 // launcher out from that pinned commit, never from refs/remotes/origin/main,
 // which a worker could move. A worktree-state run in any other place could
-// resolve the reference again after a worker ran.
+// resolve the reference again after a worker ran. The request-decision run
+// follows a worker too, so pr-review-request.md's decision gives it only in
+// the pinned form.
 func TestDecideToolCallForm(t *testing.T) {
 	t.Parallel()
 	// allBlockLines gathers the code block lines of every command document,
@@ -58,22 +60,27 @@ func TestDecideToolCallForm(t *testing.T) {
 		isRun := func(code string) bool {
 			return slices.Contains(decideRuns, code) || (code == decideRunForm && rel == decideToolRel)
 		}
-		// Every write-out but the pinned one of The state check call reads
+		// Every write-out but the pinned ones, of The state check call and of
+		// pr-review-request.md's decision, reads
 		// the commit the reference line just before it resolved, and is
 		// followed by a run, and every run follows a write-out: a write-out
 		// after another line (git rev-parse HEAD, say) would build the
 		// branch's own tool, and a run alone leaves where its launcher came
-		// from unsaid. The pinned write-out and the pinned run stand as one
+		// from unsaid. A pinned write-out and its pinned run stand as one
 		// pair in the same way, so the run reads the launcher of the pinned
 		// commit and not one written out elsewhere.
+		pinnedRun := map[string]string{
+			decideToolRel:      statePinnedRun,
+			prReviewRequestRel: reviewRecordsRunRequest,
+		}[rel]
 		isPinned := func(code string) bool {
-			return rel == decideToolRel && (code == statePinnedShow || code == statePinnedRun)
+			return pinnedRun != "" && (code == pinnedShow || code == pinnedRun)
 		}
 		for i, code := range blockLines {
-			if code == statePinnedRun && (i < 1 || blockLines[i-1] != statePinnedShow) {
+			if pinnedRun != "" && code == pinnedRun && (i < 1 || blockLines[i-1] != pinnedShow) {
 				t.Errorf("%s runs the launcher without writing it out from the pinned commit on the line before: %q", rel, code)
 			}
-			if code == statePinnedShow && (i+1 >= len(blockLines) || blockLines[i+1] != statePinnedRun) {
+			if code == pinnedShow && (i+1 >= len(blockLines) || blockLines[i+1] != pinnedRun) {
 				t.Errorf("%s writes out the launcher from the pinned commit without a run of it on the line after it", rel)
 			}
 			if isRun(code) && (i < 1 || blockLines[i-1] != decideShow) {
@@ -117,7 +124,7 @@ func TestDecideToolCallForm(t *testing.T) {
 	// from resolving the reference again, and keeps the lines of one call from
 	// being split across blocks with prose between them.
 	stateSection := headingSection("## The state check call")(t, doc)
-	wantBlocks := [][]string{{decideRef, decideShow, stateRun}, {statePinnedShow, statePinnedRun}}
+	wantBlocks := [][]string{{decideRef, decideShow, stateRun}, {pinnedShow, statePinnedRun}}
 	gotBlocks := doctestutil.FencedBlocks(stateSection)
 	if len(gotBlocks) != len(wantBlocks) {
 		t.Errorf("decide-tool.md's The state check call has %d code blocks, want %d", len(gotBlocks), len(wantBlocks))
@@ -128,7 +135,7 @@ func TestDecideToolCallForm(t *testing.T) {
 		}
 	}
 	stateBlockLines, _ := doctestutil.CodeTexts(stateSection)
-	for _, form := range []string{stateRun, statePinnedShow, statePinnedRun} {
+	for _, form := range []string{stateRun, statePinnedRun} {
 		equal := func(l string) bool { return l == form }
 		inSection, all := countFunc(stateBlockLines, equal), countFunc(allBlockLines, equal)
 		if inSection != 1 || all != 1 {
@@ -166,6 +173,10 @@ func TestDecideToolCallForm(t *testing.T) {
 // reading of the reference, the write-out, and the run on consecutive lines,
 // so a renamed form does not pass by matching nothing, and each names
 // _lib/decide-tool.md, which gives the reading of a build failure.
+// pr-review-request.md's request-decision run follows a worker, so its
+// decision's code blocks hold, in this order and nothing else, the reading of
+// the reference and the write-out of the escalation file before the worker,
+// and the write-out and the run from the pinned commit after it.
 // The cross-check mode is run only by its own name, never by its
 // compatibility alias fable: TestDecideToolCallForm accepts no other run.
 func TestReviewRecordsCallSite(t *testing.T) {
@@ -189,6 +200,17 @@ func TestReviewRecordsCallSite(t *testing.T) {
 	} {
 		checkDecideCallSite(t, site.name, site.section(t, doctestutil.ReadDoc(t, site.path)), site.run)
 	}
+	decision := headingSection(requestDecision)(t, doctestutil.ReadDoc(t, prReviewRequestPath))
+	lines, spans := doctestutil.CodeTexts(decision)
+	if !slices.Contains(spans, decideToolRef) {
+		t.Errorf("pr-review-request.md %q has no code span %q", requestDecision, decideToolRef)
+	}
+	// Comparing every line keeps a second reading of the reference, in any
+	// form, from standing after the worker.
+	want := []string{decideRef, escalationShow, pinnedShow, reviewRecordsRunRequest}
+	if !slices.Equal(lines, want) {
+		t.Errorf("pr-review-request.md %q has the code block lines %q, want exactly %q", requestDecision, lines, want)
+	}
 }
 
 // TestRecordLinePrefixesDistinct checks that the record lines the
@@ -201,7 +223,8 @@ func TestReviewRecordsCallSite(t *testing.T) {
 // local CLI review's readers read, and the legacy prefixes the readers still accept
 // (legacyRecordPrefixes); the new ones are those of cross-check-review.md's
 // "Record lines" table, the seen-range line, and those the tools that write
-// the relay review's and the manual PR review decision's lines export.
+// the relay review's and the manual PR review decision's lines export, and the
+// outcome line of pr-review-request.md's "The outcome record line".
 func TestRecordLinePrefixesDistinct(t *testing.T) {
 	t.Parallel()
 	const seenPrefix = "Local CLI reviewed:"
@@ -242,6 +265,12 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 	// The relay review's record line and the manual PR review decision's:
 	// decide must count none of them.
 	added = append(added, fixprguard.RelayRecordPrefix, decide.ManualReviewDecisionPrefix)
+	// The outcome line's form is the one line of its section's code block.
+	outcome, _ := doctestutil.CodeTexts(doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestOutcomeLine))
+	if len(outcome) != 1 {
+		t.Fatalf("pr-review-request.md %q gives %d code block lines, want the one form of the outcome line", requestOutcomeLine, len(outcome))
+	}
+	added = append(added, recordPrefix(t, "pr-review-request.md", outcome[0]))
 	// The lower bounds keep a table the reading misses from passing with
 	// nothing compared.
 	if localCount < 3 || highCount < 2 || len(families[false]) < 5 || len(families[true]) < 3 ||
@@ -264,10 +293,15 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 }
 
 // TestRecordCommitsCheckMention checks that each section that makes a commit
-// holding a cross-check, merge check, or high-model review line runs the
-// mention check first: it holds the check's command or names
+// holding a cross-check, merge check, high-model review, or manual PR review
+// line runs the mention check first: it holds the check's command or names
 // local-cli-review.md step 7's "Mention check". Such a line carries the
-// session's summaries of findings, which may hold the mention.
+// session's summaries of findings, which may hold the mention. A section that
+// runs the check itself must hold the command at its "**Mention check.**"
+// label, before its first git commit: it may name step 7 for another reason,
+// so naming it proves nothing. The order is read from the plain text "git
+// commit", so a form with options between the words (git -C <dir> commit) is
+// left to the PR review.
 func TestRecordCommitsCheckMention(t *testing.T) {
 	t.Parallel()
 	runplan := doctestutil.ReadDoc(t, runplanPath)
@@ -297,6 +331,16 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 			t.Errorf("%s neither runs %s nor names %s", site.name, mentionCheckCommand, mentionCheckReference)
 		}
 	}
+	for _, site := range []struct{ name, section string }{
+		{"task-pr-handoff.md Part B step 2.8", handoffStep28(t, doctestutil.ReadDoc(t, handoffPath))},
+		{"pr-review-request.md \"The outcome commit\"", doctestutil.RequireSection(t, "pr-review-request.md", doctestutil.ReadDoc(t, prReviewRequestPath), requestOutcomeCommit)},
+	} {
+		requireMentionCheck(t, site.name, site.section)
+		check, commit := strings.Index(site.section, "**Mention check.**"), strings.Index(site.section, "git commit")
+		if commit < 0 || check > commit {
+			t.Errorf("%s has its first git commit at %d and its mention check at %d, want a commit after the check", site.name, commit, check)
+		}
+	}
 }
 
 // runplanStep77 and runplanB1 find runplan.md's step 7.7 and the B1 item of
@@ -309,6 +353,10 @@ var (
 // handoffStep3 finds task-pr-handoff.md's Part B step 3, which writes the PR
 // body.
 var handoffStep3 = itemSection("3. Push and create the PR for the current branch.", "\n4. Run AFTER_CREATE")
+
+// handoffStep28 finds task-pr-handoff.md's Part B step 2.8, which commits the
+// decision record line.
+var handoffStep28 = itemSection("2.8. Decide whether the PR needs", "\n3. Push and create the PR")
 
 // crosscheckPath is the standalone cross-check command, which runs the
 // review-range mode.
@@ -325,10 +373,16 @@ const (
 	decideShow      = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
 	decideRunPrefix = "bash <launcher> --run <command-run> <origin-main-commit> "
 	decideRunForm   = decideRunPrefix + "<subcommand> <argument>..."
-	decideToolPath  = "../../.claude/commands/_lib/decide-tool.md"
-	decideToolRel   = ".claude/commands/_lib/decide-tool.md"
-	decideToolRef   = "_lib/decide-tool.md"
-	launcherPath    = "../../.claude/commands/_lib/decide-launcher.sh"
+	// The pinned form writes the launcher out from a commit resolved before a
+	// worker ran, and runs it, without resolving the reference again.
+	pinnedShow         = "git --no-replace-objects show <pinned-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
+	pinnedRunPrefix    = "bash <launcher> --run <command-run> <pinned-commit> "
+	escalationShow     = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/pr-review-escalation.md > <escalation-file>"
+	decideToolPath     = "../../.claude/commands/_lib/decide-tool.md"
+	decideToolRel      = ".claude/commands/_lib/decide-tool.md"
+	decideToolRef      = "_lib/decide-tool.md"
+	launcherPath       = "../../.claude/commands/_lib/decide-launcher.sh"
+	prReviewRequestRel = ".claude/commands/_lib/pr-review-request.md"
 )
 
 // The runs of the review-records subcommand the command documents make.
@@ -342,18 +396,18 @@ const (
 	reviewRecordsRunCrossCheck = decideRunPrefix + "review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
 	reviewRecordsRunRange      = decideRunPrefix + "review-records review-range <HEAD> <PLAN> <SIDE>"
 	reviewRecordsRunMergeRef   = decideRunPrefix + "review-records merge-reference <MERGE> <HEAD>"
+	reviewRecordsRunRequest    = pinnedRunPrefix + "review-records request-decision <WORKER> <REPLY> <MODEL> <HEAD> <PLAN> <SIDE>"
 )
 
-// The state check's run before the launch, and its write-out and run from
-// the pinned commit after it.
+// The state check's run before the launch, and its run from the pinned commit
+// after it.
 const (
-	stateRun        = decideRunPrefix + "worktree-state"
-	statePinnedShow = "git --no-replace-objects show <pinned-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
-	statePinnedRun  = "bash <launcher> --run <command-run> <pinned-commit> worktree-state"
+	stateRun       = decideRunPrefix + "worktree-state"
+	statePinnedRun = pinnedRunPrefix + "worktree-state"
 )
 
-// decideRuns are every run line a command document may write: the runs of
-// the subcommands. The general form is approved only in
+// decideRuns are every run line a command document may write after resolving
+// the reference: the runs of the subcommands but the pinned ones. The general form is approved only in
 // _lib/decide-tool.md, which binds no subcommand or argument to it.
 var decideRuns = []string{
 	reviewRecordsRunCoverage, reviewRecordsRunTaskDocs, reviewRecordsRunUnreviewed,

@@ -47,7 +47,7 @@
     -   理由: モデルを固定して `high` を起動する今の操作 `pinned-worker` は、作業ツリーが変わらないことを起動の前後で確かめる（`_lib/cross-check-review.md` の「The state check」）ので、ファイルを直すエージェントには使えない。`subagent-role` は今も `standard` と `low` を `Agent` の `model` で起動しており（`.claude/commands/_lib/harness-claude.md` の「7. subagent-role」）、`high` を足すのが変更として最小である。`subagent-role` はモデル ID を確かめないが、AC-13 は「振り分けが指すモデルで起動する」ことを求め、確かめることは求めない。モデル ID を確かめるのは、判定のワーカー（`pinned-worker`）だけである。
     -   採らなかった案: 作業ツリーを変えてよい `pinned-worker` の形を足す案は、状態の確かめの例外と、その守りが必要になる。
     -   ADR: [ADR-0055](../../dev/adr/0055-harness-independent-commands.md) に決定 7 を足す。抽象操作の一覧の契約を変え、2 つの手順と 2 つのアダプタを縛るためである。
--   **確かめの手順の定義の一致:** (A) でスレッドの処理を始める前に、PR の head の `.claude/commands/fixpr.md`・`.claude/commands/runpr.md`・`.claude/commands/_lib/pr-review-request.md`・`.claude/commands/_lib/local-cli-review.md`・`.claude/commands/_context.md`・`.claude/commands/_lib/harness.md`・`.claude/commands/_lib/harness-claude.md`・`.claude/commands/_lib/triage-pattern.md`・`.claude/commands/_lib/decide-tool.md`・`docs/dev/guides/fixprguard_guide.md` と、最上位の `CLAUDE.md`・`AGENTS.md` が、`origin/main` との分岐点（`git merge-base origin/main HEAD`）の同じパスのファイルとバイト列まで一致すること、つまり PR がこれらを変えていないことを確かめる。あわせて、分岐点から PR の head までに、どの階層でも指示ファイル（`fixprguard` が実行関連ファイルとする指示ファイルと同じ名前のファイル。`docs/dev/guides/fixprguard_guide.md` の「実行関連ファイル」）を足しも変えも消しもしていないこと、`.claude/` の下で `.claude/commands/` の外にあるファイル（`.claude/settings.json` の権限の規則、スキル、ルールなど、ハーネスが設定や指示として自動で読むもの）を足しも変えも消しもしていないことを確かめる。違うか読めなければ、直すモデルを起動できないときと同じく、スレッドを処理せずに人に渡す（3.6 節）。
+-   **確かめの手順の定義の一致:** (A) でスレッドの処理を始める前に、PR の head の `docs/dev/guides/fixprguard_guide.md`・`docs/dev/conventions/requirements_process.md`・`docs/dev/conventions/adr.md` と、最上位の `CLAUDE.md`・`AGENTS.md` が、`origin/main` との分岐点（`git merge-base origin/main HEAD`）の同じパスのファイルとバイト列まで一致すること、つまり PR がこれらを変えていないことを確かめる。あわせて、分岐点から PR の head までに、どの階層でも指示ファイル（`fixprguard` が実行関連ファイルとする指示ファイルと同じ名前のファイル。`docs/dev/guides/fixprguard_guide.md` の「実行関連ファイル」）を足しも変えも消しもしていないこと、`.claude/` の下のファイル（処理が従う手順書の `.claude/commands/` と、`.claude/settings.json` の権限の規則、スキル、ルールなど、ハーネスが設定や指示として自動で読むもの）を足しも変えも消しもしていないことを確かめる（対象は 1.5 節で広げた）。違うか読めなければ、直すモデルを起動できないときと同じく、スレッドを処理せずに人に渡す（3.6 節）。
     -   理由: セッションは作業ツリー（PR のブランチ）の手順書を読んで実行する。これらのファイルを変える PR は基準 4 に当たって必ず (A) になり、chief が自動で送った `/runplan` でも、人の読んでいない確かめの手順で信頼できないスレッドを処理しうる。chief が送る `/fixpr` を同じ条件で止める [ADR-0046](../../dev/adr/0046-chief-of-staff.md) の決定 4 と同じ形にする。#1233 の実装の PR 自身も、`_lib/pr-review-request.md` が分岐点にないので人に渡る。比べる相手を `origin/main` の先端でなく分岐点にするのは、PR がこれらのファイルに触れていないのに `main` が先に進んだだけで人に渡り、依頼を使ってからスレッドを処理しない、ということを避けるためである。分岐点は `main` のコミットなので、PR のブランチから変えられない。`_lib/triage-pattern.md`・`_lib/decide-tool.md`・`fixprguard_guide.md` を比べるのは、`/fixpr` がトリアージの規則、`fixpr-route` の呼び方、ガードツールの止まり方ごとの扱いをそこから読んで従うためである。`_context.md` を比べるのは、`/fixpr` が「Automated reviewer list」と「Rejected mentions」を作業ツリーの `_context.md` から読むためである（`.claude/commands/fixpr.md:83-96`）。2 つのハーネスの手順書を比べるのは、(A) が `subagent-role` と `long-run` の定義をそこから読んで走らせるためである。`CLAUDE.md`・`AGENTS.md` とほかの指示ファイルを確かめるのは、ハーネスがそれらを作業ツリーから指示として自動で読むためである（`docs/dev/guides/fixprguard_guide.md` の「実行関連ファイル」）。セッションは起動のときにすでに最上位の 2 つを読んでいるので、この確かめは読み込みを防げない。それでも、PR 側の指示を読んだ状態で信頼できないスレッドを処理することは、PR がそれらを変えたと分かった時点で人に渡すことで防ぐ。分岐点の版だけを読ませる案は、ハーネスの自動の読み込みを手順書から止められないので採らない。下の階層の指示ファイルは、そのディレクトリのファイルを読むときに読まれうるので、名前の一覧で足しも変えも消しもしていないことを確かめる。`.claude/commands/` の外の `.claude/` の下のファイルを確かめるのも、ハーネスがそれらを作業ツリーから設定や指示として読むためである。`.claude/settings.json` の権限の規則を緩めた PR で信頼できないスレッドを処理すると、人の読んでいない権限の下で直すことになる。staff も同じ理由で `.claude/settings.json` を比べる（[ADR-0058](../../dev/adr/0058-staff-workflow.md) の決定 6）。chief が送る `/fixpr`（ADR-0046 の決定 4）が `_context.md` を比べないのと違い、(A) では PR の差分を人がまだ見ていないので、`_context.md` を変える PR は人に渡す。
     -   ADR: ADR-0015 の決定 6 を更新する。
 -   **Antigravity での (A) の修正:** AC-13 のとおり振り分けは「Harness model mapping」の Antigravity の行（`low` か `high` の役割）を指すが、そのモデルを「起動できない」として扱い、AC-13 の後段のとおり、スレッドを処理せずに人に渡す。そのことを報告と PR の説明に示す。
@@ -138,6 +138,17 @@ flowchart LR
 -   **先行の依頼:** 人のレビューより前に行う依頼で、(A) と、(B) で人が「頼む」と答えたときの流れである。依頼のコメントを投稿し、完了を待ち、完了したら作成コマンドの宣言付きの `/fixpr` でスレッドを処理する。
 -   **記録の行:** 要否の判定の記録の行と、依頼の結果の記録の行の 2 種類である（3.4 節）。
 -   **PR の説明の節:** 人が読む記録である（3.5 節）。
+
+### 1.5. 実装の際に決めたこと（2026-12-23）
+
+-   **確かめの手順の定義の一致の対象を広げる:** 1.2 節の「確かめの手順の定義の一致」の対象を、名指しの手順書の一覧から、`.claude/` の下のすべてのファイルに変え、規約の `docs/dev/conventions/requirements_process.md` と `docs/dev/conventions/adr.md` を足す。`docs/dev/guides/fixprguard_guide.md` と指示ファイルは、今のとおり対象とする。git の管理外のファイル（`.claude/settings.local.json` など）は、PR の差分に現れないので対象にならない。
+    -   理由: 名指しの一覧には、スレッドの処理が従う `_lib/simple-process.md`（直してはいけないスレッド）、2 つの規約（人の承認が必要な変更）、`mktrans.md`、`_lib/cross-check-review.md`、`_lib/review-subagent-pattern.md` がなかった。これらを緩める PR では、人の読んでいない決まりで、信頼できないスレッドの修正と push が進みえた（PR-3 のクロスチェックの部分レビューの指摘）。`.claude/` の全体を対象にすれば、手順書が新しい手順書を参照しても漏れない。
+    -   影響: 2026-11-20 以降の `origin/main` のコミット 295 件に当てはめると、人に渡るコミットは 94 件から 103 件ほどに増える。
+    -   採らなかった案: 足りないファイルだけを一覧に足す案は、参照が増えるたびに同じ漏れが起きうる。今のまま既知の危険として受け入れる案は、確かめの目的を満たさない。
+    -   ADR: [ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の決定 6 を更新する。
+-   **分岐点の求め方:** 分岐点は、step 2.8 でワーカーの前に解決した `origin/main` のコミットから求め、ref を解決し直さない。分岐点が PR の head と同じなら、確かめを通さない。
+    -   理由: その後に走ったワーカーが ref を動かすと、差分が空になり、確かめが誤って通りうるためである。
+    -   ADR: なし。比べる相手は分岐点のままで、決定を変えないためである。
 
 ## 2. システム構成 (System Structure)
 
@@ -429,7 +440,7 @@ Part B の今の手順（`.claude/commands/_lib/task-pr-handoff.md` の「Part B
     | どれでも | 上のどれにも当たらない（エージェントがセッションのハーネスと違う、ほかのモデル） | 起動できない |
 
     -   **起動できないとする場合:** 表で起動できないときに加え、振り分けの区分が決まらない（`UNDECIDED`）とき、`fixpr-route` が失敗したとき、表が読めないとき。
--   **確かめの手順の定義の一致:** `_lib/pr-review-request.md` は、`/fixpr` を始める前に、PR の head（`git rev-parse HEAD`）の 1.2 節の一覧のファイルを、`origin/main` との分岐点の同じパスのファイルとバイト列で比べ、分岐点から head までに指示ファイルと、`.claude/commands/` の外の `.claude/` の下のファイルを足しも変えも消しもしていないことを確かめる（1.2 節）。違うか読めなければ、`/fixpr` も CLI の指摘の修正も始めず、直すモデルを起動できなかったときとして人に渡す（`not-processed`）。この確かめも PR のブランチの手順書にあるので、確かめそのものを消したブランチは止められない（5.4 節）。
+-   **確かめの手順の定義の一致:** `_lib/pr-review-request.md` は、`/fixpr` を始める前に、PR の head（`git rev-parse HEAD`）の 1.2 節の一覧のファイルを、`origin/main` との分岐点の同じパスのファイルとバイト列で比べ、分岐点から head までに指示ファイルと、`.claude/` の下のファイルを足しも変えも消しもしていないことを確かめる（1.2 節）。違うか読めなければ、`/fixpr` も CLI の指摘の修正も始めず、直すモデルを起動できなかったときとして人に渡す（`not-processed`）。この確かめも PR のブランチの手順書にあるので、確かめそのものを消したブランチは止められない（5.4 節）。
     -   **起動できないとき:** `begin` を呼ばず、スレッドを読まず、理由を Final report に示して終わる。
     -   **`Effort` の列:** 使わない。`subagent-role` は努力の度合いを渡せない（今の `standard` と `low` も同じ）。
     -   **OpenCode の行の前提:** `/runplan` の `low` の PR を、chief がその行のモデルで起動した pane である。セッションは自分のモデルを確かめられないので、人がほかのモデルで起動した OpenCode の pane では、違うモデルで直しうる（5.4 節）。ほかの区分（`documents`・`other`）は Claude Code の行を指すので、OpenCode のセッションでは起動できない。
@@ -808,3 +819,4 @@ CLAUDE.md の「Document tests check values, structure, and executable examples,
 ## 変更履歴
 
 - 2026-12-21 承認（isseis、#1454）
+- 2026-12-23 セッション中の再承認：確かめの手順の定義の一致の対象を、`.claude/` の全体と規約 2 つに広げる（1.2 節・1.5 節・3.6 節）（isseis、#1467）

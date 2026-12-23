@@ -6,12 +6,16 @@ description: "Internal: shared local CLI review pattern, CodeRabbit CLI (not a c
 
 The local CLI review reviews committed changes with a review CLI of a model
 other than Claude before the PR-side review, then triages and fixes the
-findings. These callers run it, each over the whole branch:
+findings. These callers run it, each over the whole branch unless its item
+says otherwise:
 
 - `runplan.md` step 7.7, for the last phase group before a PR, and "Before
   the PR", B1 (the safety net at the checkpoint); both call it only when the
   branch holds no attempt yet;
-- `runpr.md` step 1 (a standalone change).
+- `runpr.md` step 1 (a standalone change);
+- `pr-review-request.md` "The local CLI review of the fixes" (`_lib/`): not
+  the whole branch, but the fixes `/fixpr` made for a manual PR review that
+  `runplan.md` requested right after it opened the PR.
 
 Only `runplan.md` step 7.7 passes CROSS_CHECK, which runs the cross-check
 partial review (`_lib/cross-check-review.md`) in parallel with the attempt
@@ -52,6 +56,7 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
   | `runplan.md` step 7.7 | `return` |
   | `runplan.md` step 5a, "Before the PR", B1 | `commit` |
   | `runpr.md` step 1 (a standalone change) | none (`commit`) |
+  | `pr-review-request.md` "The local CLI review of the fixes" | `return` |
 
 - **FIXER** (optional) — how to launch the agent that triages and fixes the
   findings in this session's place: `subagent-role` with a role, or on

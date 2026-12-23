@@ -13,18 +13,24 @@ Part A" (before it writes anything) and "Part B" (after its last commit), and
 supplies the inputs below.
 
 Project-specific values (feature branch name, reviewer ping, task root, green
-gate) are in `.claude/commands/_context.md`. Part B runs no local CLI review
-(`.claude/commands/_lib/local-cli-review.md`): a task-document PR gets none,
-and `runplan.md` runs it before Part B (its step 7.7 and "Before the PR",
-B1). The review before the PR opens is the cross-check partial review
-(`.claude/commands/_lib/cross-check-review.md`).
+gate) are in `.claude/commands/_context.md`. Before the PR opens, Part B runs
+no local CLI review (`.claude/commands/_lib/local-cli-review.md`): a
+task-document PR gets none, and `runplan.md` runs it before Part B (its step
+7.7 and "Before the PR", B1). The review before the PR opens is the
+cross-check partial review (`.claude/commands/_lib/cross-check-review.md`).
+After the PR opens, step 4.5 may request a manual PR review and process its
+threads (`.claude/commands/_lib/pr-review-request.md`); only there, and only
+for `runplan.md`, the local CLI review runs once more, on the fixes made for
+those threads.
 
 `<mention-check>` is the mention-check command defined on `_context.md`'s
 "Rejected mentions" row (one `-e` per rejected mention). Never write the
 rejected mentions into a command's own text; read them from `_context.md` when
 you run it.
 
-These commands do not wait for the review or the merge. The reviewer reviews the
+These commands do not wait for the human's review or the merge. They wait only
+for a manual PR review they requested themselves (Part B step 4.5), and
+process its threads, before they hand the PR over. The reviewer reviews the
 PR and then runs `/runpr <PR>` by hand, which drives it to the merge. It waits for CI and any review threads, resolves the threads, and then asks
 the merge question, which covers the merge and the bookkeeping committed just
 before it (for a task-document PR, setting the document to `approved`), after
@@ -81,8 +87,21 @@ operations this file names: `gh api user`, `gh pr list`, `gh pr view`,
 sub-issues only), `gh issue view` to read the labels of the task's issue
 (Part B step 3), `git push` (including `-u` and
 `git push origin <D>:refs/heads/<current-branch>`),
-`git branch --set-upstream-to` (Part B step 3), and `gh pr create`. Anything else that touches the network is asked for
-first.
+`git branch --set-upstream-to` (Part B step 3), and `gh pr create`. It also
+approves, for that PR only, what Part B step 4.5
+(`_lib/pr-review-request.md`) runs, in a run the `chief` tool sent by itself
+after a merge too:
+
+- posting one request comment with `gh pr comment`, whose body is the
+  `Post request` value;
+- the reads and writes of `fixprguard`'s `pr-state`, `wait`, `append-pr`,
+  `review-begin`, `review-check`, and `review-push`;
+- the operations the "Authorization" of `fixpr.md` lists, in the one run of
+  `/fixpr` it starts with the creating-command declaration;
+- `coderabbit review` on the fixes of an implementation PR.
+
+It approves no merge and no request to another reviewer. Anything else that
+touches the network is asked for first.
 
 ## Part A — prepare the branch
 
@@ -272,7 +291,7 @@ Run this after the calling command's last commit, with a clean working tree.
    (`Entry 4`) of `.claude/commands/_lib/cross-check-review.md` with **CROSS_CHECK**.
    1. Run Entry 4's first stage. On `VALID`, keep the returned `D` (the
       exact commit ID passed as `<HEAD>`) and the `origin/main` commit ID
-      from which the launcher was extracted, and continue to step 3. When it
+      from which the launcher was extracted, and continue to step 2.8. When it
       stops, a stop for the handoff ("The handoff stop") included, write its
       stop report in REPORT and stop: push nothing and do not open the PR.
    2. When the first stage ran a remedy (`REMEDY` = `done`), run the
@@ -285,16 +304,46 @@ Run this after the calling command's last commit, with a clean working tree.
          commits follow the checkpoint mark and do not invalidate the cross-check
          record).
    3. Run Entry 4's final stage. On `VALID`, keep the returned `D` and the
-      `origin/main` commit ID, and continue to step 3. When it stops, write
+      `origin/main` commit ID, and continue to step 2.8. When it stops, write
       its stop report (reason, first line of the decision output, stderr on
       failure, current `HEAD`, and commits created) in REPORT and stop: push
       nothing and do not open the PR.
 
+2.8. Decide whether the PR needs a manual PR review before the human review,
+   and record the decision in a commit.
+   1. Follow `_lib/pr-review-request.md`, "The decision", with COMMAND and
+      TASK_DIR of CROSS_CHECK, the `D` step 2.6 returned, and this run's
+      `<command-run>`. Keep its result, its cause, and the decision record
+      line. When it stops, push nothing, open no PR, and stop with its
+      report.
+   2. Write a message file in the scratchpad: a subject line that starts with
+      no record line prefix (such as
+      `chore: record the manual PR review decision`), and in the body the
+      decision record line, byte for byte as the tool printed it.
+
+      **Mention check.** Before the commit, run `<mention-check> <file>` on
+      the message file. Commit only when it exits `1`: exit code `0` means the
+      text contains a rejected mention, and any other code means the check
+      failed. Never rewrite the text to get past the check.
+      When the check does not pass, push nothing and stop.
+   3. Confirm `git rev-parse HEAD` equals `D`, run
+      `git commit --allow-empty -F <file>`, and let `R` be the commit ID
+      `git rev-parse HEAD` then prints.
+   4. Confirm that `R` has exactly one parent and it is `D`
+      (`git --no-replace-objects rev-list --parents -n 1 <R>` prints `R` and
+      `D` alone), and that both have the same tree
+      (`git --no-replace-objects rev-parse '<R>^{tree}' '<D>^{tree}'` prints
+      one ID twice). Then `R` takes the place of `D` for the rest of Part B.
+      `R` changes no file, so neither CHECKS nor step 2.6 runs again.
+
+   When a confirmation or a command of this step fails, push nothing, open no
+   PR, and stop with the report `_lib/pr-review-request.md`, "Reports", gives.
+
 3. Push and create the PR for the current branch. Ignore the calling command's
    `$ARGUMENTS` here (it is a task or an issue, not a PR or a branch). Let
-   `<D>` be the commit ID `D` step 2.6 returned; for a caller that writes a
-   PR body from this step without running step 2.6 (such as `runpr.md` step 4's
-   return to the full process), `<D>` is `HEAD`. Read the branch's commit
+   `<D>` be the commit ID `R` step 2.8 made; for a caller that writes a
+   PR body from this step without running steps 2.6 and 2.8 (such as `runpr.md`
+   step 4's return to the full process), `<D>` is `HEAD`. Read the branch's commit
    messages and diffs for the body from `origin/main..<D>` and
    `origin/main...<D>`, not `HEAD`. First
    write the title and the body to files, as below, read the issue labels,
@@ -306,7 +355,13 @@ Run this after the calling command's last commit, with a clean working tree.
    When the check fails, do not create the PR: stop and report.
 
    Right before pushing, confirm `git rev-parse HEAD` equals `<D>`:
-   - When `HEAD` differs from `<D>`, do not push. Run step 2's CHECKS, then
+   - When step 2.8 ran in this run and `HEAD` differs from `<D>` (its `R`),
+     push nothing, open no PR, and stop: the decision did not see the commits
+     after `R`. Report `R`, the current `HEAD`, and the commits between them,
+     as `_lib/pr-review-request.md`, "Reports", says. The next item is not for
+     this case.
+   - When step 2.8 did not run and `HEAD` differs from `<D>`, do not push.
+     Run step 2's CHECKS, then
      run "The validity decision" of `_lib/cross-check-review.md` once
      (`<ENTRY>` = `checkpoint`, `<HEAD>` = `git rev-parse HEAD`, `<SIDE>` =
      the side of CROSS_CHECK's COMMAND by "The PR kind", no remedy).
@@ -435,8 +490,9 @@ Run this after the calling command's last commit, with a clean working tree.
        the pre-push validity check:
        `push の直前の判定: VALID（判定のツール: origin/main <12-hex>、D: <12-hex>、役割: <role>）`
        (using the `origin/main` commit ID from which step 2.6 extracted the
-       launcher and `<D>`, each cut to 12 hex characters, and `<role>` = the
-       side passed to the validity decision that returned `<D>`, written
+       launcher and the `D` step 2.6 returned, not the `R` of step 2.8, each
+       cut to 12 hex characters, and `<role>` = the
+       side passed to the validity decision that returned that `D`, written
        with the translation glossary's terms: `` 重い側（`cross-check`） `` for
        `heavy`, `` 軽い側（`cross-check-light`） `` for `light`, or `なし` when a
        procedure passed none), or
@@ -486,14 +542,26 @@ Run this after the calling command's last commit, with a clean working tree.
      as its own (`対応 issue`), never a closing keyword (`Closes`, `Fixes`,
      `Resolves`): the issue stays open until the task is implemented. The
      Development link comes from the branch (Part A step 4), not from the
-     body. A task whose requirements name no issue gets no such line.
+     body. A task whose requirements name no issue gets no such line;
+   - only when step 2.8 ran in this run, ends with the section
+     `_lib/pr-review-request.md`, "The decision section", gives, as the last
+     section of the body.
 4. Run AFTER_CREATE, if supplied. Before running it (before it makes its
    commit or runs `git push`), confirm `git rev-parse HEAD` still equals
    `<D>`; when it differs, stop and report the PR URL, `<D>`, and the
    current `HEAD` without committing or pushing.
+4.5. When step 2.8 ran in this run, follow `_lib/pr-review-request.md`, "After
+   the PR opens", with the result step 2.8 kept: for (A) it requests the manual
+   PR review, waits for it, and processes its threads; for (B) it asks the
+   human first; for (C) it does nothing. Go on to step 5 when it ends without
+   a stop, a hand-over included. When it stops, do not run steps 5 and 6: give
+   its stop report in REPORT, ping the human reviewer with the PR URL and that
+   report's reason and next action, and stop.
 5. Ping the human reviewer (`_context.md`, "Reviewer ping") in Japanese with the
    PR URL and the next action: review the PR, then run `/runpr <PR>`. If the ping tool is
    unavailable or the ping is not sent, the report in step 6 carries the same
    message.
-6. In REPORT, give the PR URL, the review results, and the same next action.
-   Then stop: do not wait for a PR review and do not merge.
+6. In REPORT, give the PR URL, the review results, the result of step 2.8 with
+   its reason, what step 4.5 did (`_lib/pr-review-request.md`, "Reports"), and
+   the same next action. Then stop: do not wait for the human's review, request
+   no other PR review, and do not merge.

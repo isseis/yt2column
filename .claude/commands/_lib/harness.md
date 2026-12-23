@@ -275,8 +275,11 @@ following rules for the 11 operations:
      table holds, never try to launch its worker on OpenCode, and write no
      `not run` record for it, neither `agent-cannot-call` nor `unavailable`.
    - **Post-merge check**: Fail-Open `not run` with reason `agent-cannot-call`.
-   - **PR-review escalation**: Fail-Safe `ask` (recommend requesting a manual
-     PR review in the merge question).
+   - **PR-review escalation**: Fail-Safe `ask`. In `/runpr`, it recommends
+     requesting a manual PR review in the merge question. In a command that
+     opens a PR (`_lib/pr-review-request.md`, "The decision"), the launch
+     result is `not-run`, so `<WORKER>` is `not-run` and the result is (B),
+     which asks the human; it is never (C).
 9. `timer-wait`: use whatever wait mechanism the harness provides when needed.
 10. `notify-user`: no notification tool is assumed; report the PR URL and next
     action in the final report (`_context.md`, "Reviewer ping").

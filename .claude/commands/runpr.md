@@ -2031,7 +2031,8 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
           `mergepr discard --protocol 5 --state <state-file>`, then post one
           request comment with `gh pr comment <number> --body "<post-request>"`.
           This is the sole posting command exempt from `<mention-check>`, and
-          is allowed only here in step 4. Save the numeric ID after
+          is allowed only here in step 4 and in `_lib/pr-review-request.md`,
+          "Posting the request". Save the numeric ID after
           `#issuecomment-` at the end of the URL `gh pr comment` prints as
           `<posted-id>`.
    3. Wait for the chosen reviewer with `wait --for chosen-review`
