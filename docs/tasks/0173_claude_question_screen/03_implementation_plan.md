@@ -84,12 +84,15 @@
 -   **作業内容:**
     -   [ ] ステップ 1-1〜1-3 をコミットし、`make test` と `make lint` が通ることを確かめる。
     -   [ ] 人に次の操作を頼んで待つ。
-        1.  動いている `/chief` と `/staff` を止める。
+        1.  動いている `/chief` と `/staff` を止める。`/chief` のセッションは、`/clear` するか Claude Code を終了して終える。セッションが残っていると、ほかの pane の `/chief` は `lock_held` で拒まれるためである。
         2.  この worktree で `make install-chief` を実行する。
         3.  採取用の pane に、1 つを選ぶ問いを出させ、そのままにする。選択肢が薄い色で描かれていても待たない。
-        4.  `/runplan` を実行している workspace に Claude Code の pane をもう 1 つ開き、そこで `/chief once` を実行し、選択の位置にない選択肢を選んで中継する。chief の workspace をタスクの workspace と分ける規則（chief 利用ガイドの 1 章）の、この確認のときだけの例外とする。
-    -   [ ] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。中継の前の画面も読み、選択肢の描かれ方（薄い色か普通の色か）を記録する。
-    -   [ ] 問いの呼び出しと答えの 2 行をサンプルとして置き、値を置き換え、README に採り方を書く。`claude-answer-select.jsonl` とのメンバーの違いも README に書く。
+    -   [ ] 採取用の pane の中継の前の画面を読み、初めの選択の位置と、選択肢の描かれ方（薄い色か普通の色か）を記録する。
+    -   [ ] 人に次の操作を頼んで待つ。
+        1.  `/runplan` を実行している workspace に Claude Code の pane をもう 1 つ開き、そこで `/chief once` を実行し、選択の位置にない選択肢を選んで中継する。chief の workspace をタスクの workspace と分ける規則（chief 利用ガイドの 1 章）の、この確認のときだけの例外とする。
+    -   [ ] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。
+    -   [ ] 確かめた後、`/chief once` を実行した pane を人に閉じてもらう。残すと、chief のロックが残り、この workspace への送信も `pane_ambiguous` で止まるためである。
+    -   [ ] 問いの呼び出しと答えの 2 行をサンプルとして置き、`02_architecture.md` §3.7 の規則で項目を削って値を置き換え、README に採り方を書く。`claude-answer-select.jsonl` とのメンバーの違いも、削った項目を除いて README に書く。
     -   [ ] サンプルを 2 つのテストの表に足し、人の入力を含まないと読まれることを確かめる（AC-13）。人の入力と読むときは、止まって人に相談する。
     -   [ ] §7 の「実地の確認の記録」を埋める。この後にマージまでの間で `internal/chief/screen_claude.go`、`internal/chief/screen.go`、`internal/chief/relay.go`、`internal/chief/paneinput/` の処理が変わったときは、人が chief を入れ直して中継からやり直し、記録を書き直す。
 -   **完了条件:** 記録とサンプルがあり、テストが通る。

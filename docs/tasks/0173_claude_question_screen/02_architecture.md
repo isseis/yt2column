@@ -114,9 +114,9 @@
 
 ### 3.7. 答えの transcript のサンプル
 
-実地の確認で答えを中継した後、採取用の pane の transcript から、問いの呼び出しとその答えの行を採り、`internal/chief/testdata/transcript/claude-answer-relayed.jsonl` として置く。形は既存の `claude-answer-select.jsonl` と同じ 2 行である。
+実地の確認で答えを中継した後、採取用の pane の transcript から、問いの呼び出しとその答えの行を採り、`internal/chief/testdata/transcript/claude-answer-relayed.jsonl` として置く。形は既存の `claude-answer-select.jsonl` と同じ 2 行である。読まない大きな項目の削り方と、ID を含む値の置き換え方も、そのサンプルの規則（`internal/chief/testdata/README.md`「タスク 0149 の effort と質問・権限の答えの transcript」）に従う。
 
-本書を書いたセッションの transcript（2.1.357、人がキーを打った答え）では、答えの行の最上位に `serverClassifierContext` と `toolResultParts` があった。`toolUseResult` のメンバーは `answers`・`annotations`・`questions` だけで、`annotations` は空だった。読み取りが知らないメンバーを人の入力とみなすのは、そのメンバーが `toolUseResult` の中にある場合だけなので、読み取りは変えない前提で進める。読み取りが、中継した答えのサンプルを人の入力と読んだときは、実装を止めて人に相談する。
+本書を書いたセッションの transcript（2.1.357、人がキーを打った答え）では、答えの行の最上位に `serverClassifierContext` と `toolResultParts` があった。このうち `serverClassifierContext` は、上の規則で削る項目である。`toolUseResult` のメンバーは `answers`・`annotations`・`questions` だけで、`annotations` は空だった。読み取りが知らないメンバーを人の入力とみなすのは、そのメンバーが `toolUseResult` の中にある場合だけなので、読み取りは変えない前提で進める。読み取りが、中継した答えのサンプルを人の入力と読んだときは、実装を止めて人に相談する。
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
