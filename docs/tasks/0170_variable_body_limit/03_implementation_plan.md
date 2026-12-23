@@ -145,8 +145,8 @@
 
 -   **変更対象ファイル:** `cmd/yt2column/run_test.go`、`extension/test/renderViewer.test.ts`
 -   **作業内容:**
-    -   [ ] `TestLengthTierAcrossEntryPoints` を加える。区分 2 と区分 3 のそれぞれについて、同じ長い字幕を CLI の経路と `internal/extjob` の `Run` に fake の LLM で通し、CLI の警告の行と拡張の結果が、同じ本文の字数と、その区分の上限（6,000・8,000）を示すことを確かめる（設計書 §7.3）。
-    -   [ ] `renderViewer.test.ts` の警告の見本の 1 つを、4,000 以外の上限に変える。ビューアが、受け取った上限を示すことを確かめるためである。
+    -   [x] `TestLengthTierAcrossEntryPoints` を加える。区分 2 と区分 3 のそれぞれについて、同じ長い字幕を CLI の経路と `internal/extjob` の `Run` に fake の LLM で通し、CLI の警告の行と拡張の結果が、同じ本文の字数と、その区分の上限（6,000・8,000）を示すことを確かめる（設計書 §7.3）。
+    -   [x] `renderViewer.test.ts` の警告の見本の 1 つを、4,000 以外の上限に変える。ビューアが、受け取った上限を示すことを確かめるためである。
 -   **完了条件:** `make test`・`make lint`・`make ext-check` が通り、`cmd/yt2column` の本番のビルドの依存を確かめる `TestNoDevDependency` も通る。
 
 ### フェーズ 3: 評価と出力の上限
