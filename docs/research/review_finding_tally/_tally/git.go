@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,9 @@ var gitCommands = [][]string{
 	{"rev-list", "--objects", "--quiet"},
 	{"log", "--first-parent"},
 	{"diff", "--name-only"},
+	{"diff", "--name-status"},
+	{"diff", "--unified=0"},
+	{"blame", "--porcelain"},
 	{"grep", "-F", "-l"},
 	{"merge-base", "--is-ancestor"},
 }
@@ -265,6 +269,116 @@ func (g gitClient) changedPaths(ctx context.Context, commit string) ([]string, e
 		return nil, err
 	}
 	return splitNUL(out), nil
+}
+
+// fileChange is a path a commit changed against its first parent. Status is
+// git's letter of the change ("A", "M", "D", "T").
+type fileChange struct{ Path, Status string }
+
+// fileChanges returns the files that differ between commit and its first
+// parent. A renamed file gives a deleted and an added one.
+func (g gitClient) fileChanges(ctx context.Context, commit string) ([]fileChange, error) {
+	args := append([]string{"diff", "--name-status", "-z"}, diffOptions...)
+	out, err := g.run(ctx, append(args, commit+"^1", commit, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	items := splitNUL(out)
+	if len(items)%2 != 0 {
+		return nil, &StopError{Rule: ErrGit, Cause: "diff output"}
+	}
+	var changes []fileChange
+	for pair := range slices.Chunk(items, 2) {
+		changes = append(changes, fileChange{Status: pair[0], Path: pair[1]})
+	}
+	return changes, nil
+}
+
+// lineRange is count lines from the line start.
+type lineRange struct{ start, count int }
+
+// hunkHeader is the header of a hunk, which gives the range on the old side.
+var hunkHeader = regexp.MustCompile(`^@@ -(\d{1,9})(?:,(\d{1,9}))? \+\d+(?:,\d+)? @@`)
+
+// oldLines is what a commit did to the lines a file had before it.
+type oldLines struct {
+	ranges []lineRange // the lines removed or rewritten
+	added  bool        // some range only added lines
+	binary bool        // the lines cannot be read
+}
+
+// changedOldLines returns the old lines of path that commit changed against its
+// first parent.
+func (g gitClient) changedOldLines(ctx context.Context, commit, path string) (oldLines, error) {
+	args := append([]string{"diff", "--unified=0", "--indent-heuristic"}, diffOptions...)
+	out, err := g.run(ctx, append(args, commit+"^1", commit, "--", ":(top,literal)"+path)...)
+	if err != nil {
+		return oldLines{}, err
+	}
+	var lines oldLines
+	// A line of content starts with "+", "-", or "\", so these prefixes name
+	// only the lines git writes itself.
+	for line := range strings.SplitSeq(string(out), "\n") {
+		switch {
+		case strings.HasPrefix(line, "Binary files "):
+			lines.binary = true
+		case strings.HasPrefix(line, "@@"):
+			m := hunkHeader.FindStringSubmatch(line)
+			if m == nil {
+				return oldLines{}, &StopError{Rule: ErrGit, Cause: "diff output"}
+			}
+			start, _ := strconv.Atoi(m[1])
+			count := 1
+			if m[2] != "" {
+				count, _ = strconv.Atoi(m[2])
+			}
+			if count == 0 {
+				lines.added = true
+				continue
+			}
+			lines.ranges = append(lines.ranges, lineRange{start: start, count: count})
+		}
+	}
+	return lines, nil
+}
+
+// blameHeader starts the entry of each line in the porcelain output of blame.
+var blameHeader = regexp.MustCompile(`^([0-9a-f]{40}) \d+ \d+(?: \d+)?$`)
+
+// blame returns the commits that last changed the lines of ranges of path in
+// rev, without repeats.
+func (g gitClient) blame(ctx context.Context, rev, path string, ranges []lineRange) (map[string]struct{}, error) {
+	args := []string{"blame", "--porcelain", "--no-textconv", "--ignore-revs-file=", "--indent-heuristic", "--diff-algorithm=myers"}
+	want := 0
+	for _, r := range ranges {
+		args = append(args, "-L", strconv.Itoa(r.start)+",+"+strconv.Itoa(r.count))
+		want += r.count
+	}
+	out, err := g.run(ctx, append(args, rev, "--", path)...)
+	if err != nil {
+		return nil, err
+	}
+	commits, got := map[string]struct{}{}, 0
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if m := blameHeader.FindStringSubmatch(line); m != nil {
+			commits[m[1]] = struct{}{}
+			got++
+		}
+	}
+	if got != want {
+		return nil, &StopError{Rule: ErrGit, Cause: "blame output"}
+	}
+	return commits, nil
+}
+
+// lastChanges returns the commits of the first-parent history of rev that
+// changed path, newest first.
+func (g gitClient) lastChanges(ctx context.Context, rev, path string) ([]string, error) {
+	out, err := g.run(ctx, "log", "--first-parent", "--no-follow", "--format=%H", rev, "--", ":(top,literal)"+path)
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(out)), nil
 }
 
 // filesHolding returns the paths, from the top level, of the files of commit

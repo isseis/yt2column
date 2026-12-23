@@ -2,8 +2,11 @@ package main
 
 import (
 	"io/fs"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Verdict tells whether two findings are the same problem.
@@ -217,4 +220,87 @@ func (c judgmentCells) valid(known map[FindingID]Finding) bool {
 	default:
 		return false
 	}
+}
+
+// LeakStatus tells whether a row of the leak table records a leak.
+type LeakStatus string
+
+// The statuses.
+const (
+	StatusLeak    LeakStatus = "leak"
+	StatusNotLeak LeakStatus = "not-leak"
+)
+
+// LeakRoute tells how a leak was found.
+type LeakRoute string
+
+// The routes.
+const (
+	RouteHumanReview LeakRoute = "human-review"
+	RoutePRReview    LeakRoute = "pr-review"
+	RouteNextTask    LeakRoute = "next-task"
+	RouteOther       LeakRoute = "other"
+)
+
+var leakRoutes = []LeakRoute{RouteHumanReview, RoutePRReview, RouteNextTask, RouteOther}
+
+// leakRow is what the counts read of a row of the leak table.
+type leakRow struct {
+	Status   LeakStatus
+	LeakedPR int
+	Route    LeakRoute
+	Severity Severity // SeverityNone when it is not known
+	Kind     JudgedKind
+	Ref      int // the PR or issue that found it
+}
+
+var leakColumns = []string{"status", "found", "leaked_pr", "route", "severity", "kind", "summary", "ref"}
+
+// The forms of the values of the leak table. A number has at most nine digits,
+// so that it fits an int.
+var (
+	leakDate   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	leakNumber = regexp.MustCompile(`^[1-9]\d{0,8}$`)
+)
+
+// readLeaks reads the leak table. A leaked PR need not be in the store: a leak
+// of an older PR counts too.
+//
+// Contract: it returns the rows only when every one has the form of the table.
+// Otherwise it stops with the numbers of all the rows at fault.
+func readLeaks(flag, path string, data []byte) ([]leakRow, error) {
+	file, err := readTable(flag, path, data, leakColumns)
+	if err != nil {
+		return nil, err
+	}
+	var leaks []leakRow
+	for _, row := range file.rows {
+		leak, ok := parseLeak(row.cells)
+		if !ok {
+			file.reject(row.line)
+			continue
+		}
+		leaks = append(leaks, leak)
+	}
+	return leaks, file.stop()
+}
+
+// parseLeak returns the row of the cells, in the order of leakColumns.
+func parseLeak(cells []string) (leakRow, bool) {
+	status, found, leaked, route := LeakStatus(cells[0]), cells[1], cells[2], LeakRoute(cells[3])
+	severity, kind, summary, ref := Severity(cells[4]), JudgedKind(cells[5]), cells[6], cells[7]
+	number, hasHash := strings.CutPrefix(ref, "#")
+	if _, err := time.Parse(time.DateOnly, found); err != nil || !leakDate.MatchString(found) {
+		return leakRow{}, false
+	}
+	if (status != StatusLeak && status != StatusNotLeak) ||
+		!leakNumber.MatchString(leaked) || !hasHash || !leakNumber.MatchString(number) ||
+		!slices.Contains(leakRoutes, route) ||
+		!slices.Contains([]Severity{SeverityNone, SeverityCritical, SeverityMajor, SeverityMinor}, severity) ||
+		!slices.Contains([]JudgedKind{JudgedA, JudgedB, JudgedC}, kind) || summary == "" {
+		return leakRow{}, false
+	}
+	leakedPR, _ := strconv.Atoi(leaked) // the pattern accepts only what Atoi does
+	refNumber, _ := strconv.Atoi(number)
+	return leakRow{Status: status, LeakedPR: leakedPR, Route: route, Severity: severity, Kind: kind, Ref: refNumber}, true
 }

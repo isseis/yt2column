@@ -122,6 +122,12 @@ func newFullFixture(t *testing.T) *fixture {
 		relayLine("necessary 1, optional 0, rejected 0, unverified 0, malformed 0; fixed F1,F2"),
 		relayLine("necessary 0, optional 1, rejected 0, unverified 0, malformed 0; fixed F1,F2")), nil)
 	f.addCommit(m, at(10, 1), lines("Cross-check review: run "+bodyMark), nil)
+	f.leak(
+		leakOf(StatusLeak, "3", RouteNextTask, SeverityMajor, JudgedB, "#1"),
+		leakOf(StatusLeak, "1", RoutePRReview, SeverityMinor, JudgedC, "#5"),
+		leakOf(StatusLeak, "999", RouteOther, SeverityNone, JudgedA, "#998"),
+		leakOf(StatusNotLeak, "3", RouteHumanReview, SeverityMajor, JudgedC, "#4"),
+	)
 	f.save()
 	return f
 }
@@ -136,7 +142,7 @@ func TestRunEndToEnd(t *testing.T) {
 	if after := repoState(t, f.repo); after != before {
 		t.Errorf("the repository changed from %q to %q", before, after)
 	}
-	names := map[string][]string{f.out: {perPRFile, summaryFile}, f.work: {candidatesFile, toJudgeFile, unreadableFile}}
+	names := map[string][]string{f.out: {perPRFile, summaryFile}, f.work: {candidatesFile, leakFile, toJudgeFile, unreadableFile}}
 	for dir, want := range names {
 		if got := fileNames(t, dir); !slices.Equal(got, want) {
 			t.Errorf("%s holds %q, want %q", dir, got, want)
@@ -168,6 +174,29 @@ func TestRunEndToEnd(t *testing.T) {
 
 func TestRunDeterministic(t *testing.T) {
 	f := newFullFixture(t)
+	// Fix PRs whose candidates depend on the flags of diff and blame. The lines
+	// 1 and 5 of hunks.txt are of PR 11, its line 3 of PR 12: joined hunks would
+	// reach it. Myers removes line 1 of algorithm.txt, which is of PR 13, and
+	// patience removes line 3, which is of PR 14. Myers gives line 1 of blame.txt
+	// to the push, patience to PR 17.
+	hunkLines := func(first, third, fifth string) string {
+		return "alpha " + first + "\nbravo two\ncharlie " + third + "\ndelta four\necho " + fifth + "\n"
+	}
+	f.push(at(2, 0), map[string]string{
+		"hunks.txt": hunkLines("one", "three", "five"), "algorithm.txt": "x\nb\ny\na\n", "blame.txt": "a\nc\nc\nc\n",
+	})
+	hunks := f.land(11, "feat(0001): the ends", map[string]string{"hunks.txt": hunkLines("one again", "three", "five again")})
+	f.land(12, "feat(0001): the middle", map[string]string{"hunks.txt": hunkLines("one again", "three again", "five again")})
+	f.land(13, "feat(0001): the first", map[string]string{"algorithm.txt": "c\nb\ny\na\n"})
+	f.land(14, "feat(0001): the third", map[string]string{"algorithm.txt": "c\nb\nb\na\n"})
+	f.land(16, "feat(0001): blame base", map[string]string{"blame.txt": "b\na\nc\nc\n"})
+	f.land(17, "feat(0001): blame top", map[string]string{"blame.txt": "c\na\nc\n"})
+	f.land(15, "fix(0001): all", map[string]string{
+		"hunks.txt": hunkLines("once more", "three again", "once more"), "algorithm.txt": "b\nc\nb\na\n", "blame.txt": "z\na\nc\n",
+	})
+	f.save()
+	ignored := filepath.Join(t.TempDir(), "ignored")
+	f.write(ignored, hunks+"\n")
 	run := func(dir string) string {
 		t.Helper()
 		if r := f.run(dir); r.code != exitOK {
@@ -192,8 +221,8 @@ func TestRunDeterministic(t *testing.T) {
 		{filepath.Join(code, "main.go"), "package main // 1\n"},
 		{filepath.Join(code, "main.go"), "package main // 2\n"},
 		{filepath.Join(code, "extra.go"), "package main\n"},
-		{f.judgments, "text\n\n" + string(judged)}, // the same rows, so only the digest tells
-		{f.leaks, "leak 2\n"},
+		{f.judgments, "text\n\n" + string(judged)},      // the same rows, so only the digest tells
+		{f.leaks, "text\n\n" + table(leakColumns, nil)}, // the same rows again
 	} {
 		f.write(edit.path, edit.content)
 		got := run(f.repo)
@@ -220,6 +249,10 @@ func TestRunDeterministic(t *testing.T) {
 		{"log.showSignature", "true"},
 		{"diff.orderFile", filepath.Join(f.repo, "missing")},
 		{"diff.relative", "true"},
+		{"diff.interHunkContext", "50"},
+		{"diff.noprefix", "true"},
+		{"diff.algorithm", "patience"},
+		{"blame.ignoreRevsFile", ignored},
 	} {
 		testGit(t, f.repo, "config", setting[0], setting[1])
 	}
@@ -304,7 +337,7 @@ func TestRunOutputDir(t *testing.T) {
 	}
 	failAt(stepTemp, unreadableFile) // the last one written
 	stops("writing a temporary file", ErrOutWrite, "--work", filepath.Join(f.work, unreadableFile))
-	if want := []string{perPRFile, summaryFile, candidatesFile, toJudgeFile, unreadableFile}; !slices.Equal(names(), want) || f.results() != first {
+	if want := []string{perPRFile, summaryFile, candidatesFile, leakFile, toJudgeFile, unreadableFile}; !slices.Equal(names(), want) || f.results() != first {
 		t.Errorf("a run that failed before the renames left %q:\n%s", names(), f.results())
 	}
 	failAt(stepRename, summaryFile) // the first one renamed
@@ -315,7 +348,7 @@ func TestRunOutputDir(t *testing.T) {
 	failAt(stepRename, unreadableFile)
 	r = f.run(f.repo)
 	stop, ok := errors.AsType[*StopError](r.err)
-	if !ok || stop.Rule != ErrOutWrite || stop.Cause == "" || stop.Flag != "--work" || len(names()) != 5 {
+	if !ok || stop.Rule != ErrOutWrite || stop.Cause == "" || stop.Flag != "--work" || len(names()) != 6 {
 		t.Errorf("a failed rename: %v, files %q", r.err, names())
 	}
 	f.beforeWrite = nil
@@ -329,10 +362,10 @@ func TestRunOutputDir(t *testing.T) {
 	if strings.Contains(f.results(), digest) {
 		t.Fatal("a failed run already wrote the digest of the new judgments")
 	}
-	if r := f.run(f.repo); r.code != exitOK || len(names()) != 5 {
+	if r := f.run(f.repo); r.code != exitOK || len(names()) != 6 {
 		t.Errorf("a run after a failed one: exit %d, stderr %q, files %q", r.code, r.stderr, names())
 	}
-	for _, path := range []string{filepath.Join(f.out, summaryFile), filepath.Join(f.out, perPRFile), filepath.Join(f.work, candidatesFile), filepath.Join(f.work, toJudgeFile), filepath.Join(f.work, unreadableFile)} {
+	for _, path := range []string{filepath.Join(f.out, summaryFile), filepath.Join(f.out, perPRFile), filepath.Join(f.work, candidatesFile), filepath.Join(f.work, leakFile), filepath.Join(f.work, toJudgeFile), filepath.Join(f.work, unreadableFile)} {
 		if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), digest) {
 			t.Errorf("a run after a failed one did not rewrite %s: %v", path, err)
 		}

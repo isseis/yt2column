@@ -9,7 +9,7 @@
 - Tally code commit: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code changes after the commit: none
 - judgments.md: sha256 f73143a111b3551c93bf21271905d1a2d94aa4c17155d36875eb9e5e37e7e873
-- leaks.md: sha256 222474208dd3782173eafe4b88f38dc8259e83b3754d97f18415b2bf57965ec4
+- leaks.md: sha256 407a7ee74030eef25664af4d3deb81c49a2a3ec919b5fb55b05f6570115734a2
 
 ## Findings by source
 
@@ -97,9 +97,10 @@ n/a counts the findings known only from a count.
 | pr-review (coderabbitai) | 0 | 1 |
 | pr-review (sourcery-ai) | 0 | 0 |
 | human | 1 | 0 |
+| leak table | 0 | 0 |
 | total | 1 | 1 |
 
-The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. They are lower bounds: the severity of a review thread is known only from the judgment table.
+The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR. They are lower bounds: the severity of a review thread is known only from the judgment table.
 
 ## Findings an earlier review had found
 
@@ -184,6 +185,36 @@ not completed counts the PRs among the requested ones on which no requested revi
 The outcomes, the total, and fixed per PR count only the findings of requested reviews on the completed PRs: those on which a requested review completed.
 
 fixed and not found earlier leaves out the findings an earlier review had found and the unjudged ones. Together with fixed and unjudged it is the upper bound of what the reviews added.
+
+## Leaks
+
+| side | route | a | b | c | total |
+|---|---|---|---|---|---|
+| heavy | human-review | 0 | 0 | 0 | 0 |
+| heavy | pr-review | 0 | 0 | 0 | 0 |
+| heavy | next-task | 0 | 1 | 0 | 1 |
+| heavy | other | 0 | 0 | 0 | 0 |
+| light | human-review | 0 | 0 | 0 | 0 |
+| light | pr-review | 0 | 0 | 0 | 0 |
+| light | next-task | 0 | 0 | 0 | 0 |
+| light | other | 0 | 0 | 0 | 0 |
+| neither | human-review | 0 | 0 | 0 | 0 |
+| neither | pr-review | 0 | 0 | 1 | 1 |
+| neither | next-task | 0 | 0 | 0 | 0 |
+| neither | other | 1 | 0 | 0 | 1 |
+
+The side is that of the leaked PR, from the role of its cross-check before it was created. neither: no role, not a task PR, or a PR outside the fetched period.
+
+## Leak candidates
+
+| trace | checked | unchecked |
+|---|---|---|
+| fix-pr | 0 | 0 |
+| b-finding | 0 | 0 |
+
+checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. A pair of PRs both traces give is counted once for each.
+
+Rows of the leak table judged not a leak: 1.
 
 ## Other counts
 
