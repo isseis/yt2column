@@ -33,7 +33,7 @@
 | 3 | merge-check | ran | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | 3 | high-review | ran | no-record | 1 | 0 | no-record | no-record | 2 | 3 | 2 | 0 |
 | 3 | relay | ran | 1 | 1 | 1 | 1 | 1 | 0 | 5 | no-record | 0 |
-| 3 | pr-review (coderabbitai) | ran | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | no-record |
+| 3 | pr-review (coderabbitai) | ran | 2 | 0 | 0 | no-record | no-record | 1 | 3 | 1 | no-record |
 | 3 | pr-review (sourcery-ai) | ran | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record |
 | 3 | human | ran | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record |
 | 4 | self-review | no-record | - | - | - | - | - | - | - | - | no-record |

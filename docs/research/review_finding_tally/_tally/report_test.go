@@ -87,8 +87,13 @@ func newFullFixture(t *testing.T) *fixture {
 		thread("T3", "b.go", false, owner),
 		thread("T4", "a.go", false, coderabbit, actor{Login: "stranger", Kind: "User"}),
 		thread("T5", "a.go", false, sourcery),
+		thread("T6", "a.go", true, coderabbit, owner),
 	}
-	m.Reviews = []reviewItem{review(coderabbit, at(10, 5))}
+	// T6 is fixed too, but of an automatic review before the request.
+	early := review(coderabbit, at(10, 3))
+	early.ID = "R0"
+	m.Threads[5].Comments[0].ReviewID = early.ID
+	m.Reviews = []reviewItem{review(coderabbit, at(10, 5)), early}
 	f.addPR(2, actor{Login: "stranger", Kind: "User"})
 	m = f.addPR(1, owner)
 	m.Files = []changedFile{{Path: "docs/tasks/0001_a_task/" + planFile, ChangeType: "ADDED"}}
@@ -98,7 +103,7 @@ func newFullFixture(t *testing.T) *fixture {
 	m.Comments = comments(conversationOf(owner, at(10, 4), "@coderabbitai review"))
 	m = f.addPR(4, owner)
 	m.Comments = comments(conversationOf(owner, at(10, 4), "@sourcery-ai review"))
-	m.Threads = []threadItem{thread("T6", "a.go", false, sourcery)}
+	m.Threads = []threadItem{thread("T7", "a.go", false, sourcery)}
 	// The review of a reply in a thread, which is no completion.
 	m.Reviews = []reviewItem{review(sourcery, at(10, 5))}
 	m.Reviews[0].BodyEmpty = true

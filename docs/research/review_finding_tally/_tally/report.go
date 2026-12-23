@@ -315,7 +315,8 @@ func renderReport(in inputs, tallies []prTally) []resultFile {
 	}
 	return []resultFile{
 		{name: summaryFile, content: page("Review finding tally: summary",
-			sourceSection(tallies), roleSection(tallies), severitySection(tallies), otherSection(tallies))},
+			sourceSection(tallies), roleSection(tallies), severitySection(tallies),
+			populationSection(tallies), comparisonSection(tallies), otherSection(tallies))},
 		{name: perPRFile, content: page("Review finding tally: by PR", prSourceSection(tallies), prOtherSection(tallies))},
 		{name: unreadableFile, work: true, content: page("Review finding tally: unreadable record lines", unreadableSection(tallies))},
 	}
@@ -409,11 +410,101 @@ func severitySection(tallies []prTally) string {
 		"high-review counts the findings of the done records; its kept findings are among them.")
 }
 
+// The groups and the kinds of the comparison, in the order of the output.
+var (
+	groups  = []Group{GroupHeavy, GroupLight, GroupUnknownRole, GroupNoRun}
+	prKinds = []PRKind{PRKindTaskDocs, PRKindPlan, PRKindImpl, PRKindOther}
+)
+
+// eachCell calls f with the PRs of the population of every group and kind.
+func eachCell(tallies []prTally, f func(group Group, kind PRKind, prs []prTally)) {
+	for _, group := range groups {
+		for _, kind := range prKinds {
+			f(group, kind, slices.DeleteFunc(slices.Clone(tallies), func(t prTally) bool {
+				return t.Kind != kind || t.Group != group
+			}))
+		}
+	}
+}
+
+func populationSection(tallies []prTally) string {
+	header := []string{"group", "kind", "PRs"}
+	for _, reviewer := range reviewers {
+		for _, column := range []string{"requested", "not completed", "not requested", "automatic"} {
+			header = append(header, string(reviewer)+" "+column)
+		}
+	}
+	var rows [][]string
+	eachCell(tallies, func(group Group, kind PRKind, prs []prTally) {
+		cells := []string{string(group), string(kind), strconv.Itoa(len(prs))}
+		for _, reviewer := range reviewers {
+			requested, notCompleted, automatic := 0, 0, 0
+			for _, t := range prs {
+				s := t.Signals[reviewer]
+				if s.requested() {
+					requested++
+					if !s.Completed {
+						notCompleted++
+					}
+				}
+				if s.Automatic {
+					automatic++
+				}
+			}
+			for _, n := range []int{requested, notCompleted, len(prs) - requested, automatic} {
+				cells = append(cells, strconv.Itoa(n))
+			}
+		}
+		rows = append(rows, cells)
+	})
+	return section("PRs by group and kind", table(header, rows),
+		"not completed counts the PRs among the requested ones on which no requested review completed. automatic counts the PRs with an automatic review, requested or not.")
+}
+
+func comparisonSection(tallies []prTally) string {
+	header := append(handlingHeader("group", "kind", "reviewer", "completed PRs"),
+		"fixed per PR", "automatic findings", "findings of not completed PRs")
+	var rows [][]string
+	eachCell(tallies, func(group Group, kind PRKind, prs []prTally) {
+		for _, reviewer := range reviewers {
+			var requested prRecords // of the PRs with a completed requested review
+			completed, automatic, notCompleted := 0, 0, 0
+			for _, t := range prs {
+				done := t.Signals[reviewer].Completed
+				if done {
+					completed++
+				}
+				for _, f := range t.Records.of(sourceRow{source: SourcePRReview, reviewer: reviewer}).Findings {
+					switch {
+					case f.Attribution == AttributionAutomatic:
+						automatic++
+					case done:
+						requested.Findings = append(requested.Findings, f)
+					default:
+						notCompleted++
+					}
+				}
+			}
+			perPR := notCounted
+			if completed > 0 {
+				perPR = strconv.FormatFloat(float64(requested.handled()[HandlingFixed])/float64(completed), 'f', 2, 64)
+			}
+			cells := append([]string{string(group), string(kind), string(reviewer), strconv.Itoa(completed)}, requested.handlingCells(SourcePRReview)...)
+			rows = append(rows, append(cells, perPR, strconv.Itoa(automatic), strconv.Itoa(notCompleted)))
+		}
+	})
+	return section("Requested review findings by group and kind", table(header, rows),
+		"The outcomes, the total, and fixed per PR count only the findings of requested reviews on the completed PRs: those on which a requested review completed.")
+}
+
 func otherSection(tallies []prTally) string {
 	all := merge(tallies)
-	unexpectedPRs, unexpectedThreads := 0, 0
+	unexpectedPRs, unexpectedThreads, otherCheckRuns := 0, 0, 0
 	for _, t := range tallies {
 		unexpectedThreads += t.UnexpectedThreads
+		for _, reviewer := range reviewers {
+			otherCheckRuns += t.Signals[reviewer].OtherCheckRuns
+		}
 		if t.Unexpected {
 			unexpectedPRs++
 		}
@@ -423,6 +514,8 @@ func otherSection(tallies []prTally) string {
 		{"unexpected PRs", strconv.Itoa(unexpectedPRs)},
 		{"unexpected threads", strconv.Itoa(unexpectedThreads)},
 		{"unreadable record lines", strconv.Itoa(len(all.Unreadable))},
+		{"cross-check records after creation", strconv.Itoa(len(all.of(sourceRow{source: SourceCrossCheck, afterCreation: true}).Runs))},
+		{"completed CodeRabbit check runs that are not a completed review", strconv.Itoa(otherCheckRuns)},
 		{"high-review severities with more kept than done findings", strconv.Itoa(all.KeptOver)},
 		{"relay runs that fixed more than they judged necessary or optional", strconv.Itoa(all.RelayOver)},
 	}))
