@@ -2,13 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/isseis/yt2column/internal/gitstate"
@@ -295,6 +298,60 @@ func readStoreFile(dir, name string, v any) error {
 	}
 	if !bytes.Equal(data, written) {
 		return errNotAsWritten
+	}
+	return nil
+}
+
+// squashSubject is the form of a squash commit's subject, which ends with the
+// PR's number.
+var squashSubject = regexp.MustCompile(`^(?:feat|fix|docs|refactor|test|perf|build|ci|chore|style|revert)(?:\([a-z0-9-]+\))?: [ -~]+ \(#([1-9][0-9]{0,8})\)$`)
+
+// checkList stops when origin/main has a squash commit whose PR is not in the
+// list, among the commits of the time the list must hold in full: after Since
+// and before FetchedAt.
+func (s store) checkList(ctx context.Context, git gitClient) error {
+	commits, err := git.mainHistory(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range commits {
+		m := squashSubject.FindStringSubmatch(c.subject)
+		if m == nil || !c.committedAt.After(s.Record.Since) || !c.committedAt.Before(s.Record.FetchedAt) {
+			continue
+		}
+		number, err := strconv.Atoi(m[1])
+		if err != nil {
+			return err
+		}
+		if _, ok := s.Files[number]; !ok {
+			return &StopError{Rule: ErrListIncomplete, PR: number}
+		}
+	}
+	return nil
+}
+
+// checkCommits stops when the repository lacks a PR's squash commit or, for an
+// expected PR, a commit of its branch. The branch of an unexpected PR is never
+// fetched.
+func (s store) checkCommits(ctx context.Context, git gitClient) error {
+	var ids []string
+	var prs []int
+	for _, pr := range s.PRs {
+		ids, prs = append(ids, pr.MergeCommit), append(prs, pr.Number)
+		if m := s.Files[pr.Number].Material; m != nil {
+			for _, c := range m.Commits {
+				ids, prs = append(ids, c.OID), append(prs, pr.Number)
+			}
+		}
+	}
+	missing, err := git.missingCommits(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i, id := range ids {
+		if _, ok := missing[id]; ok {
+			return &StopError{Rule: ErrMissingCommit, PR: prs[i]}
+		}
 	}
 	return nil
 }

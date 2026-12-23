@@ -30,9 +30,18 @@ const (
 
 var testNow = time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
 
+// testCommitTime is the time of a commit whose time does not matter.
+var testCommitTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
 // testGit runs git in dir for a test's own setup, with a fixed author and time
 // and no user configuration, and returns its output.
 func testGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	return testGitAt(t, dir, testCommitTime, "", args...)
+}
+
+// testGitAt is testGit at another time and with a standard input.
+func testGitAt(t *testing.T, dir string, at time.Time, stdin string, args ...string) string {
 	t.Helper()
 	path, err := exec.LookPath("git")
 	if err != nil {
@@ -40,9 +49,11 @@ func testGit(t *testing.T, dir string, args ...string) string {
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(stdin)
+	date := at.Format(time.RFC3339)
 	cmd.Env = append(gitEnv(filepath.Dir(path), dir, t.TempDir()),
-		"GIT_AUTHOR_NAME=tester", "GIT_AUTHOR_EMAIL=tester@example.invalid", "GIT_AUTHOR_DATE=2026-01-02T03:04:05Z",
-		"GIT_COMMITTER_NAME=tester", "GIT_COMMITTER_EMAIL=tester@example.invalid", "GIT_COMMITTER_DATE=2026-01-02T03:04:05Z",
+		"GIT_AUTHOR_NAME=tester", "GIT_AUTHOR_EMAIL=tester@example.invalid", "GIT_AUTHOR_DATE="+date,
+		"GIT_COMMITTER_NAME=tester", "GIT_COMMITTER_EMAIL=tester@example.invalid", "GIT_COMMITTER_DATE="+date,
 	)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -89,10 +100,15 @@ type result struct {
 // runTally runs the command line args in dir with gh as the gh command.
 func runTally(t *testing.T, dir string, gh cmdrunner.Runner, args ...string) result {
 	t.Helper()
+	return runIn(t, environment{dir: dir, gh: gh}, args...)
+}
+
+// runIn runs the command line args in env, whose other members it sets.
+func runIn(t *testing.T, env environment, args ...string) result {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
-	err := dispatch(context.Background(), environment{
-		dir: dir, gh: gh, now: func() time.Time { return testNow }, stdout: &stdout, stderr: &stderr,
-	}, args)
+	env.codeDir, env.now, env.stdout, env.stderr = testCodeDir, func() time.Time { return testNow }, &stdout, &stderr
+	err := dispatch(context.Background(), env, args)
 	return result{code: report(&stderr, err), err: err, stdout: stdout.String(), stderr: stderr.String()}
 }
 
@@ -165,6 +181,11 @@ func (f *fakeGitHub) Run(_ context.Context, name string, args ...string) ([]byte
 		f.t.Fatal(err)
 	}
 	return out, nil
+}
+
+// RunInput implements cmdrunner.InputRunner.
+func (f *fakeGitHub) RunInput(ctx context.Context, _ []byte, name string, args ...string) ([]byte, error) {
+	return f.Run(ctx, name, args...)
 }
 
 func (f *fakeGitHub) answer(id queryID, vars map[string]string) object {
@@ -325,6 +346,165 @@ func newStore(t *testing.T, repo string, f *fakeGitHub) string {
 		t.Fatalf("fetch: exit %d: %s", r.code, r.stderr)
 	}
 	return dir
+}
+
+// testCodeDir is the directory of the fake code in a fixture's repository.
+const testCodeDir = "research/_tally"
+
+// fixture is a repository and a store that meet every condition run checks.
+// Every test of run starts from one. All times and texts are fixed, so the
+// commit IDs are the same in every run.
+type fixture struct {
+	t     *testing.T
+	repo  string
+	store store
+	// main is the head of origin/main.
+	main string
+	// data, judgments, leaks, out, and work are the paths run is given.
+	data, judgments, leaks, out, work string
+	beforeWrite                       func(writeStep, string) error
+}
+
+// at returns a time inside the fetched period.
+func at(day, hour int) time.Time { return time.Date(2026, 1, day, hour, 0, 0, 0, time.UTC) }
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	f := &fixture{
+		t: t, repo: newTestRepo(t),
+		data: filepath.Join(dir, "store"), judgments: filepath.Join(dir, "judgments.md"), leaks: filepath.Join(dir, "leaks.md"),
+		out: filepath.Join(dir, "results"), work: filepath.Join(dir, "work"),
+		store: store{Files: map[int]prFile{}, Record: fetchRecord{
+			Version: storeVersion, Repo: testRepo, Owner: testOwner, Since: at(1, 0), FetchedAt: testNow, Complete: true,
+		}},
+	}
+	mapping, err := os.ReadFile(filepath.Join("testdata", "context.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.main = f.commit("HEAD", testCommitTime, "docs: add the context", map[string]string{
+		contextFile: string(mapping), testCodeDir + "/main.go": "package main\n", testCodeDir + "/main_test.go": "package main\n",
+	})
+	f.write(f.judgments, "judgment 1\n")
+	f.write(f.leaks, "leak 1\n")
+	f.setMain(f.main)
+	return f
+}
+
+func (f *fixture) write(path, content string) {
+	f.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// commit makes an unsigned commit on parent that writes files, "" deleting
+// one, and returns its ID.
+func (f *fixture) commit(parent string, when time.Time, message string, files map[string]string) string {
+	f.t.Helper()
+	testGit(f.t, f.repo, "checkout", "--quiet", "--detach", parent)
+	for path, content := range files {
+		path = filepath.Join(f.repo, filepath.FromSlash(path))
+		if content != "" {
+			f.write(path, content)
+		} else if err := os.Remove(path); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	testGit(f.t, f.repo, "add", "--all")
+	testGitAt(f.t, f.repo, when, message, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "--cleanup=verbatim", "-F", "-")
+	return strings.TrimSpace(testGit(f.t, f.repo, "rev-parse", "HEAD"))
+}
+
+// setMain moves main, origin/main, and the work tree to id.
+func (f *fixture) setMain(id string) {
+	f.t.Helper()
+	testGit(f.t, f.repo, "checkout", "--quiet", "-B", "main", id)
+	testGit(f.t, f.repo, "update-ref", "refs/remotes/origin/main", id)
+	f.main = id
+}
+
+// squash adds a commit to main as GitHub makes one: signed, here with a
+// signature that verifies as nothing.
+func (f *fixture) squash(when time.Time, subject string) string {
+	f.t.Helper()
+	signer := fmt.Sprintf("tester <tester@example.invalid> %d +0000", when.Unix())
+	object := fmt.Sprintf("tree %sparent %s\nauthor %s\ncommitter %s\n"+
+		"gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n\n%s\n",
+		testGit(f.t, f.repo, "rev-parse", f.main+"^{tree}"), f.main, signer, signer, subject)
+	id := strings.TrimSpace(testGitAt(f.t, f.repo, when, object, "hash-object", "-t", "commit", "-w", "--stdin"))
+	f.setMain(id)
+	return id
+}
+
+// addPR adds a PR created on day 10 and merged on day 11 with a squash commit,
+// and returns its material to fill in.
+func (f *fixture) addPR(number int, author actor) *prMaterial {
+	f.t.Helper()
+	pr := prItem{
+		Number: number, Title: fmt.Sprintf("feat(0001): change %d", number), Author: author,
+		CreatedAt: at(10, 0), MergedAt: at(11, 0), HeadRef: "topic",
+		MergeCommit: f.squash(at(11, 0), fmt.Sprintf("feat(0001): change %d (#%d)", number, number)),
+	}
+	f.store.PRs = append(f.store.PRs, pr)
+	file := prFile{PR: pr, Unexpected: !pr.expected(testOwner)}
+	if !file.Unexpected {
+		file.Material = &prMaterial{
+			Files: []changedFile{}, Commits: []commitItem{}, Threads: []threadItem{}, Comments: []conversation{}, Reviews: []reviewItem{},
+		}
+	}
+	f.store.Files[number] = file
+	return file.Material
+}
+
+// addCommit adds a commit that changes files to the branch of m's PR.
+func (f *fixture) addCommit(m *prMaterial, when time.Time, message string, files map[string]string) string {
+	f.t.Helper()
+	parent := f.main
+	if n := len(m.Commits); n > 0 {
+		parent = m.Commits[n-1].OID
+	}
+	id := f.commit(parent, when, message, files)
+	m.Commits = append(m.Commits, commitItem{OID: id, CommittedAt: when, Message: message, CheckRuns: []checkRun{}})
+	testGit(f.t, f.repo, "checkout", "--quiet", "main")
+	return id
+}
+
+// save writes the store.
+func (f *fixture) save() {
+	f.t.Helper()
+	files := map[string]any{recordFile: f.store.Record, listFile: prList{PRs: append([]prItem{}, f.store.PRs...)}}
+	for number, file := range f.store.Files {
+		files[prFileName(number)] = file
+	}
+	for name, v := range files {
+		data, err := encodeStoreFile(v)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		f.write(filepath.Join(f.data, name), string(data))
+	}
+}
+
+// args is the command line of run.
+func (f *fixture) args() []string {
+	return []string{"run", "--data", f.data, "--judgments", f.judgments, "--leaks", f.leaks, "--out", f.out, "--work", f.work}
+}
+
+// run runs tally in dir on the saved store.
+func (f *fixture) run(dir string) result {
+	f.t.Helper()
+	return runIn(f.t, environment{dir: dir, gh: newFakeGitHub(f.t), beforeWrite: f.beforeWrite}, f.args()...)
+}
+
+// results returns the content of every file of both output directories.
+func (f *fixture) results() string {
+	f.t.Helper()
+	return readAllFiles(f.t, f.out) + readAllFiles(f.t, f.work)
 }
 
 // fileNames returns the names in dir, sorted.

@@ -211,35 +211,38 @@
 #### ステップ 2-1: 記録の行の読み取りと役割
 
 -   **変更するファイル:** `_tally/records.go`・`_tally/records_test.go`・`_tally/testdata/context.md`
--   [ ] 設計書 4.2 の接頭辞と形の表を、接頭辞ごとの形の一覧として 1 か所に書く（要件書 4.5 の「1 か所で足せること」）。表の接頭辞で始まり、どの形にも合わない行と、CR か NUL を含む行を読めない行にする。
--   [ ] 欄の値の照合とモデル ID の形を、設計書 4.2 の「値の照合」のとおりに書く。
--   [ ] 場所の読み取り（`<パス>:<行>-<行>`、`<パス>:<行>`、`<パス>#<見出し>`、`<パス>`、`(not in range)`、`(unreadable)`）と、`CodeRabbit local review:` の行の場所の規則を書く（設計書 4.2 の「場所」）。
--   [ ] 発見元の決め方（同じコミットの `Cross-check review: merge-gate` の印、作成の後の記録）を書く（設計書 4.2 の「発見元」）。
--   [ ] 役割の照合を書く。`--context-commit` の `_context.md` を `harnessmapping.Parse` で読み、照合の型を `modelpattern.New` で作る。両方の役割の型に合うモデル ID と、表を読めないときは `_tally` の `ErrMapping`（設計書 5.1）で止まる。`harnessmapping.ErrMapping` はそれに写し、そのパッケージのエラーの文は出さない（設計書 4.2 の「役割」）。
--   [ ] `testdata/context.md` に、`_context.md` の「Harness model mapping」の節の写しを置く。`Launch` が `none` の行を含める。
--   [ ] テストを足す。
+-   [x] 設計書 4.2 の接頭辞と形の表を、接頭辞ごとの形の一覧として 1 か所に書く（要件書 4.5 の「1 か所で足せること」）。表の接頭辞で始まり、どの形にも合わない行と、CR か NUL を含む行を読めない行にする。
+-   [x] 欄の値の照合とモデル ID の形を、設計書 4.2 の「値の照合」のとおりに書く。
+-   [x] 場所の読み取り（`<パス>:<行>-<行>`、`<パス>:<行>`、`<パス>#<見出し>`、`<パス>`、`(not in range)`、`(unreadable)`）と、`CodeRabbit local review:` の行の場所の規則を書く（設計書 4.2 の「場所」）。
+-   [x] 発見元の決め方（同じコミットの `Cross-check review: merge-gate` の印、作成の後の記録）を書く（設計書 4.2 の「発見元」）。
+-   [x] 役割の照合を書く。`--context-commit` の `_context.md` を `harnessmapping.Parse` で読み、照合の型を `modelpattern.New` で作る。両方の役割の型に合うモデル ID と、表を読めないときは `_tally` の `ErrMapping`（設計書 5.1）で止まる。`harnessmapping.ErrMapping` はそれに写し、そのパッケージのエラーの文は出さない（設計書 4.2 の「役割」）。
+-   [x] `testdata/context.md` に、`_context.md` の「Harness model mapping」の節の写しを置く。`Launch` が `none` の行を含める。
+-   [x] テストを足す。
     -   `TestRecordForms`: 設計書 4.2 の表の各形（旧形式を含む）を、形の出典の例の行と同じ行で読めること。読み飛ばす形、形に合わない行、CR と NUL を含む行、ちょうど `CodeRabbit local review: not run` の行、`Implementation model:` の行の扱い。
+    -   `TestRecordValues`: `TestRecordForms` の行にない、基準・種類・走らなかった理由の値を読めること。
     -   `TestRecordLocation`: 場所の各形と、`CodeRabbit local review:` の行で、パスが PR の変更したファイルにあるときだけ場所を持つこと。
     -   `TestRecordRole`: 各役割、役割不明（合わないモデル ID、モデル ID のない記録）、`Launch` が `none` の行を使わないこと、両方の型に合うモデル ID で止まること。
+    -   `TestRecordSource`: 同じコミットのほかの行とコミットの時刻から決まる、クロスチェックの指摘の発見元、作成の後の記録、役割。
 -   **完了の条件:** 上のテストが通る。
 
 #### ステップ 2-2: 発見元の区分への当てはめとスレッドの対応の結果
 
 -   **変更するファイル:** `_tally/records.go`・`_tally/threads.go`・`_tally/git.go` と、それぞれのテスト
--   [ ] 設計書 4.2 の「発見元の区分への当てはめ」の表を書く。ローカルの CLI レビューの語の規則、上位モデルのレビューの `done` から `kept` を引く規則（負になる重大度の件数）、受け渡しのレビューの差の規則（負になる run の数）を含む。
--   [ ] `threads.go` に、スレッドの発見元と、設計書 4.3 の対応の結果の規則（5 つの分岐）を書く。
--   [ ] `git.go` に、コミットと親の差分のパスの一覧の読み取りを足す（名前の変更を追わない。設計書 4.3・4.13）。設計書 4.13 の差分の出力のフラグを、この呼び出しの引数に足す。
--   [ ] テストを足す。
+-   [x] 設計書 4.2 の「発見元の区分への当てはめ」の表を書く。ローカルの CLI レビューの語の規則、上位モデルのレビューの `done` から `kept` を引く規則（負になる重大度の件数）、受け渡しのレビューの差の規則（負になる run の数）を含む。
+-   [x] `threads.go` に、スレッドの発見元と、設計書 4.3 の対応の結果の規則（5 つの分岐）を書く。
+-   [x] `git.go` に、コミットと親の差分のパスの一覧の読み取りを足す（名前の変更を追わない。設計書 4.3・4.13）。設計書 4.13 の差分の出力のフラグを、この呼び出しの引数に足す。
+-   [x] テストを足す。
     -   `TestHandlingMapping`: 発見元ごとの当てはめ。ローカルの CLI レビューで語が 1 つだけのとき、2 つあるとき、ないとき。上位モデルのレビューで差が負になる重大度。受け渡しのレビューで差が負になる run。
     -   `TestThreadHandling`: 設計書 4.3 の規則の各分岐。修正のコミットがスレッドのパスを変えたときと変えないとき、所有者の返信の前と後の修正のコミット。テストのリポジトリでパスの変更を作る。
+    -   `TestThreadSource`: スレッドの発見元と場所、想定外のスレッドの件数。
 -   **完了の条件:** 上のテストが通る。
 
 #### ステップ 2-3: 重大度と、走ったかの区分
 
 -   **変更するファイル:** `_tally/severity.go`・`_tally/records.go` と、それぞれのテスト（`TestRunState` は `records_test.go` に置く）
--   [ ] `severity.go` に、設計書 4.8 の表のうち記録の行から読む出どころを書く。判断の表の `severity` から読む出どころは、ステップ 5-1 で足す。
--   [ ] 設計書 4.2 の「記録なし・走らなかった・指摘なし」の規則を、発見元ごとに書く。PR 作成後のレビューの完了の印による判定は、ステップ 3-2 で足す。
--   [ ] テストを足す。
+-   [x] `severity.go` に、設計書 4.8 の表のうち記録の行から読む出どころを書く。判断の表の `severity` から読む出どころは、ステップ 5-1 で足す。
+-   [x] 設計書 4.2 の「記録なし・走らなかった・指摘なし」の規則を、発見元ごとに書く。PR 作成後のレビューの完了の印による判定は、ステップ 3-2 で足す。
+-   [x] テストを足す。
     -   `TestSeverityFromRecords`: 各出どころ、`kept` を数えないこと、1 つの指摘を 1 回だけ数えること。
     -   `TestRunState`（`records_test.go`）: 記録の行の発見元の 4 つの区分の順、セルフレビューとサブエージェントのレビューがすべての PR で「記録なし」になること、所有者のスレッドがない PR の人の発見元が「記録なし」になること。
 -   **完了の条件:** 上のテストが通る。
@@ -247,11 +250,11 @@
 #### ステップ 2-4: `run` の入力の検査
 
 -   **変更するファイル:** `_tally/main.go`・`_tally/store.go`・`_tally/git.go`・`_tally/test_helpers.go` と、それぞれのテスト
--   [ ] `test_helpers.go` に、1.2 の「テストの前提をそろえる部品」を作る。テストのリポジトリ、`origin` の URL、`_context.md` を持つ `origin/main`、一覧の確かめに合う squash コミット、ブランチのコミットと、それらから作る保存先の JSON を持つ。
--   [ ] `run` に、保存先の読み込み、`origin` の確かめ（ステップ 1-4 の関数）、`--context-commit` の 40 桁への解決を書く（設計書 3.5）。検査は `store.go` に置き、`main.go` は呼ぶ順序だけを持つ（1.2）。
--   [ ] 一覧の確かめ（`origin/main` の first-parent の履歴で、時刻の範囲と squash の件名の形に合うコミットの PR 番号が、すべて `prs.json` にあること）を書く。ないときは `ErrListIncomplete` で止まる（設計書 4.1 の「一覧の確かめ」）。
--   [ ] PR の squash コミットと、想定外でない PR のブランチのコミットがリポジトリにあることを確かめ、ないときは PR の番号を示して `ErrMissingCommit` で止まる。想定外の PR は squash コミットだけを確かめる（設計書 4.1）。
--   [ ] テストを足す。
+-   [x] `test_helpers.go` に、1.2 の「テストの前提をそろえる部品」を作る。テストのリポジトリ、`origin` の URL、`_context.md` を持つ `origin/main`、一覧の確かめに合う squash コミット、ブランチのコミットと、それらから作る保存先の JSON を持つ。
+-   [x] `run` に、保存先の読み込み、`origin` の確かめ（ステップ 1-4 の関数）、`--context-commit` の 40 桁への解決を書く（設計書 3.5）。検査は `store.go` に置き、`main.go` は呼ぶ順序だけを持つ（1.2）。
+-   [x] 一覧の確かめ（`origin/main` の first-parent の履歴で、時刻の範囲と squash の件名の形に合うコミットの PR 番号が、すべて `prs.json` にあること）を書く。ないときは `ErrListIncomplete` で止まる（設計書 4.1 の「一覧の確かめ」）。
+-   [x] PR の squash コミットと、想定外でない PR のブランチのコミットがリポジトリにあることを確かめ、ないときは PR の番号を示して `ErrMissingCommit` で止まる。想定外の PR は squash コミットだけを確かめる（設計書 4.1）。
+-   [x] テストを足す。
     -   `TestRunListCheck`: squash コミットの PR が `prs.json` にない保存先で止まること。時刻の範囲の外のコミット（開始の時刻と同じもの、取得した日時と同じものを含む）と、squash の件名の形でないコミットでは止まらないこと。
     -   `TestRunMissingCommit`: squash コミットがないとき、ブランチのコミットがないとき、PR の番号を示して止まること。想定外の PR のブランチのコミットがなくても止まらないこと。
     -   `TestRunOrigin`: `origin` が `fetch.json` のリポジトリを指さないと止まること。
@@ -259,14 +262,14 @@
 
 #### ステップ 2-5: 出力と決定性
 
--   **変更するファイル:** `_tally/report.go`・`_tally/report_test.go`・`_tally/main.go`（`run` の配線と差し替えられる値）・`_tally/git.go`（コードの識別子）・`_tally/git_test.go`（`TestGitDiffRelative`）・`_tally/test_helpers.go`・`_tally/testdata/`（期待の出力）
--   [ ] 設計書 3.4 の出力のディレクトリの検査、一時ファイルの接頭辞 `.tally-tmp-`、前の一時ファイルの削除、ファイルごとの名前の変更を書く。中身の検査（まだないか、空か、`run` が書くファイルと一時ファイルだけを持つこと）は `--out` と `--work` の両方に当てる。4.1 の検査のうち `--work` に使うのは作業ツリーの検査だけで、空のディレクトリに限る検査は使わない（設計書 3.4 の「作業の一覧」）。
--   [ ] 入力の行を書く（設計書 3.4 の `summary.md` の入力の項目と、`tally` のコードの識別子）。コードの識別子は、1.2 の「差し替えられる値」の `tally` のコードのディレクトリから、`git.go` を通して求める。PR-2 の時点で読めない項目（母集団の開始の時刻、0131 の切り替えのコミット）は、それを使うステップで足す。2 つの表は、中身のダイジェストだけを計算する。
--   [ ] 書き込みの途中で失敗させられる、テストのための差し込み口（非公開の設定の値）を置く。
--   [ ] `summary.md` の発見元ごとの合計、役割ごとの件数、記録の行から読む重大度の件数、読めない行の合計、想定外のスレッドと PR の件数と、`per_pr.md`、`unreadable.md` を書く（設計書 3.4、要件書 AC-07〜AC-12）。判断の表から読む重大度は、ステップ 5-1 で足す。
--   [ ] 並び、UTC の RFC 3339、表のセルの値の置き換え（`|` と制御文字）を書く（設計書 3.4）。
--   [ ] 結合テストの材料は、1.2 の「テストの前提をそろえる部品」で作る（実の材料を使わない）。期待の出力は `testdata/` に置く。入力の行のうち、テストの中で変わる値（取得した日時など）は部品が決めた値にし、期待の出力はそのまま比べる。
--   [ ] テストを足す。
+-   **変更するファイル:** `_tally/report.go`・`_tally/report_test.go`・`_tally/main.go`（`run` の配線と差し替えられる値）・`_tally/git.go`（コードの識別子）・`_tally/git_test.go`（`TestGitDiffRelative`）・`_tally/fetch.go`（保存先の検査と一時ファイルの部品の切り出し）・`_tally/test_helpers.go`・`_tally/testdata/`（期待の出力）
+-   [x] 設計書 3.4 の出力のディレクトリの検査、一時ファイルの接頭辞 `.tally-tmp-`、前の一時ファイルの削除、ファイルごとの名前の変更を書く。中身の検査（まだないか、空か、`run` が書くファイルと一時ファイルだけを持つこと）は `--out` と `--work` の両方に当てる。4.1 の検査のうち `--work` に使うのは作業ツリーの検査だけで、空のディレクトリに限る検査は使わない（設計書 3.4 の「作業の一覧」）。
+-   [x] 入力の行を書く（設計書 3.4 の `summary.md` の入力の項目と、`tally` のコードの識別子）。コードの識別子は、1.2 の「差し替えられる値」の `tally` のコードのディレクトリから、`git.go` を通して求める。PR-2 の時点で読めない項目（母集団の開始の時刻、0131 の切り替えのコミット）は、それを使うステップで足す。2 つの表は、中身のダイジェストだけを計算する。
+-   [x] 書き込みの途中で失敗させられる、テストのための差し込み口（非公開の設定の値）を置く。
+-   [x] `summary.md` の発見元ごとの合計、役割ごとの件数、記録の行から読む重大度の件数、読めない行の合計、想定外のスレッドと PR の件数と、`per_pr.md`、`unreadable.md` を書く（設計書 3.4、要件書 AC-07〜AC-12）。判断の表から読む重大度は、ステップ 5-1 で足す。
+-   [x] 並び、UTC の RFC 3339、表のセルの値の置き換え（`|` と制御文字）を書く（設計書 3.4）。
+-   [x] 結合テストの材料は、1.2 の「テストの前提をそろえる部品」で作る（実の材料を使わない）。期待の出力は `testdata/` に置く。入力の行のうち、テストの中で変わる値（取得した日時など）は部品が決めた値にし、期待の出力はそのまま比べる。
+-   [x] テストを足す。
     -   `TestRunEndToEnd`: 部品が作る保存先とリポジトリで `run` の全体を走らせ、出力を期待の値と比べる（設計書 6.2）。この PR では、入力の行、発見元ごとの件数、役割ごとの件数、記録の行の重大度、区分不明、記録なし・走らなかった・指摘なし、読めない行、場所不明、想定外の件数を見る。出力のどの行も行末に空白を持たず、どのファイルも改行で終わることも確かめる。走らせる前と後で ref、`HEAD`、index が変わらないことも確かめる。後のステップが、自分の節の期待を足す。
     -   `TestRunDeterministic`: 設計書 6.1 の「決定性」の行のすべて（2 回の出力のバイトの一致、表とコードの書き換えで入力の行が変わること、署名したコミット、サブディレクトリから走らせること、リポジトリの設定、`TZ`）。ただし、リポジトリの設定のうち差分のハンクにだけ効くもの（`diff.interHunkContext`・`diff.noprefix`・`diff.algorithm`）は、この PR の `run` がパスの一覧しか読まないので出力を変えられない。これらはハンクを読むステップ 6-2 で足し、この PR では、残りの設定を次のように置く。`diff.orderFile` は、パスの順が変わっても集計が変わらないので、ないファイルを指す値にする（フラグを外すと git が失敗し、`run` が止まる）。`diff.relative` は、git をサブディレクトリで呼ぶときだけ効き、`run` はリポジトリの最上位で git を呼ぶので（1.2）、`run` の出力ではフラグの有無を見分けられない。`run` のテストにも設定は置き、フラグの確かめは、`git.go` の差分の読み取りの部品にサブディレクトリを渡すテスト `TestGitDiffRelative` で行う。`git diff-tree` はこの 2 つの設定を読まないので、どちらの確かめも `git diff` の呼び出しで行う。署名したコミットは、SSH の署名の形（`BEGIN SSH SIGNATURE`）の `gpgsig` の見出しを書いたコミットのオブジェクトを `git hash-object -t commit -w` で作る（要件書 5 章が使うツールを `gh`・`git`・`jq` に限るので、署名のツールを足さない）。PGP の形にしないのは、`gpg` がない環境では標準出力が変わらず、フラグを確かめられないからである。署名の表示を止めるフラグを外すと出力が変わることを、署名したコミットと署名しないコミットを同じ git の呼び出しで読ませて確かめる。設計書 6.1 の各設定と同じく、フラグを外して失敗することを確かめてからコミットする。`TZ` は、テストのバイナリを `TZ` を変えた環境で子のプロセスとして起動するか、`time.Local` を UTC でない場所に一時的に変えて確かめる（Go はプロセスの初めに一度だけ `time.Local` を決めるので、`t.Setenv` だけでは変わらない）。
     -   `TestRunOutputDir`: 出力のディレクトリにほかのファイルがあると止まること、前の一時ファイルを消すこと、一時ファイルを書く途中で止まったときに前の結果が残ること（上の差し込み口を使う）。`--work` がこのリポジトリのどれかの作業ツリーの中（リンクした worktree と元の checkout を含む）を指すとき、何も書かずに止まることと、前の `run` が書いたファイルだけを持つ作業ツリーの外の `--work` を受け付けること、ほかのファイルがある `--work` では何も書かず何も消さずに止まること（設計書 3.4 の「作業の一覧」と 7 章）。
@@ -288,10 +291,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1466
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: 群と比較
 
@@ -613,7 +616,7 @@
 各 PR で、1.2 の `_tally` のゲートが通ること（`/runplan` が `_tally/` を変えるすべてのコミットの前に走らせる）、PR の説明に、作成ポイントのレビュー観点とゲートの 4 つのコマンドを書いたこと（PR を作成した後に `_tally/` か研究の記録の `README.md` を変えたときに、マージの前に走らせるため）、7.2 のファイルの一覧の記録を書いたことを確かめる。
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
+- [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
 - [ ] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
@@ -635,8 +638,8 @@
 | AC-04 | test | `fetch_test.go::TestFetchFailures`、`gh_test.go::TestGHFailureCause` |
 | AC-05 | test | `main_test.go::TestSinceForm` |
 | AC-06 | test | `fetch_test.go::TestFetchTrust`、`refspecs_test.go::TestRefspecs`、`report_test.go::TestRunEndToEnd`（想定外の件数）、`tables_test.go::TestJudgmentsTable`（想定外の指摘を指す行） |
-| AC-07 | test | `report_test.go::TestRunEndToEnd`（区分と区分不明）、`records_test.go::TestHandlingMapping`、`threads_test.go::TestThreadHandling` |
-| AC-08 | test | `records_test.go::TestRecordRole`、`report_test.go::TestRunEndToEnd`（役割ごとの件数と `_context.md` のコミット。PR-2 から） |
+| AC-07 | test | `report_test.go::TestRunEndToEnd`（区分と区分不明）、`records_test.go::TestHandlingMapping`、`records_test.go::TestRecordSource`、`threads_test.go::TestThreadHandling`、`threads_test.go::TestThreadSource` |
+| AC-08 | test | `records_test.go::TestRecordRole`、`records_test.go::TestRecordSource`、`report_test.go::TestRunEndToEnd`（役割ごとの件数と `_context.md` のコミット。PR-2 から） |
 | AC-09 | test | `records_test.go::TestRunState`、`threads_test.go::TestReviewSignals`（PR 作成後のレビューの 0 件と記録なし） |
 | AC-10 | test・manual | `records_test.go::TestHandlingMapping`、`report_test.go::TestRunEndToEnd`（記録しない区分の「記録なし」）。研究の記録の偏りの記述は manual |
 | AC-11 | test | `severity_test.go::TestSeverityFromRecords`、`report_test.go::TestRunEndToEnd`（記録の行の重大度。PR-2 から）、`severity_test.go::TestSeverityFromTable`（判断の表の重大度。PR-4 から） |
@@ -793,6 +796,145 @@ PR-2:
 Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
+- Merge-base: `20fcfd8a92329e05db2e50a3f9c9bcf2c1bfaf5e`
+- Compared commit: `0625278c8ce911309e3c6961a198797ce10d6253`
+
+Path diff:
+
+````text
+diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
+index f9ac55551fa6fc8564edd012cfa40c59cea0b319..db9543068e5903e90eed75b5186ce99aa279fd10 100644
+--- a/docs/tasks/0169_review_finding_tally/02_architecture.md
++++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -4,11 +4,11 @@
+
+ | Item | Value |
+ |---|---|
+-| Status | `approved` |
++| Status | `draft` |
+ | Created | 2026-12-20 |
+-| Review date | 2026-12-22 |
+-| Reviewer | isseis |
+-| Comments | - |
++| Review date | - |
++| Reviewer | - |
++| Comments | 決定の変更で draft に戻した：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした |
+
+ ## 1. 設計の全体像 (Design Overview)
+
+@@ -130,11 +130,20 @@ classDiagram
+ -   **プログラムが照合し出力する決まった文字列を ASCII にする（3.3 節、3.4 節）:** CLAUDE.md の「Go Idioms」は、Go の文字列のリテラルを英語にすると定める。`_tally` は、その例外（ガードテスト、`_checks/` のスクリプト、`internal/planmarker` など）のどれにも当たらない。そのため、表の見出しと決まった値、出力の見出しと決まった語は ASCII の英語にする。根拠と要旨の列は人とエージェントが書く自由な文なので、日本語で書く。計画書の日本語の語の照合は、例外を持つ `internal/planmarker` に任せる。
+     -   **研究の記録の言語との関係:** CLAUDE.md の「Document language」と要件 F-007 は、`docs/research/` の記録を日本語とする。`results/` の見出しと表の決まった値が英語になるので、`README.md` に、各値と要件の日本語の語（AC-27 の「漏れ」「漏れでない」など）の対応表を置き、結果の考察は日本語で書く。2 つの規則の間の選択なので、この PR のレビューで人に確かめる。
+ -   **信頼する自動レビュアーと依頼の文面を、プログラムの定数にする（4.1 節、4.4 節）:** `_context.md` の「Automated reviewer list」と「PR reviewers」の値は、期間の中で変わっていない。最後に足された `@sourceryai review` は `eb865fe6c`（2026-11-26T05:49Z）で入り、期間の開始（07:16:49Z）より前である。完了の印の読み方はレビュアーごとにコードで書くので、レビュアーが増えればコードを足すことになり、表から読んでも足す手間は変わらない。
+--   **外部の文字列の中身で振る舞いを選ぶこと（CLAUDE.md の「Declare, don't infer」）:** `_tally` は、コミットメッセージの記録の行、PR のタイトル、コメントの本文の最初の行、CheckRun の名前と題、squash の件名、git の出力の中身で振る舞いを選ぶ。これらは GitHub と git と他の者が書く外部の値で、型にできず、読むことがこのプログラムの目的である。決まった形と完全に比べ、合わないものは読めない行か停止にして、解釈を広げない（1.1 節）。ただし、すべてが決まった形との完全な比較ではない。`CodeRabbit local review:` の行は決まった形のない文で、語の有無と始めの語で近似して読む（4.2 節）。ほかに、会話のコメントの本文全体と依頼の文面の比較、変更したファイルのパス、GraphQL のエラーの種類でも振る舞いを選ぶ。CLAUDE.md の例外の一覧は `cmd/` と `internal/` のほか `extension/src/` の関数も持つが、この設計では `_tally` を一覧に足さず、AC-34 のとおり CLAUDE.md を変えない（design_handoff.md の H-01 のとおり、`_tally` は `_checks/` の一時的なスクリプトではない）。この扱いも、この PR のレビューで人に確かめる。
++-   **外部の文字列の中身で振る舞いを選ぶこと（CLAUDE.md の「Declare, don't infer」）:** `_tally` は、コミットメッセージの記録の行、PR のタイトル、コメントの本文の最初の行、CheckRun の名前と題、squash の件名、git の出力の中身で振る舞いを選ぶ。これらは GitHub と git と他の者が書く外部の値で、型にできず、読むことがこのプログラムの目的である。決まった形と完全に比べ、合わないものは読めない行か停止にして、解釈を広げない（1.1 節）。ただし、すべてが決まった形との完全な比較ではない。`CodeRabbit local review:` の行は決まった形のない文で、語の有無と始めの 1 語か 2 語で近似して読む（4.2 節）。ほかに、会話のコメントの本文全体と依頼の文面の比較、変更したファイルのパス、GraphQL のエラーの種類でも振る舞いを選ぶ。CLAUDE.md の例外の一覧は `cmd/` と `internal/` のほか `extension/src/` の関数も持つが、この設計では `_tally` を一覧に足さず、AC-34 のとおり CLAUDE.md を変えない（design_handoff.md の H-01 のとおり、`_tally` は `_checks/` の一時的なスクリプトではない）。この扱いも、この PR のレビューで人に確かめる。
+ -   **`tally` のコードの識別子を、AC-35 の「集計の入力を識別する値」と読む（1.1 節、3.4 節）:** コードは AC-13 が挙げる 4 つの材料には入らないが、結果がどのコードから出たかを示すために、その中身のダイジェストを入力の行に載せる。AC-35 はダイジェストを「集計の入力を識別する値」としてだけ認めるので、材料を読んで結果を出すプログラムもその「入力」に含めて読む。AC-13 の 2 回走らせる確認は、このコードが同じであることを前提とする。要件の語の読み方なので、この PR のレビューで人に確かめる。読み方が認められなければ、AC-13 か AC-35 の文言を変える必要がある。
+ -   **`tally` を `go run` でだけ走らせる（3.4 節、3.5 節、4.12 節）:** `go build` で作った実行ファイルにビルドしたときの識別子を持たせる方法もあるが、研究のためのスクリプトには、決まりを 1 つ足すだけの `go run` に限るほうが簡単である。プログラムでは守らせられないので、研究の記録の走らせ直す手順に書く。この選択も、この PR のレビューで人に確かめる。
+ -   **0131 の切り替えを、時刻でなく祖先の関係で決める（4.6 節）:** #1235 の squash コミット `b962a4d2b` を祖先に持ち、それ自身でないかで決める。保存先の時刻に頼らず、`main` の並びで決まるからである。
+
++### 1.4. 実装の際に決めたこと（2026-12-23）
++
++-   **`CodeRabbit local review:` の行の場所の語:** 接頭辞の後の始めの語が対応の結果の語（`rejected`・`deferred`・`unclear`）なら、次の語を場所の語とし、場所の語の前後の括弧と句読点を除く（4.2 節の「場所」）。
++    -   **理由:** 始めの語だけを読む前の規則は、場所が始めにあることを前提にしていた。PR-1 で取得した材料では、284 件のうち 25 件しか場所を読めなかった。多くの行は、対応の結果の語の後に場所を書いていたからである。この規則では 249 件で読める。場所のない指摘は F-004 の候補にならない（4.5 節）ので、前の規則のままでは、ローカルの CLI レビューが前に見つけた指摘の多くが候補から漏れる。パスが PR の変更したファイルにあるときだけ場所とする条件は変えない。
++    -   **ADR:** なし（この研究の数え方の細部で、後のタスクもほかのコンポーネントも縛らない）。
++-   **止まるときに示すパス:** `run` が止まるとき、読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパスと、原因のフラグの名前も示す（5.2 節）。
++    -   **理由:** 規則の名前だけでは、2 つの出力先と 2 つの表のどれを直せばよいかが、走らせた人に分からない。示すのは、走らせた人が指定したパスとリポジトリの中のパスだけで、材料の本文は示さない。要件 4.2 の「規則と PR の番号だけ」は、材料の本文を出さないための規則なので、その目的は変わらない。
++    -   **ADR:** なし（この研究のスクリプトの表示の細部で、後のタスクもほかのコンポーネントも縛らない）。
++
+ ## 2. システム構成 (System Structure)
+
+ ### 2.1. 全体の構成
+@@ -421,7 +430,7 @@ type FindingID string
+
+ ### 3.4. 出力の形
+
+-`run` は、コミットする結果と作業の一覧を、別のディレクトリに書く。どちらも、まだないか、空か、`run` が書くファイル（下の表の名前）と `run` の一時ファイル（名前が決まった接頭辞 `.tally-tmp-` で始まるふつうのファイル）だけを持つディレクトリを指定する。ほかのファイルやディレクトリがあれば止まる。前に止まった `run` が残した一時ファイルは、書き始める前に消す。前の結果は、新しい結果をすべて書いた後に置き換える。書くファイルは件数・番号・識別子・パス・記録の行の欄の値・表の決まった値と、入力を識別する値（リポジトリの名前、時刻、ファイルの中身から計算したダイジェスト）だけを持つ（AC-35）。見出しと決まった語は ASCII の英語にする（1.3 節）。
++`run` は、コミットする結果と作業の一覧を、別のディレクトリに書く。どちらも、まだないか、空か、`run` が書くファイル（下の表の名前）と `run` の一時ファイル（名前が決まった接頭辞 `.tally-tmp-` で始まるふつうのファイル）だけを持つディレクトリを指定する。ほかのファイルやディレクトリがあれば止まる。2 つのディレクトリが同じか、一方が他方の中にあるときも止まる。作業の一覧が結果と一緒にコミットされるのを防ぎ、次の `run` が、中にあるディレクトリを「ほかのディレクトリ」として拒むのを避けるためである。前に止まった `run` が残した一時ファイルは、書き始める前に消す。前の結果は、新しい結果をすべて書いた後に置き換える。書くファイルは件数・番号・識別子・パス・記録の行の欄の値・表の決まった値と、入力を識別する値（リポジトリの名前、時刻、ファイルの中身から計算したダイジェスト）だけを持つ（AC-35）。見出しと決まった語は ASCII の英語にする（1.3 節）。
+
+ | ディレクトリ | ファイル | 中身 |
+ |---|---|---|
+@@ -596,14 +605,14 @@ flowchart TD
+     -   run の行と、理由が `no-target` の not run の行のモデル ID を、照合の型と比べる。照合の型は、`--context-commit` の `_context.md` を `internal/harnessmapping.Parse` で読み、役割 `cross-check` と `cross-check-light` の、`Launch` が `none` でない行から、`Harness` を問わずに集める。
+     -   同じコミットの指摘の行に、その記録の役割を付ける。
+     -   どちらにも合わないか、モデル ID がない記録は「役割不明」とする。両方の役割の型に合うモデル ID があれば止まる（判定のツールも、そのような表を受け付けない。`_context.md` の「Strict grammar」）。表を読めないときも止まる。
+--   **場所:** `<location>` を、パス・行・行の範囲に分ける。読む形は、`<パス>:<行>-<行>`、`<パス>:<行>`、`<パス>#<見出し>`、`<パス>` である。形の出典（`cross-check-review.md` の「Scope criteria」）は 1 行だけの形を挙げないが、記録の行には現れ（`High review: kept` の行、このブランチの `Cross-check finding:` の行）、`<パス>:<行>` は始めと終わりが同じ範囲とする。`<パス>#<見出し>` と `<パス>` は、行を持たない場所とする。`(not in range)` と `(unreadable)` はパスなしとし、理由を持たせる。`CodeRabbit local review:` の行は、接頭辞の後の始めの語が `<パス>:<行>` か `<パス>:<行>-<行>` の形で、そのパスが PR の変更したファイルにあるときだけ場所を持ち、ほかは「場所不明」とする。
++-   **場所:** `<location>` を、パス・行・行の範囲に分ける。読む形は、`<パス>:<行>-<行>`、`<パス>:<行>`、`<パス>#<見出し>`、`<パス>` である。形の出典（`cross-check-review.md` の「Scope criteria」）は 1 行だけの形を挙げないが、記録の行には現れ（`High review: kept` の行、このブランチの `Cross-check finding:` の行）、`<パス>:<行>` は始めと終わりが同じ範囲とする。`<パス>#<見出し>` と `<パス>` は、行を持たない場所とする。`(not in range)` と `(unreadable)` はパスなしとし、理由を持たせる。`CodeRabbit local review:` の行は、接頭辞の後の始めの語を場所の語とする。始めの語が `rejected`・`deferred`・`unclear` のどれか（後ろに `:` か `,` が 1 つ付いたものを含む）なら、その次の語を場所の語とする。場所の語から前後の `(`・`)`・`,`・`:`・`;` を除いたものが `<パス>:<行>` か `<パス>:<行>-<行>` の形で、そのパスが PR の変更したファイルにあるときだけ場所を持ち、ほかは「場所不明」とする（1.4 節）。
+ -   **発見元の区分への当てはめ（H-08）:**
+
+     | 発見元 | 当てはめ |
+     |---|---|
+     | クロスチェックの部分レビュー、マージの前のクロスチェック、merge check | `handling` の値をそのまま当てる（要件 F-002） |
+     | ローカルの CLI レビュー | 行の中に、語として `rejected`・`deferred`・`unclear` のどれか 1 つだけがあれば、その区分。ほかは区分不明。「直した」と「トリアージしなかった」は「記録なし」とする（AC-10）。決まった形のない文からの近似であることを研究の記録に示す |
+-    | 上位モデルのレビュー | `kept` の理由が `rejected by human` なら退けた、`decision change declined` なら見送った。`kept` の行の指摘は `done` の件数から除く（要件 F-005）。PR ごとに、`done` の件数の和から `kept` の行の数を重大度ごとに引き、残りを件数の記録とする。引いた差が負になる重大度は 0 とし、その件数を示す。件数の記録は、区分不明とする。残りが直した件数にならないからである。理由は 2 つある。前のラウンドで `kept` にした指摘は、新しい `kept` の行を残さない（`high-review.md` の「Fixing and verifying」の 1）。また、上限や失敗で止まったときは、直さなかった指摘が `kept` の行を持たない（同じく 8）。「判断のつかない」と「トリアージしなかった」は「記録なし」とする |
++    | 上位モデルのレビュー | `kept` の理由が `rejected by human` なら退けた、`decision change declined` なら見送った。`kept` の行の指摘は `done` の件数から除く（要件 F-005）。PR ごとに、`done` の件数の和から `kept` の行の数を重大度ごとに引き、残りを件数の記録とする。引いた差が負になる重大度は 0 とし、その件数を示す。件数の記録は、区分不明とする。残りが直した件数にならないからである。「直した」も「記録なし」とする。理由は 2 つある。前のラウンドで `kept` にした指摘は、新しい `kept` の行を残さない（`high-review.md` の「Fixing and verifying」の 1）。また、上限や失敗で止まったときは、直さなかった指摘が `kept` の行を持たない（同じく 8）。「判断のつかない」と「トリアージしなかった」は「記録なし」とする |
+     | 受け渡しのレビュー | run ごとに、`fixed` の一覧の数を直した、`rejected` を退けた、`unverified` を判断のつかない、`malformed` をトリアージしなかった、`necessary` と `optional` の和から直した数を引いた差を、見送ったとする。この差が負になる run（`--fixed` は形の合うどの指摘も指せる）は、形の合う指摘の数（`necessary`、`optional`、`rejected`、`unverified` の和）をすべて区分不明に入れ、ほかの区分には何も足さない（`malformed` はトリアージしなかったのまま）。そのような run の数を示す。用語集は受け渡しのレビューの区分をほかのレビューの「退けた」「判断のつかない」と別の区分としているので、この当てはめが近似であることを研究の記録に示す |
+     | PR 作成後のレビュー、人 | 4.3 節の規則 |
+
+@@ -867,6 +876,7 @@ var (
+ 	ErrAmbiguousID      = errors.New("finding ID is not unique")
+ 	ErrPlanPR           = errors.New("plan PR: plan unreadable or matched twice")
+ 	ErrGit              = errors.New("git failed")
++	ErrInputRead        = errors.New("input: cannot read")
+ )
+
+ // StopError carries the stopping rule and the values that may be shown.
+@@ -874,8 +884,9 @@ type StopError struct {
+ 	Rule       error  // one of the sentinel errors above
+ 	PR         int    // 0 when no PR applies
+ 	Collection string // AC-03: the collection whose count differs
+-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code
+-	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the store file
++	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
++	Flag       string // the flag of run that gave the file or directory at fault
++	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
+ 	Lines      []int  // AC-22, AC-29: the offending row numbers
+ }
+ ```
+@@ -883,8 +894,8 @@ type StopError struct {
+ ### 5.2. 止まるときの出力
+
+ -   **終了コード:** 成功は `0`、止まったときは `1`、使い方の誤り（フラグ）は `2` とする。
+--   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先のファイルの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
+--   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消す。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
++-   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先と結果のファイルの名前、`run` が読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパス、原因の `run` のフラグの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
++-   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消し、自分が作った `--out` と `--work` のディレクトリが空なら消す。前からあったディレクトリと、中身のあるディレクトリは消さない。空のディレクトリを残すと、それを中に持つディレクトリを次の `run` が拒むからである（3.4 節）。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
+
+ ## 6. テスト戦略 (Test Strategy)
+
+@@ -1042,3 +1053,6 @@ PR の分け方は実装計画書で決める。
+ - 2026-12-21 承認（isseis、#1453）
+ - 2026-12-22 draft への戻し：一覧にある作業ツリーがそのパスにないときも `fetch` が止まることにし、検査が見分けない場合を 4.1 に書いた（#1460）
+ - 2026-12-22 承認（isseis、#1460）
++- 2026-12-23 セッション中の再承認：`CodeRabbit local review:` の行で、始めの語が対応の結果の語なら次の語を場所の語とし、前後の括弧と句読点を除く（isseis、#未記入）
++- 2026-12-23 セッション中の再承認：`run` が止まるときに示す値に、読み書きに失敗したか受け入れないファイルとディレクトリのパスと、原因のフラグの名前を足す（isseis、#未記入）
++- 2026-12-23 draft への戻し：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした（#1466）
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+docs/research/review_finding_tally/_tally/fetch.go
+docs/research/review_finding_tally/_tally/git.go
+docs/research/review_finding_tally/_tally/git_test.go
+docs/research/review_finding_tally/_tally/main.go
+docs/research/review_finding_tally/_tally/records.go
+docs/research/review_finding_tally/_tally/records_test.go
+docs/research/review_finding_tally/_tally/report.go
+docs/research/review_finding_tally/_tally/report_test.go
+docs/research/review_finding_tally/_tally/severity.go
+docs/research/review_finding_tally/_tally/severity_test.go
+docs/research/review_finding_tally/_tally/store.go
+docs/research/review_finding_tally/_tally/store_test.go
+docs/research/review_finding_tally/_tally/test_helpers.go
+docs/research/review_finding_tally/_tally/testdata/context.md
+docs/research/review_finding_tally/_tally/testdata/expected_per_pr.md
+docs/research/review_finding_tally/_tally/testdata/expected_summary.md
+docs/research/review_finding_tally/_tally/testdata/expected_unreadable.md
+docs/research/review_finding_tally/_tally/threads.go
+docs/research/review_finding_tally/_tally/threads_test.go
+docs/tasks/0169_review_finding_tally/02_architecture.md
+docs/tasks/0169_review_finding_tally/03_implementation_plan.md
+````
 
 PR-3:
 

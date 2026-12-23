@@ -48,60 +48,94 @@ const (
 // Contract: it accepts only a directory that is empty or did not exist, and
 // that is not a work tree of the repository or inside one, however out is
 // spelled. When it stops, it leaves no directory behind that it created.
-func prepareOut(ctx context.Context, git gitClient, out string) (root *os.Root, err error) {
-	paths, err := git.worktrees(ctx)
-	if err != nil {
-		return nil, &StopError{Rule: ErrWorktreeList}
-	}
-	trees, err := statWorktrees(paths)
+func prepareOut(ctx context.Context, git gitClient, out string) (*os.Root, error) {
+	trees, err := listWorktrees(ctx, git)
 	if err != nil {
 		return nil, err
 	}
-	if !filepath.IsAbs(out) {
-		wd, err := os.Getwd()
-		if err != nil {
-			return nil, &StopError{Rule: ErrOutWrite}
-		}
-		// Not filepath.Join, which would resolve ".." without following the
-		// links before it.
-		out = wd + string(filepath.Separator) + out
+	if out, err = absolute(out); err != nil {
+		return nil, err
 	}
-	ancestor, err := nearestExisting(out)
+	if err := checkNewOutside(out, trees); err != nil {
+		return nil, err
+	}
+	created, err := createDir(out, trees)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkOutside(ancestor, trees); err != nil {
-		return nil, err
+	root, err := openEmpty(out)
+	if err != nil && created {
+		_ = os.Remove(out)
 	}
-	if ancestor != out {
-		if os.Mkdir(out, dirMode) != nil {
-			return nil, &StopError{Rule: ErrOutWrite}
-		}
-		defer func() {
-			if err != nil {
-				_ = os.Remove(out)
-			}
-		}()
-		// An ancestor may have changed while the directory was created.
-		if err := checkOutside(out, trees); err != nil {
-			return nil, err
-		}
-	}
-	entries, err := os.ReadDir(out)
+	return root, err
+}
+
+func openEmpty(dir string) (*os.Root, error) {
+	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) > 0 {
 		return nil, &StopError{Rule: ErrOutNotEmpty}
 	}
-	root, err = os.OpenRoot(out)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, &StopError{Rule: ErrOutWrite}
 	}
 	return root, nil
 }
 
+// absolute returns path from the root. It does not use filepath.Join, which
+// would resolve ".." without following the links before it.
+func absolute(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", &StopError{Rule: ErrOutWrite}
+	}
+	return wd + string(filepath.Separator) + path, nil
+}
+
+// createDir creates dir when it does not exist, and reports whether it did. An
+// ancestor may have changed since the last check, so dir is checked against
+// trees again; a directory it created is removed when it stops.
+func createDir(dir string, trees []worktree) (created bool, err error) {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		if os.Mkdir(dir, dirMode) != nil {
+			return false, &StopError{Rule: ErrOutWrite}
+		}
+		created = true
+	}
+	if err := checkOutside(dir, trees); err != nil {
+		if created {
+			_ = os.Remove(dir)
+		}
+		return false, err
+	}
+	return created, nil
+}
+
+// checkNewOutside is checkOutside for a path that may not exist yet.
+func checkNewOutside(path string, trees []worktree) error {
+	ancestor, err := nearestExisting(path)
+	if err != nil {
+		return err
+	}
+	return checkOutside(ancestor, trees)
+}
+
 // worktree is the top level of a work tree.
 type worktree struct {
 	path string
 	info fs.FileInfo
+}
+
+// listWorktrees returns the work trees of the repository.
+func listWorktrees(ctx context.Context, git gitClient) ([]worktree, error) {
+	paths, err := git.worktrees(ctx)
+	if err != nil {
+		return nil, &StopError{Rule: ErrWorktreeList}
+	}
+	return statWorktrees(paths)
 }
 
 // statWorktrees reads the work trees' top levels. It stops at one that is not
@@ -173,22 +207,33 @@ func writeJSON(root *os.Root, name string, v any) error {
 	if err != nil {
 		return stop
 	}
+	temp, err := writeTemp(root, data)
+	if err != nil {
+		return stop
+	}
+	if root.Rename(temp, name) != nil {
+		_ = root.Remove(temp)
+		return stop
+	}
+	return nil
+}
+
+// writeTemp writes data to a new temporary file of root and returns its name.
+// It leaves no file when it fails.
+func writeTemp(root *os.Root, data []byte) (string, error) {
 	var suffix [8]byte
 	_, _ = rand.Read(suffix[:])
 	temp := tempPrefix + hex.EncodeToString(suffix[:])
 	f, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 	if err != nil {
-		return stop
+		return "", err
 	}
 	_, err = f.Write(data)
-	if err = errors.Join(err, f.Close()); err == nil {
-		err = root.Rename(temp, name)
-	}
-	if err != nil {
+	if err = errors.Join(err, f.Close()); err != nil {
 		_ = root.Remove(temp)
-		return stop
+		return "", err
 	}
-	return nil
+	return temp, nil
 }
 
 // connection is one page of a GraphQL connection.
