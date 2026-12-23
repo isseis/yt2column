@@ -384,7 +384,7 @@ type Size struct {
 }
 
 // ErrNotTerminal means that a file passed in is not a terminal.
-// ErrUnsupported means that terminals cannot be handled on this OS.
+// ErrUnsupported means that terminals cannot be handled on this OS or CPU.
 var (
 	ErrNotTerminal = errors.New("not a terminal")
 	ErrUnsupported = errors.New("terminal control is not supported on this system")

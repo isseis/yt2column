@@ -202,7 +202,19 @@ func runShell() int {
 		defer close(ended)
 		watchProgram(program, events)
 	}()
+	// Once the program has ended, its ID may belong to another process group.
+	hasEnded := func() bool {
+		select {
+		case <-ended:
+			return true
+		default:
+			return false
+		}
+	}
 	for commands.Scan() {
+		if hasEnded() {
+			continue
+		}
 		if commands.Text() == commandForeground {
 			if err := setForeground(program); err != nil {
 				fmt.Fprintln(os.Stderr, "shell: foreground:", err)
@@ -210,14 +222,12 @@ func runShell() int {
 		}
 		_ = syscall.Kill(-program, syscall.SIGCONT)
 	}
-	// Once the program has ended, its ID may belong to another process group.
-	// Otherwise wait for its end, so nothing of the test outlives the shell.
-	select {
-	case <-ended:
-	default:
+	if !hasEnded() {
 		_ = syscall.Kill(-program, syscall.SIGKILL)
-		<-ended
 	}
+	// The program does not outlive the shell. A process it leaves behind in its
+	// group when it ends by itself does: a program ends its own children.
+	<-ended
 	return 0
 }
 

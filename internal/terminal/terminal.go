@@ -77,8 +77,8 @@ func (t *Terminal) EnterKeyMode() error {
 //
 // Contract: a caller that reads in a loop paces it. Once the terminal is gone,
 // 0 or an error comes back at once. In a background process group the OS stops
-// the process with SIGTTIN; when that signal is ignored, an error comes back
-// at once instead.
+// the process with SIGTTIN; when that signal is ignored or blocked, or the
+// group is orphaned, an error comes back at once instead.
 func (t *Terminal) ReadKeys(p []byte) (int, error) {
 	defer runtime.KeepAlive(t)
 	n, err := readInput(t.in.Fd(), p)
