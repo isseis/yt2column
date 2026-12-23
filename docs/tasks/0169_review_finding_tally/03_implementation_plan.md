@@ -1162,6 +1162,49 @@ PR-5:
 Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
+- Merge-base: `ca1f5f6a5bf30902dbd09bb5d9c6e584c81c0d35`
+- Compared commit: `331027421c84ffd7c19e2cfdfb5dcf1f6b3418b1`
+
+Path diff:
+
+````text
+diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
+index 828cecc967f3fa45db0496bea857e7f49666511f..ca58f113a3af16296f5529301704e8c9f6af186a 100644
+--- a/docs/tasks/0169_review_finding_tally/02_architecture.md
++++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -933,7 +933,7 @@ type StopError struct {
+ | 種類 | 4.9 節の各分岐 | AC-23、AC-24 |
+ | 表の検査 | 列の数、決まった値、識別子、日付、行末の空白と CR、最後の改行の欠け、重複、材料にない識別子、PR の違う `earlier`、同じ時刻の `earlier`、前の段階の `finding` | AC-20、AC-22、AC-29 |
+ | 漏れ | 一時ディレクトリの git のリポジトリで、`fix` の PR の候補（消したファイルと移動したファイルの元のパスの行を含む）、(b) の候補、候補なしの各理由、集計 | AC-26、AC-28 |
+-| 決定性 | 同じ入力で `run` を 2 回走らせ、出力がバイト単位で同じことを確かめる。判断の表か漏れの表の値だけを書き換えたとき、変更が残っている `_tally/` のコードだけを書き換えたとき、追跡していない `.go` ファイルを `_tally/` に足したときに、入力の行が変わることも確かめる。2 回走らせる確認は、追跡しているファイルの変更と追跡していないファイルを持つ `_tally/` でも行う。テストのリポジトリに署名したコミットを 1 つ置き、`tally` をリポジトリのサブディレクトリから走らせ、リポジトリの設定に `log.showSignature=true`・`diff.relative=true`・`diff.interHunkContext=50`・`diff.noprefix=true`・`diff.orderFile`・`diff.algorithm=patience` を置き、`TZ` を変えても、出力が同じことを確かめる。どの設定も、フラグを外せば出力を変える条件で置く（全体の設定は `git.go` の環境が読まないので、フラグを確かめる入力にならない） | AC-13 |
++| 決定性 | 同じ入力で `run` を 2 回走らせ、出力がバイト単位で同じことを確かめる。判断の表か漏れの表の値だけを書き換えたとき、変更が残っている `_tally/` のコードだけを書き換えたとき、追跡していない `.go` ファイルを `_tally/` に足したときに、入力の行が変わることも確かめる。2 回走らせる確認は、追跡しているファイルの変更と追跡していないファイルを持つ `_tally/` でも行う。テストのリポジトリに署名したコミットを 1 つ置き、`tally` をリポジトリのサブディレクトリから走らせ、リポジトリの設定に `log.showSignature=true`・`diff.relative=true`・`diff.interHunkContext=50`・`diff.noprefix=true`・`diff.orderFile`・`diff.algorithm=patience` を置き、`TZ` を変えても、出力が同じことを確かめる。`diff.noprefix`（パスを patch の見出しから読まないので、出力に影響しない）と `diff.relative`（`run` は git を最上位のディレクトリから呼ぶので出力に影響せず、`TestGitDiffRelative` がサブディレクトリで確かめる）のほかの設定は、フラグを外せば出力を変える条件で置く（全体の設定は `git.go` の環境が読まないので、フラグを確かめる入力にならない） | AC-13 |
+ | 欠け | `fetch.json` のない保存先、`pr-<番号>.json` の欠け、リポジトリにないコミット | AC-14、AC-18 |
+
+ CLAUDE.md の「Testing Strategy」のとおり、各テストは、対象の処理を壊すと失敗することを確かめてからコミットする。
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+docs/research/review_finding_tally/_tally/git.go
+docs/research/review_finding_tally/_tally/leaks.go
+docs/research/review_finding_tally/_tally/leaks_test.go
+docs/research/review_finding_tally/_tally/main.go
+docs/research/review_finding_tally/_tally/report.go
+docs/research/review_finding_tally/_tally/report_test.go
+docs/research/review_finding_tally/_tally/tables.go
+docs/research/review_finding_tally/_tally/tables_test.go
+docs/research/review_finding_tally/_tally/test_helpers.go
+docs/research/review_finding_tally/_tally/testdata/expected_candidates.md
+docs/research/review_finding_tally/_tally/testdata/expected_leak_candidates.md
+docs/research/review_finding_tally/_tally/testdata/expected_pending.md
+docs/research/review_finding_tally/_tally/testdata/expected_per_pr.md
+docs/research/review_finding_tally/_tally/testdata/expected_summary.md
+docs/research/review_finding_tally/_tally/testdata/expected_unreadable.md
+docs/research/review_finding_tally/leaks.md
+docs/tasks/0169_review_finding_tally/02_architecture.md
+docs/tasks/0169_review_finding_tally/03_implementation_plan.md
+````
 
 PR-6:
 
