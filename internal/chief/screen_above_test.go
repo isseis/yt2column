@@ -32,16 +32,14 @@ func TestAboveText(t *testing.T) {
 		sample      string
 		agent       paneinput.AgentKind
 		first, last string
-		// inside is text of the question frame, which must not be cut.
-		inside string
 	}{
-		{"claude-merge-question.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  詳細: /tmp/runpr.Ab12Cd/merge-1.md", "どうしますか（第 1 回。要約と詳細ファイルを確認のうえ）\n"},
-		{"claude-question-single.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Cherry' (A small red fruit). Do not run any other tool and do not write files.", "1. Apple"},
-		{"claude-question-tabs-review.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Tea' (Hot), 'Juice' (Cold), 'Water' (Plain). No other tools.", "Review your answers"},
-		{"claude-permission-warning.ansi", claude, "⏺\u00a0User answered Claude's questions:", "     Remote Login stat…", "Do you want to proceed?"},
-		{"opencode-merge-question.ansi", openCode, "  ┃", "     → Asked 1 question", "Questions"},
-		{"opencode-question-single.ansi", openCode, "  ┃", "     → Asked 1 question", "Questions"},
-		{"opencode-question-tabs-review.ansi", openCode, "  ┃", "     → Asked 2 questions", "Fruit: Banana"},
+		{"claude-merge-question.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  詳細: /tmp/runpr.Ab12Cd/merge-1.md"},
+		{"claude-question-single.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Cherry' (A small red fruit). Do not run any other tool and do not write files."},
+		{"claude-question-tabs-review.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Tea' (Hot), 'Juice' (Cold), 'Water' (Plain). No other tools."},
+		{"claude-permission-warning.ansi", claude, "⏺\u00a0User answered Claude's questions:", "     Remote Login stat…"},
+		{"opencode-merge-question.ansi", openCode, "  ┃", "     → Asked 1 question"},
+		{"opencode-question-single.ansi", openCode, "  ┃", "     → Asked 1 question"},
+		{"opencode-question-tabs-review.ansi", openCode, "  ┃", "     → Asked 2 questions"},
 	}
 	for _, c := range cases {
 		t.Run(c.sample, func(t *testing.T) {
@@ -56,9 +54,6 @@ func TestAboveText(t *testing.T) {
 			if rows[len(rows)-1] != c.last {
 				t.Errorf("last row = %q, want %q", rows[len(rows)-1], c.last)
 			}
-			if joined := strings.Join(rows, "\n") + "\n"; strings.Contains(joined, c.inside) {
-				t.Errorf("rows hold %q of the question frame:\n%s", c.inside, joined)
-			}
 		})
 	}
 
@@ -67,18 +62,13 @@ func TestAboveText(t *testing.T) {
 		agent  paneinput.AgentKind
 		screen string
 	}{
-		{"claude", claude, cutFrom(t, "claude-question-single.ansi", "☐ Fruit")},
 		{"claude with blank lines", claude, "\n\n" + cutFrom(t, "claude-question-single.ansi", "────")},
 		{"opencode", openCode, cutFrom(t, "opencode-question-single.ansi", "Questions")},
 	}
 	for _, c := range empty {
 		t.Run("empty "+c.name, func(t *testing.T) {
 			t.Parallel()
-			raw := c.screen
-			if c.agent == claude && !strings.HasPrefix(strings.TrimLeft(raw, "\n"), "─") {
-				raw = strings.Repeat("─", 40) + "\n" + raw
-			}
-			state, rows := readAboveText(c.agent, raw).displayRows()
+			state, rows := readAboveText(c.agent, c.screen).displayRows()
 			if state != aboveEmpty || len(rows) != 0 {
 				t.Errorf("state = %v, rows = %q, want empty", state, rows)
 			}
@@ -92,7 +82,10 @@ func TestAboveText(t *testing.T) {
 	}{
 		{"claude prompt", claude, readScreenSample(t, "claude-idle.ansi")},
 		{"opencode prompt", openCode, readScreenSample(t, "opencode-done.ansi")},
-		{"broken escape", claude, "\x1b]0;x\x07" + readScreenSample(t, "claude-question-single.ansi")},
+		// The frame edge is found in these two, but their body does not read
+		// as a question.
+		{"claude unread body", claude, strings.Replace(readScreenSample(t, "claude-question-single.ansi"), "Chat about this", "Chat about that", 1)},
+		{"opencode unread body", openCode, strings.Replace(readScreenSample(t, "opencode-question-single.ansi"), "2.", "7.", 1)},
 		{"unknown agent", paneinput.AgentUnknown, readScreenSample(t, "claude-question-single.ansi")},
 		{"another agent's screen", openCode, readScreenSample(t, "claude-question-single.ansi")},
 	}

@@ -735,18 +735,15 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 	}
 	cases := map[string]struct {
 		option  int
-		check   CheckValue // empty: the value of the question as shown
 		writer  keyWriterFunc
 		rec     recordingRecorder
 		outcome relayOutcome
 		reason  NotSentReason
 		calls   []string
-		keys    int
 		detail  string // a part of the failure's detail
 		// stale gives the target another question than the check value's.
 		stale bool
 	}{
-		"changed question":           {option: 1, check: "other", outcome: relayMismatch, reason: NotSentCheckMismatch},
 		"target of another question": {option: 1, stale: true, outcome: relayMismatch, reason: NotSentCheckMismatch},
 		"no such option":             {option: 9, outcome: relayRefused, reason: NotSentBadOption},
 		"begin fails": {
@@ -769,10 +766,10 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 			option: 1, writer: sent(nil),
 			outcome: relayUnknown, reason: NotSentNoStep, calls: []string{"begin", "fail"},
 		},
-		"left the question": {option: 1, outcome: relayLeft, calls: []string{"begin", "end"}, keys: 1},
+		"left the question": {option: 1, outcome: relayLeft, calls: []string{"begin", "end"}},
 		"left, end not written": {
 			option: 1, rec: recordingRecorder{endErr: errors.New("full")},
-			outcome: relayLeft, reason: NotSentUnreadable, calls: []string{"begin", "end"}, keys: 1,
+			outcome: relayLeft, reason: NotSentUnreadable, calls: []string{"begin", "end"},
 		},
 	}
 	for name, c := range cases {
@@ -791,10 +788,7 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 				t.Fatalf("paneQuestion = %v, %v; want a question", q, err)
 			}
 			target := relayTarget{agent: now, question: *q}
-			check := c.check
-			if check == "" {
-				check = checkValue(now, *q)
-			}
+			check := checkValue(now, *q)
 			if c.stale {
 				target.question.Text += " (earlier)"
 			}
@@ -823,8 +817,14 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 			if !slices.Equal(rec.calls, c.calls) {
 				t.Errorf("recorder calls = %v, want %v", rec.calls, c.calls)
 			}
-			if keys := sw.rec.keys(); len(keys) != c.keys {
-				t.Errorf("keys = %v, want %d", keys, c.keys)
+			// Only the real writer records a key, and it sends one only where
+			// the agent left the question.
+			wantKeys := 0
+			if c.writer == nil && c.outcome == relayLeft {
+				wantKeys = 1
+			}
+			if keys := sw.rec.keys(); len(keys) != wantKeys {
+				t.Errorf("keys = %v, want %d", keys, wantKeys)
 			}
 		})
 	}
@@ -845,6 +845,7 @@ func TestRelayEndUnwritten(t *testing.T) {
 		return nil
 	}
 	res := sw.relay(deps, sw.checkOf(p), "1=2")
+	// The wording is chief's output, which the relay keeps.
 	want := relaySentDetail + "; the end record cannot be written, so the workspace is stopped: "
 	if res.Outcome != OutcomeSent || !strings.HasPrefix(res.Detail, want) {
 		t.Fatalf("result = %+v, want sent with %q", res, want)

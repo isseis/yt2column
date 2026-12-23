@@ -25,7 +25,10 @@ var guardedTypes = map[string][]string{
 	// The status table chooses behavior by these declared values, so only
 	// the reader that declares them may make one.
 	"displayUnit": {"sanitizeUnits"},
-	"tabLabel":    {"parseTabList"},
+	// The text above a question is untrusted and shown only, so only its
+	// reader may make one.
+	"aboveText": {"readAboveText"},
+	"tabLabel":  {"parseTabList"},
 	// A main row is classified by the identification's declared kind, so only
 	// the identification may make one.
 	"mainTaskResult": {"identifyMainTask"},
@@ -319,22 +322,19 @@ func aboveTextViolations(fset *token.FileSet, files []*ast.File) []string {
 		reader := name == "screen_above.go"
 		view := strings.HasPrefix(name, "staff_view")
 		ast.Inspect(file, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.SelectorExpr:
-				s := info.Selections[n]
-				if s == nil || !isAboveText(s.Recv()) {
-					return true
-				}
-				if n.Sel.Name == "lines" && !reader {
-					out = append(out, "lines used at "+fset.Position(n.Pos()).String())
-				}
-				if n.Sel.Name == "displayRows" && !view {
-					out = append(out, "displayRows used at "+fset.Position(n.Pos()).String())
-				}
-			case *ast.CompositeLit:
-				if tv, ok := info.Types[n]; ok && isAboveText(tv.Type) && len(n.Elts) > 0 && !reader {
-					out = append(out, "aboveText built at "+fset.Position(n.Pos()).String())
-				}
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			s := info.Selections[sel]
+			if s == nil || !isAboveText(s.Recv()) {
+				return true
+			}
+			if sel.Sel.Name == "lines" && !reader {
+				out = append(out, "lines used at "+fset.Position(sel.Pos()).String())
+			}
+			if sel.Sel.Name == "displayRows" && !view {
+				out = append(out, "displayRows used at "+fset.Position(sel.Pos()).String())
 			}
 			return true
 		})
@@ -365,8 +365,6 @@ func (a aboveText) displayRows() []string { return a.lines }
 func leak(a aboveText) []string { return a.lines }
 
 func call(a *aboveText) []string { return a.displayRows() }
-
-func forge() aboveText { return aboveText{lines: nil} }
 `
 	const view = `package chief
 
@@ -383,8 +381,7 @@ func show(a aboveText) []string { return a.displayRows() }
 	}
 	got := aboveTextViolations(fset, sources)
 	slices.Sort(got)
-	if len(got) != 3 || !strings.HasPrefix(got[0], "aboveText built at other.go") ||
-		!strings.HasPrefix(got[1], "displayRows used at other.go") || !strings.HasPrefix(got[2], "lines used at other.go") {
-		t.Errorf("violations = %v, want the three of other.go", got)
+	if len(got) != 2 || !strings.HasPrefix(got[0], "displayRows used at other.go") || !strings.HasPrefix(got[1], "lines used at other.go") {
+		t.Errorf("violations = %v, want the two of other.go", got)
 	}
 }
