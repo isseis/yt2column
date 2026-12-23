@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-22 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -383,3 +383,7 @@ staff  PR #1395  runpr のワークフロー                              経過
 
 -   **staff（staff）:** workspace でワークフローを進め、手順ごとにワーカーへ依頼を送り、ワーカーの問いを人に中継するツール。人がシェルの pane で起動する `chief` の 1 回の長い呼び出しとして動く。
 -   **問いの中継（relay）:** ワーカーの 1 つを選ぶ問いを別の pane の人に示し、人が選んだ答えをワーカーの pane に送ること。ADR-0046 の「人の判断の中継」と同じ意味で使う。
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1464）
