@@ -278,15 +278,19 @@ func TestRunOutputDir(t *testing.T) {
 	if err := os.Symlink(both, link); err != nil {
 		t.Fatal(err)
 	}
-	for _, dirs := range [][2]string{{both, link}, {both, filepath.Join(both, "in")}, {filepath.Join(both, "in"), both}} {
+	in := filepath.Join(both, "in")
+	for _, dirs := range [][2]string{{both, link}, {both, in}, {in, both}, {in, in}, {in, filepath.Join(in, "in")}} {
 		f.out, f.work = dirs[0], dirs[1]
 		stops("out "+f.out+" and work "+f.work, ErrOutWrite)
-		if err := os.RemoveAll(filepath.Join(both, "in")); err != nil {
-			t.Fatal(err)
+		if left, err := os.ReadDir(both); err != nil || len(left) != 0 {
+			t.Errorf("out %s and work %s: a stopped run left %v, %v", f.out, f.work, left, err)
 		}
-		if got := fileNames(t, both); len(got) != 0 {
-			t.Errorf("a stopped run wrote %q", got)
-		}
+	}
+	// The second directory cannot be created: its parent does not exist.
+	f.out, f.work = in, filepath.Join(both, "missing", "work")
+	stops("a work directory without a parent", ErrOutWrite)
+	if left, err := os.ReadDir(both); err != nil || len(left) != 0 {
+		t.Errorf("a run stopped by its second directory left %v, %v", left, err)
 	}
 	f.out, f.work = out, work
 

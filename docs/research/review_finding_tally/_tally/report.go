@@ -501,12 +501,12 @@ const (
 // for the work lists, work.
 //
 // Contract: it changes nothing unless each directory is new, empty, or holds
-// only files run writes, and work is outside every work tree. It also stops,
-// though the directories may then exist, when one directory is inside the other
-// or is the same. The files get
-// their names only after all of them are written, so an earlier failure leaves
-// the earlier results as they were. A failure among the renames can mix the two,
-// and its error says so.
+// only files run writes, and work is outside every work tree. It also stops when
+// one directory is inside the other or is the same. When it stops, it leaves no
+// empty directory behind that it created: the next run would reject a directory
+// that holds one. The files get their names only after all of them are written,
+// so an earlier failure leaves the earlier results as they were. A failure among
+// the renames can mix the two, and its error says so.
 func writeResults(ctx context.Context, git gitClient, before func(writeStep, string) error, out, work string, files []resultFile) error {
 	if before == nil {
 		before = func(writeStep, string) error { return nil }
@@ -518,7 +518,8 @@ func writeResults(ctx context.Context, git gitClient, before func(writeStep, str
 	// The results are committed, so out may be inside a work tree.
 	dirs := []*resultDir{{path: out}, {path: work, trees: trees, work: true}}
 	defer func() {
-		for _, d := range dirs {
+		// The later directory can be inside the earlier one, never around it.
+		for _, d := range slices.Backward(dirs) {
 			d.close()
 		}
 	}()
@@ -563,6 +564,7 @@ type resultDir struct {
 	path    string
 	trees   []worktree // the work trees it must be outside
 	work    bool
+	created bool // open made it
 	root    *os.Root
 	pending []pendingFile
 }
@@ -625,10 +627,10 @@ func (d *resultDir) check(files []resultFile) error {
 // files an earlier run left.
 func (d *resultDir) open() error {
 	stop := &StopError{Rule: ErrOutWrite, File: d.path}
-	if _, err := createDir(d.path, d.trees); err != nil {
+	var err error
+	if d.created, err = createDir(d.path, d.trees); err != nil {
 		return err
 	}
-	var err error
 	if d.root, err = os.OpenRoot(d.path); err != nil {
 		return stop
 	}
@@ -661,13 +663,16 @@ func (d *resultDir) writeTemps(files []resultFile, before func(writeStep, string
 	return nil
 }
 
-// close removes the temporary files that got no name.
+// close removes the temporary files that got no name, and the directory if open
+// created it and it is empty.
 func (d *resultDir) close() {
-	if d.root == nil {
-		return
+	if d.root != nil {
+		for _, f := range d.pending {
+			_ = d.root.Remove(f.temp)
+		}
+		_ = d.root.Close()
 	}
-	for _, f := range d.pending {
-		_ = d.root.Remove(f.temp)
+	if d.created {
+		_ = os.Remove(d.path) // fails when it holds a file
 	}
-	_ = d.root.Close()
 }
