@@ -121,11 +121,10 @@ func parseOpenCodeScreen(raw string) Screen {
 	return openCodePrompt(lines)
 }
 
-// openCodeQuestion reads the question panel at the bottom of the screen. The
-// second result is false when the bottom is not a question footer; the
-// question is nil when the footer is there but the panel does not match.
-func openCodeQuestion(lines []screenLine) (*Question, bool) {
-	var contents []string
+// openCodeFooterLine returns the index of the question panel's footer line at
+// the bottom of the screen and the kind of question it declares, or false
+// when the bottom is not a question footer.
+func openCodeFooterLine(lines []screenLine) (at int, kind QuestionKind, review, ok bool) {
 	end := len(lines)
 	for end > 0 {
 		p, ok := asPanel(lines[end-1])
@@ -135,15 +134,13 @@ func openCodeQuestion(lines []screenLine) (*Question, bool) {
 		end--
 	}
 	if end == 0 {
-		return nil, false
+		return 0, QuestionUnknown, false, false
 	}
-	p, ok := asPanel(lines[end-1])
-	if !ok {
-		return nil, false
+	p, isPanel := asPanel(lines[end-1])
+	if !isPanel {
+		return 0, QuestionUnknown, false, false
 	}
 	footer, _ := panelContent(p)
-	var kind QuestionKind
-	review := false
 	switch footer {
 	case openCodeFooterSingle:
 		kind = QuestionSingle
@@ -154,27 +151,61 @@ func openCodeQuestion(lines []screenLine) (*Question, bool) {
 	case openCodeFooterReview:
 		kind, review = QuestionTabs, true
 	default:
-		return nil, false
+		return 0, QuestionUnknown, false, false
 	}
-	footerAt := end - 1
-	start := -1
+	return end - 1, kind, review, true
+}
+
+// openCodeQuestionsLine returns the index of the "Questions" line of the
+// panel whose footer is at footerAt, or -1 when the lines between them are
+// not all panel lines.
+func openCodeQuestionsLine(lines []screenLine, footerAt int) int {
 	for i := footerAt - 1; i >= 0; i-- {
 		p, ok := asPanel(lines[i])
 		if !ok {
-			return nil, true
+			return -1
 		}
 		c, ok := panelContent(p)
 		if !ok {
-			return nil, true
+			return -1
 		}
 		if c == openCodeQuestions {
-			start = i
-			break
+			return i
 		}
 	}
+	return -1
+}
+
+// openCodeQuestionTop returns the index of the first line of the question
+// panel, the run of panel lines that holds its "Questions" line, or -1.
+func openCodeQuestionTop(lines []screenLine) int {
+	footerAt, _, _, ok := openCodeFooterLine(lines)
+	if !ok {
+		return -1
+	}
+	top := openCodeQuestionsLine(lines, footerAt)
+	for top > 0 {
+		if _, ok := asPanel(lines[top-1]); !ok {
+			break
+		}
+		top--
+	}
+	return top
+}
+
+// openCodeQuestion reads the question panel at the bottom of the screen. The
+// second result is false when the bottom is not a question footer; the
+// question is nil when the footer is there but the panel does not match.
+func openCodeQuestion(lines []screenLine) (*Question, bool) {
+	footerAt, kind, review, ok := openCodeFooterLine(lines)
+	if !ok {
+		return nil, false
+	}
+	start := openCodeQuestionsLine(lines, footerAt)
 	if start < 0 {
 		return nil, true
 	}
+	var contents []string
 	var panels []panelLine
 	for _, l := range lines[start+1 : footerAt] {
 		p, _ := asPanel(l)

@@ -141,26 +141,7 @@ func constructionViolations(t *testing.T, fset *token.FileSet, files []*ast.File
 // guarded type outside its constructor.
 func TestGuardedTypesAreBuiltOnlyByTheirConstructors(t *testing.T) {
 	t.Parallel()
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	var files []*ast.File
-	for _, e := range entries {
-		name := e.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(fset, filepath.Join(".", name), nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, file)
-	}
-	if len(files) == 0 {
-		t.Fatal("no source files read")
-	}
+	fset, files := parsePackageSources(t)
 	for _, v := range constructionViolations(t, fset, files) {
 		t.Errorf("%s", v)
 	}
@@ -289,5 +270,121 @@ func (holder) viaMethod() CommitID { return CommitID{hex: "x"} }
 	}
 	if slices.ContainsFunc(got, func(v string) bool { return strings.Contains(v, "built in ParseCommitID at") }) {
 		t.Errorf("the parser itself is reported: %v", got)
+	}
+}
+
+// parsePackageSources parses the files of this package that are not tests.
+func parsePackageSources(t *testing.T) (*token.FileSet, []*ast.File) {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, filepath.Join(".", name), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	if len(files) == 0 {
+		t.Fatal("no source files read")
+	}
+	return fset, files
+}
+
+// aboveTextViolations returns every use of aboveText's lines outside
+// screen_above.go, and every call of displayRows outside the view's files
+// (staff_view*.go).
+func aboveTextViolations(fset *token.FileSet, files []*ast.File) []string {
+	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}
+	conf := types.Config{Importer: emptyImporter{}, Error: func(error) {}}
+	_, _ = conf.Check("chief", fset, files, info)
+	isAboveText := func(typ types.Type) bool {
+		if ptr, ok := typ.(*types.Pointer); ok {
+			typ = ptr.Elem()
+		}
+		named, ok := typ.(*types.Named)
+		return ok && named.Obj().Name() == "aboveText"
+	}
+	var out []string
+	for _, file := range files {
+		name := filepath.Base(fset.Position(file.Pos()).Filename)
+		reader := name == "screen_above.go"
+		view := strings.HasPrefix(name, "staff_view")
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				s := info.Selections[n]
+				if s == nil || !isAboveText(s.Recv()) {
+					return true
+				}
+				if n.Sel.Name == "lines" && !reader {
+					out = append(out, "lines used at "+fset.Position(n.Pos()).String())
+				}
+				if n.Sel.Name == "displayRows" && !view {
+					out = append(out, "displayRows used at "+fset.Position(n.Pos()).String())
+				}
+			case *ast.CompositeLit:
+				if tv, ok := info.Types[n]; ok && isAboveText(tv.Type) && len(n.Elts) > 0 && !reader {
+					out = append(out, "aboveText built at "+fset.Position(n.Pos()).String())
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// TestAboveTextIsReadOnlyByTheView reads the package's source and finds no
+// use of the text above a question's lines outside its reader, and no call of
+// displayRows outside the view.
+func TestAboveTextIsReadOnlyByTheView(t *testing.T) {
+	t.Parallel()
+	fset, files := parsePackageSources(t)
+	for _, v := range aboveTextViolations(fset, files) {
+		t.Errorf("%s", v)
+	}
+
+	// The check itself finds each way of breaking it, so it cannot pass
+	// because it reads nothing.
+	const above = `package chief
+
+type aboveText struct{ lines []string }
+
+func (a aboveText) displayRows() []string { return a.lines }
+`
+	const other = `package chief
+
+func leak(a aboveText) []string { return a.lines }
+
+func call(a *aboveText) []string { return a.displayRows() }
+
+func forge() aboveText { return aboveText{lines: nil} }
+`
+	const view = `package chief
+
+func show(a aboveText) []string { return a.displayRows() }
+`
+	fset = token.NewFileSet()
+	var sources []*ast.File
+	for name, src := range map[string]string{"screen_above.go": above, "other.go": other, "staff_view.go": view} {
+		file, err := parser.ParseFile(fset, name, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, file)
+	}
+	got := aboveTextViolations(fset, sources)
+	slices.Sort(got)
+	if len(got) != 3 || !strings.HasPrefix(got[0], "aboveText built at other.go") ||
+		!strings.HasPrefix(got[1], "displayRows used at other.go") || !strings.HasPrefix(got[2], "lines used at other.go") {
+		t.Errorf("violations = %v, want the three of other.go", got)
 	}
 }

@@ -156,6 +156,35 @@ func boxTopBefore(lines []screenLine, bottom int) int {
 	return -1
 }
 
+// claudeWidgetTop returns the index of the rule that opens a one-question
+// widget, or -1.
+func claudeWidgetTop(lines []screenLine) int {
+	return lastRuleBefore(lines, len(lines)-claudeWidgetTail)
+}
+
+// claudeReviewTop returns the index of the rule that opens the review page of
+// a tabbed question, or -1.
+func claudeReviewTop(lines []screenLine) int {
+	return lastRuleBefore(lines, len(lines)-claudeReviewTail)
+}
+
+// claudeQuestionTop returns the index of the rule that opens the question
+// widget at the bottom of lines, or -1. It chooses the widget by its last
+// line, as parseClaudeScreen does.
+func claudeQuestionTop(lines []screenLine) int {
+	switch lines[len(lines)-1].text {
+	case claudeFooterSingle, claudeFooterTabs:
+		return claudeWidgetTop(lines)
+	case claudeFooterPermission:
+		if f, ok := claudePermissionFrame(lines); ok {
+			return f.top
+		}
+		return -1
+	default:
+		return claudeReviewTop(lines)
+	}
+}
+
 // nonBlank returns the lines of a widget without its blank spacer lines.
 func nonBlank(lines []screenLine) []screenLine {
 	out := make([]screenLine, 0, len(lines))
@@ -214,7 +243,7 @@ func claudeWidgetBody(lines []screenLine) (claudeWidget, bool) {
 	if !ok || chat.label != claudeChat {
 		return claudeWidget{}, false
 	}
-	top := lastRuleBefore(lines, start)
+	top := claudeWidgetTop(lines)
 	if top < 0 {
 		return claudeWidget{}, false
 	}
@@ -360,7 +389,7 @@ func claudeTabsReview(lines []screenLine) *Question {
 		tail[0].text != claudeReviewAsk || tail[1].text != "" {
 		return nil
 	}
-	top := lastRuleBefore(lines, start)
+	top := claudeReviewTop(lines)
 	if top < 0 {
 		return nil
 	}
@@ -382,14 +411,20 @@ func claudeTabsReview(lines []screenLine) *Question {
 	}
 }
 
-// claudePermission reads a permission prompt: from a rule, a tool header and
-// its details (blank lines among them), the proceed line, numbered options indented by one space
-// (a long label wrapped onto lines indented to its column), a blank line,
-// and the footer.
-func claudePermission(lines []screenLine) *Question {
+// claudePermissionBounds is where the parts of a permission prompt are: the
+// rule that opens it, the first option line, and the line after the last.
+type claudePermissionBounds struct {
+	top, first, end int
+}
+
+// claudePermissionFrame finds the bounds of a permission prompt at the bottom
+// of lines: numbered options (with the wrapped lines of long labels) above a
+// blank line and the footer, the proceed line above them, and the rule above
+// that.
+func claudePermissionFrame(lines []screenLine) (claudePermissionBounds, bool) {
 	end := len(lines) - claudePermissionTail
 	if end < 1 || lines[end].text != "" {
-		return nil
+		return claudePermissionBounds{}, false
 	}
 	first := end
 	for first > 0 {
@@ -400,12 +435,25 @@ func claudePermission(lines []screenLine) *Question {
 		first--
 	}
 	if first == end || first == 0 || lines[first-1].text != claudeProceed {
-		return nil
+		return claudePermissionBounds{}, false
 	}
 	top := lastRuleBefore(lines, first-1)
 	if top < 0 {
+		return claudePermissionBounds{}, false
+	}
+	return claudePermissionBounds{top: top, first: first, end: end}, true
+}
+
+// claudePermission reads a permission prompt: from a rule, a tool header and
+// its details (blank lines among them), the proceed line, numbered options indented by one space
+// (a long label wrapped onto lines indented to its column), a blank line,
+// and the footer.
+func claudePermission(lines []screenLine) *Question {
+	f, ok := claudePermissionFrame(lines)
+	if !ok {
 		return nil
 	}
+	top, first, end := f.top, f.first, f.end
 	q := &Question{Kind: QuestionPermission, Relay: RelayBlockPermission}
 	var text []string
 	for _, l := range lines[top+1 : first] {
