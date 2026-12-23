@@ -100,7 +100,7 @@ n/a counts the findings known only from a count.
 | leak table | 0 | 0 |
 | total | 1 | 1 |
 
-The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR, and may repeat a finding counted in another row. They are lower bounds: the severity of a review thread is known only from the judgment table.
+The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR, and may repeat a finding counted in another row. A row of the leak table without a severity is not counted. Apart from such repeats, the counts are lower bounds: the severity of a review thread is known only from the judgment table.
 
 ## Findings an earlier review had found
 
@@ -212,7 +212,7 @@ The side is that of the leaked PR, from the role of its cross-check before it wa
 | fix-pr | 0 | 0 |
 | b-finding | 0 | 0 |
 
-checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. A pair of PRs both traces give is counted once for each.
+checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. Findings of one PR that point to the same leaked PR give one candidate. A pair of PRs both traces give is counted once for each.
 
 Rows of the leak table judged not a leak: 1.
 

@@ -523,7 +523,7 @@ func lateLightSection(tallies []prTally, leaks []leakRow) string {
 	}
 	rows = append(rows, []string{"total", strconv.Itoa(total[KindB]), strconv.Itoa(total[KindC])})
 	return section("Late findings on light-side PRs", table([]string{"source", string(KindB), string(KindC)}, rows),
-		"The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR, and may repeat a finding counted in another row. They are lower bounds: the severity of a review thread is known only from the judgment table.")
+		"The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR, and may repeat a finding counted in another row. A row of the leak table without a severity is not counted. Apart from such repeats, the counts are lower bounds: the severity of a review thread is known only from the judgment table.")
 }
 
 func earlierSection(tallies []prTally) string {
@@ -750,7 +750,7 @@ func leakSection(tallies []prTally, leaks leakReport) string {
 	return section("Leaks", table([]string{"side", "route", string(JudgedA), string(JudgedB), string(JudgedC), "total"}, rows),
 		"The side is that of the leaked PR, from the role of its cross-check before it was created. neither: no role, not a task PR, or a PR outside the fetched period.",
 	) + "\n" + section("Leak candidates", table([]string{"trace", "checked", "unchecked"}, candidateRows),
-		"checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. A pair of PRs both traces give is counted once for each.",
+		"checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. Findings of one PR that point to the same leaked PR give one candidate. A pair of PRs both traces give is counted once for each.",
 		"Rows of the leak table judged not a leak: "+strconv.Itoa(notLeak)+".",
 	)
 }

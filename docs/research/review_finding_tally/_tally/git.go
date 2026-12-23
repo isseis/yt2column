@@ -351,6 +351,8 @@ var blameHeader = regexp.MustCompile(`^([0-9a-f]{40}) \d+ \d+(?: \d+)?$`)
 // blame returns the commits that last changed the lines of ranges of path in
 // rev, without repeats.
 func (g gitClient) blame(ctx context.Context, rev, path string, ranges []lineRange) (map[string]struct{}, error) {
+	// The empty --ignore-revs-file clears the configured revisions, but git
+	// still opens the configured file, and stops when it is missing.
 	args := []string{"blame", "--porcelain", "--no-textconv", "--ignore-revs-file=", "--indent-heuristic", "--diff-algorithm=myers"}
 	want := 0
 	for _, r := range ranges {
