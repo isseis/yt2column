@@ -102,8 +102,8 @@
 -   **変更対象ファイル:** `docs/tasks/0173_claude_question_screen/_checks/screen_samples_diff.sh`、本計画書（記録だけ）
 -   **作業内容:**
     -   [x] AC-10 の差分を確かめるスクリプトを §7 の「一時スクリプトの記録」のとおりに書き、コミットする。壊し確認をした後、PR のブランチで実行し、結果を §7 に記録する。
-    -   [ ] `make fmt`、`make test`、`make lint`、`make deadcode` を走らせ、すべて通ることを確かめる。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] `make fmt`、`make test`、`make lint`、`make deadcode` を走らせ、すべて通ることを確かめる。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** スクリプトが成功した記録があり、4 つのコマンドが通る。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
@@ -142,7 +142,7 @@
 -   [x] ステップ 1-2: 読み取りとテスト
 -   [x] ステップ 1-3: プロトコル番号と文書
 -   [ ] ステップ 1-4: 実地の確認
--   [ ] ステップ 1-5: グリーンゲートと記録
+-   [x] ステップ 1-5: グリーンゲートと記録
 -   [ ] PR を作成した
 -   [ ] PR がマージされた
 
@@ -178,13 +178,13 @@
 | 確認「期待する読み取り」 | `internal/chief/screen_test.go` の期待する読み取りの表と、表が参照する共通の値の差分が、`02_architecture.md` §3.6 のサンプルの項目と、その項目だけが使う値に限られる。`gofmt` の桁ぞろえによる空白の違いは除く |
 | 実行の予定 | PR を開く前に 1 回、`/runplan` を実行するエージェントが行う |
 | 壊し確認の記録 | `3c6f4340495f8fd6dead59040579374e5f67efd5` の内容で確かめた。比べるコミットは、壊した作業ツリーから `git stash create` で作り、引数で渡した。サンプルのファイル: `opencode-merge-question.ansi` に行を足すと失敗（終了コード 1）、`claude-permission.ansi` を消すと失敗（1）。期待する読み取り: `opencode-question-tabs-review.ansi` の期待する問いの文を変えると失敗（1）、共通の値 `mergeLabels` を変えると失敗（1） |
-| 実行の記録 | PR を開く前: `3c6f4340495f8fd6dead59040579374e5f67efd5` の内容で成功。出力と 2 つのコミット ID は下の「AC-10 の `diff` 検証の結果」にある |
+| 実行の記録 | PR を開く前: `38180b8bea20f0bfa35af4d764ddd33e0c293c30` の内容で成功（テストの表を変えたので走らせ直した。スクリプトは変えていない）。出力と 2 つのコミット ID は下の「AC-10 の `diff` 検証の結果」にある |
 
 **AC-10 の `diff` 検証の結果:**
 
 ```text
 merge-base: c9a95f8cfcd7f3f5674466e60cfd18372380b67a
-compared commit: 3c6f4340495f8fd6dead59040579374e5f67efd5
+compared commit: 38180b8bea20f0bfa35af4d764ddd33e0c293c30
 OK: sample files
 OK: expected readings
 ```
