@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -158,3 +158,7 @@ N/A。画面を読み、照合値を確かめ、キーを送る流れは変わ�
 ## 9. 将来の拡張性 (Future Extensibility)
 
 N/A。画面の形が変わったときの手順は要件定義書 §4.5 のとおりで、そのための仕組みは作らない。
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1481）

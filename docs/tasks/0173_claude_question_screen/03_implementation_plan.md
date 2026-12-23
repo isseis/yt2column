@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -206,3 +206,7 @@
 3.  別の worktree と workspace で `/runplan 0173` を実行する。
 4.  実装の PR のマージの後、人が `main` を更新し、`make install-chief` で chief を入れ直す。
 5.  #1396 の PR-6 を再開する。
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1481）

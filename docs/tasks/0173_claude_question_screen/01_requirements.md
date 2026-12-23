@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -167,3 +167,7 @@ Claude Code の版が上がって問いの形が変わったときは、サン�
 -   **選択の位置:** 選択肢の並びの中で、印（`❯`）が付いている行。
 -   **確かめのページ:** タブのある問いの最後のページ。答えの一覧と `Submit answers`・`Cancel` を示す。
 -   **採取用の pane:** サンプルを採るために人が用意する、使い捨ての workspace の pane。
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1481）
