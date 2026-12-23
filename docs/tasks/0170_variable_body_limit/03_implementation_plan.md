@@ -364,12 +364,12 @@ AC-05 の比較の出力と、比べた 2 つのコミット ID は、`/runplan`
 **PR-1 の比較（AC-05）**
 
 -   変更前のコミット（PR-1 の merge-base）: `c6d83e28176f360939eaab19fe4ec35de7a2c34a`
--   比べたコミット: `8323bfcb0d698c75267f6b0a998a2ad475c27843`
+-   比べたコミット: `7e2147a6831b415b7b914f8d3a213e811efca1b5`
 
 ```text
-full: system 20501 bytes, user 2374 bytes
 no channel or description: system 20501 bytes, user 2356 bytes
 14000 characters: system 20501 bytes, user 16335 bytes
+full: system 20501 bytes, user 2374 bytes
 PASS: the prompts match
 ```
 
@@ -392,7 +392,7 @@ PASS: the prompts match
     | `system_prompt_equal` | `prompts/system.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
     | `user_prompt_equal` | `prompts/user.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
 
--   **実行の記録:** PR-1 の作成の前の実行は、`8323bfcb0d698c75267f6b0a998a2ad475c27843` の内容で一致した。出力と 2 つのコミット ID は 7.1 の表の下にある。
+-   **実行の記録:** PR-1 の作成の前の実行は、`7e2147a6831b415b7b914f8d3a213e811efca1b5` の内容で一致した。壊し確認の後の変更は、コメントと文書だけで、スクリプトは変えていない。出力と 2 つのコミット ID は 7.1 の表の下にある。
 
 **`_checks/transcript_tier/`**（`run.sh` と `tier_test.go`）
 
