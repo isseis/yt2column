@@ -82,19 +82,19 @@
 
 -   **変更対象ファイル:** `internal/chief/testdata/transcript/claude-answer-relayed.jsonl`、`internal/chief/testdata/README.md`、`internal/chief/transcript_test.go`、`internal/chief/screen_test.go`、本計画書（記録）
 -   **作業内容:**
-    -   [ ] ステップ 1-1〜1-3 をコミットし、`make test` と `make lint` が通ることを確かめる。
-    -   [ ] 人に次の操作を頼んで待つ。
+    -   [x] ステップ 1-1〜1-3 をコミットし、`make test` と `make lint` が通ることを確かめる。
+    -   [x] 人に次の操作を頼んで待つ。
         1.  動いている `/chief` と `/staff` を止める。`/chief` のセッションは、`/clear` するか Claude Code を終了して終える。セッションが残っていると、ほかの pane の `/chief` は `lock_held` で拒まれるためである。
         2.  この worktree で `make install-chief` を実行する。
         3.  採取用の pane に、1 つを選ぶ問いを出させ、そのままにする。選択肢が薄い色で描かれていても待たない。
-    -   [ ] 採取用の pane の中継の前の画面を読み、初めの選択の位置と、選択肢の描かれ方（薄い色か普通の色か）を記録する。読んだ時点の描かれ方であり、キーを送る瞬間のものとは限らないので、薄い色の間のキーが受け取られるかどうかの根拠にはしない。
-    -   [ ] 人に次の操作を頼んで待つ。
+    -   [x] 採取用の pane の中継の前の画面を読み、初めの選択の位置と、選択肢の描かれ方（薄い色か普通の色か）を記録する。読んだ時点の描かれ方であり、キーを送る瞬間のものとは限らないので、薄い色の間のキーが受け取られるかどうかの根拠にはしない。
+    -   [x] 人に次の操作を頼んで待つ。
         1.  `/runplan` を実行している workspace に Claude Code の pane をもう 1 つ開き、そこで `/chief once` を実行し、選択の位置にない選択肢を選んで中継する。chief の workspace をタスクの workspace と分ける規則（chief 利用ガイドの 1 章）の、この確認のときだけの例外とする。
-    -   [ ] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。
+    -   [x] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。
     -   [ ] 確かめた後、`/chief once` を実行した pane を人に閉じてもらう。残すと、chief のロックが残り、この workspace への送信も `pane_ambiguous` で止まるためである。
-    -   [ ] 問いの呼び出しと答えの 2 行をサンプルとして置き、`02_architecture.md` §3.7 の規則で項目を削って値を置き換え、README に採り方を書く。`claude-answer-select.jsonl` とのメンバーの違いも、削った項目を除いて README に書く。
-    -   [ ] サンプルを 2 つのテストの表に足し、人の入力を含まないと読まれることを確かめる（AC-13）。人の入力と読むときは、止まって人に相談する。
-    -   [ ] §7 の「実地の確認の記録」を埋める。この後にマージまでの間で `02_architecture.md` §7.2 のコードの処理が変わったときは、人が chief を入れ直して中継からやり直し、記録を書き直す。PR を開いた後の修正でも分かるように、この条件を PR の説明にも書く。
+    -   [x] 問いの呼び出しと答えの 2 行をサンプルとして置き、`02_architecture.md` §3.7 の規則で項目を削って値を置き換え、README に採り方を書く。`claude-answer-select.jsonl` とのメンバーの違いも、削った項目を除いて README に書く。
+    -   [x] サンプルを 2 つのテストの表に足し、人の入力を含まないと読まれることを確かめる（AC-13）。人の入力と読むときは、止まって人に相談する。
+    -   [x] §7 の「実地の確認の記録」を埋める。この後にマージまでの間で `02_architecture.md` §7.2 のコードの処理が変わったときは、人が chief を入れ直して中継からやり直し、記録を書き直す。PR を開いた後の修正でも分かるように、この条件を PR の説明にも書く。
 -   **完了条件:** 記録とサンプルがあり、テストが通る。
 
 #### ステップ 1-5: グリーンゲートと記録
@@ -189,17 +189,17 @@ OK: sample files
 OK: expected readings
 ```
 
-**実地の確認の記録:** ステップ 1-4 で埋める。
+**実地の確認の記録:** ステップ 1-4 で埋めた。中継の前に 2 回、`chief relay` が走る前に問いが pane で回答または拒否されたので、やり直した。下の記録は、中継が実行された回のものである。
 
 | 項目 | 記録 |
 |---|---|
-| 実施日 | |
-| chief を入れたコミット | |
-| Claude Code と Herdr の版 | |
-| 初めの選択の位置と、選んだ選択肢 | |
-| 中継の前に画面を読んだ時点の、選択肢の描かれ方（薄い色か普通の色か） | |
-| chief が示した結果 | |
-| transcript の答え | |
+| 実施日 | 2026-12-24（JST） |
+| chief を入れたコミット | `577dd26b4`（利用者が `make install-chief` を実行） |
+| Claude Code と Herdr の版 | Claude Code 2.1.357、Herdr 0.9.1 |
+| 初めの選択の位置と、選んだ選択肢 | 初めの位置は `1. Apple`、選んだのは `2. Banana`。初めの位置は、同じ依頼で出した 1 回目の問いを中継の前に読んだ画面による（中継した回の画面は、中継の前に読んでいない） |
+| 中継の前に画面を読んだ時点の、選択肢の描かれ方（薄い色か普通の色か） | 薄い色（すべての選択肢が `ESC[38;5;8m`）。上と同じく 1 回目の問いの画面である |
+| chief が示した結果 | `sent`。入力は `2. Banana`、`detail` は `the key of the option was pressed and the agent left the question; an answer given in the pane at the same moment would look the same` |
+| transcript の答え | `"Which fruit do you prefer?"="Banana"`、`annotations` は空（`transcript/claude-answer-relayed.jsonl`） |
 
 ## 8. 完了基準 (Success Criteria)
 

@@ -1027,6 +1027,7 @@ func TestReadRunningCommand(t *testing.T) {
 		"claude-answer-permission-accept.jsonl":     noTaskEmpty,
 		"claude-answer-reject-plain-bash.jsonl":     noTaskEmpty,
 		"claude-answer-reject-plain-question.jsonl": noTaskEmpty,
+		"claude-answer-relayed.jsonl":               noTaskEmpty,
 		"claude-answer-reject-text-bash.jsonl":      noTaskEmpty,
 		"claude-answer-reject-text-question.jsonl":  noTaskEmpty,
 		"claude-answer-select.jsonl":                noTaskEmpty,

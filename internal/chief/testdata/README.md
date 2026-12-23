@@ -255,3 +255,15 @@ CI のジョブのない PR は、採った時点のこのリポジトリにな�
 | `transcript/claude-answer-reject-plain-question.jsonl` | AskUserQuestion の文のない拒否（Esc、2.1.334）。Bash の文のない拒否と同じ形 |
 | `transcript/claude-answer-reject-text-bash.jsonl` | 権限の文のある拒否（Bash、2.1.337）。`permissionDecision` が `reject`・`user_reject`、`userFeedback` と `holdsPersonsWords: true` を持つ |
 | `transcript/claude-answer-reject-text-question.jsonl` | AskUserQuestion の文のある拒否（`Chat about this`、2.1.336）。Bash の文のある拒否と同じ形 |
+
+### タスク 0173 の中継した答えの transcript
+
+タスク 0173 の実地の確認（実装計画書のステップ 1-4）で、2026-12-24（JST）に、Claude Code 2.1.357、モデル Haiku 5.5 の採取用の pane のセッションから、問いの呼び出しと答えの 2 行を採った。`chief relay` が `2. Banana` を送った答えである。
+
+-   **削った項目。** 上の「タスク 0149 の effort と質問・権限の答えの transcript」の「削った項目」と同じものを削った。
+-   **置き換え。** ホームのパスは上の「置き換えたもの」の表のとおりに置き換えた。UUID の通し番号は `401` から使い、`toolu_`・`msg_`・`req_` の ID は 24 桁の通し番号 `401` に置き換えた。同じ値は同じ値に置き換えた。
+-   **`claude-answer-select.jsonl` とのメンバーの違い。** 削った項目を除くと、呼び出しの行は `attributionSkill` を持たず（スキルから出していないため）、答えの行は `toolResultParts` を持つ。`message` と `toolUseResult` のメンバーは同じである。
+
+| ファイル | 中身 |
+|---|---|
+| `transcript/claude-answer-relayed.jsonl` | chief が中継した AskUserQuestion の選択の答え（2.1.357）。`answers` の値が宣言した `label` と一致し、`annotations` は空 |
