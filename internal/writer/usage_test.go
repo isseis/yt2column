@@ -122,7 +122,7 @@ func TestWriteRunUsagePerStage(t *testing.T) {
 	t.Run("an over-limit body after review keeps both usages and warns", func(t *testing.T) {
 		// The final length check does not fail the run, so the article
 		// carries the generation and review usage and the warning together.
-		longer := markShortBody + strings.Repeat("a", maxBodyChars)
+		longer := markShortBody + strings.Repeat("a", firstTier.maxBodyChars)
 		gen := newStepClient(t, stepResult(generationResponse(markGenBody, genUsage)))
 		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
 			Text:  reviewResponse(replaceItem(markGenBody, longer, "meaning_change", markRevisionEvidence)),
@@ -140,7 +140,7 @@ func TestWriteRunUsagePerStage(t *testing.T) {
 		if a.RunUsage != want {
 			t.Errorf("RunUsage = %+v, want %+v", a.RunUsage, want)
 		}
-		requireLengthWarning(t, a)
+		requireLengthWarning(t, a, firstTier.maxBodyChars)
 	})
 }
 

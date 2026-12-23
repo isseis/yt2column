@@ -143,8 +143,8 @@ func TestWriteBodyLength(t *testing.T) {
 		body        string
 		wantShorten bool
 	}{
-		{"at the limit", "x\n" + strings.Repeat("a", maxBodyChars-1), false},
-		{"one over the limit", "x\n" + strings.Repeat("a", maxBodyChars), true},
+		{"at the limit", "x\n" + strings.Repeat("a", firstTier.maxBodyChars-1), false},
+		{"one over the limit", "x\n" + strings.Repeat("a", firstTier.maxBodyChars), true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -184,7 +184,7 @@ func TestShortenPrompt(t *testing.T) {
 		t.Fatalf("Write error = %v, want nil", err)
 	}
 	prompt := gen.Calls[1].Request.SystemPrompt + gen.Calls[1].Request.UserPrompt
-	for _, want := range []string{markGenTitle, markGenBody, strconv.Itoa(targetBodyChars), strconv.Itoa(maxBodyChars)} {
+	for _, want := range []string{markGenTitle, markGenBody, strconv.Itoa(firstTier.targetBodyChars), strconv.Itoa(firstTier.maxBodyChars)} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("shorten prompt does not contain %q", want)
 		}
@@ -288,7 +288,7 @@ func articleBodyPart(a Article) string {
 
 // requireLengthWarning checks that a carries a warning for its own body and
 // the limit, not for any other text.
-func requireLengthWarning(t *testing.T, a Article) {
+func requireLengthWarning(t *testing.T, a Article, limit int) {
 	t.Helper()
 	w := a.LengthWarning
 	if !w.Present() {
@@ -297,11 +297,11 @@ func requireLengthWarning(t *testing.T, a Article) {
 	if want := bodyChars(articleBodyPart(a)); w.BodyChars() != want {
 		t.Errorf("LengthWarning.BodyChars = %d, want the article body's %d", w.BodyChars(), want)
 	}
-	if w.BodyChars() <= maxBodyChars {
-		t.Errorf("LengthWarning.BodyChars = %d, want more than %d", w.BodyChars(), maxBodyChars)
+	if w.BodyChars() <= limit {
+		t.Errorf("LengthWarning.BodyChars = %d, want more than %d", w.BodyChars(), limit)
 	}
-	if w.Limit() != 4000 {
-		t.Errorf("LengthWarning.Limit = %d, want 4000", w.Limit())
+	if w.Limit() != limit {
+		t.Errorf("LengthWarning.Limit = %d, want %d", w.Limit(), limit)
 	}
 }
 
@@ -313,7 +313,7 @@ func requireNoLengthWarning(t *testing.T, a Article) {
 }
 
 func TestWriteLengthWarning(t *testing.T) {
-	longer := markShortBody + strings.Repeat("a", maxBodyChars)
+	longer := markShortBody + strings.Repeat("a", firstTier.maxBodyChars)
 
 	t.Run("shorten result over the limit goes on to review", func(t *testing.T) {
 		gen := newStepClient(t,
@@ -327,7 +327,7 @@ func TestWriteLengthWarning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Write error = %v, want nil", err)
 		}
-		requireLengthWarning(t, a)
+		requireLengthWarning(t, a, firstTier.maxBodyChars)
 		if len(gen.Calls) != 2 {
 			t.Errorf("generation client called %d times, want 2 (generation and one shorten)", len(gen.Calls))
 		}
@@ -348,7 +348,7 @@ func TestWriteLengthWarning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Write error = %v, want nil", err)
 		}
-		requireLengthWarning(t, a)
+		requireLengthWarning(t, a, firstTier.maxBodyChars)
 	})
 
 	t.Run("review lengthens the body with shorten disabled", func(t *testing.T) {
@@ -363,7 +363,7 @@ func TestWriteLengthWarning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Write error = %v, want nil", err)
 		}
-		requireLengthWarning(t, a)
+		requireLengthWarning(t, a, firstTier.maxBodyChars)
 	})
 
 	t.Run("no shorten and no review still checks", func(t *testing.T) {
@@ -374,7 +374,7 @@ func TestWriteLengthWarning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Write error = %v, want nil", err)
 		}
-		requireLengthWarning(t, a)
+		requireLengthWarning(t, a, firstTier.maxBodyChars)
 		if len(gen.Calls) != 1 {
 			t.Errorf("generation client called %d times, want 1 (no shorten)", len(gen.Calls))
 		}
@@ -401,7 +401,7 @@ func TestWriteLengthWarning(t *testing.T) {
 	t.Run("shorten result longer than the original is used", func(t *testing.T) {
 		// The shorten response is longer than the 4,001-character original and
 		// is still over the limit; review must receive it, not the original.
-		lengthened := markShortBody + strings.Repeat("a", maxBodyChars+500)
+		lengthened := markShortBody + strings.Repeat("a", firstTier.maxBodyChars+500)
 		gen := newStepClient(t,
 			stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
 			stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, lengthened), Model: markShortenModel}),
@@ -413,7 +413,7 @@ func TestWriteLengthWarning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Write error = %v, want nil", err)
 		}
-		requireLengthWarning(t, a)
+		requireLengthWarning(t, a, firstTier.maxBodyChars)
 		if len(review.Calls) != 1 || !strings.Contains(review.Calls[0].Request.UserPrompt, lengthened) {
 			t.Errorf("review prompt does not hold the lengthened shorten body")
 		}

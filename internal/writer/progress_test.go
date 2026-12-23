@@ -144,7 +144,7 @@ func TestWriteWithProgressOrder(t *testing.T) {
 			build: func(t *testing.T) ProgressWriter {
 				gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, markGenBody), Model: markOutModel}))
 				review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
-					Text:  reviewResponse(replaceItem(markGenBody, markShortBody+strings.Repeat("a", maxBodyChars), "meaning_change", markRevisionEvidence)),
+					Text:  reviewResponse(replaceItem(markGenBody, markShortBody+strings.Repeat("a", firstTier.maxBodyChars), "meaning_change", markRevisionEvidence)),
 					Model: markReviewModel,
 				}}
 				opts := withStepsEnabled(review)
@@ -183,8 +183,8 @@ func TestWriteWithProgressOrder(t *testing.T) {
 func TestWriteWithProgressShortenBoundary(t *testing.T) {
 	// The body part carries a line feed, which bodyChars does not count, so
 	// only the counted length decides the branch, as in TestWriteBodyLength.
-	atLimit := "x\n" + strings.Repeat("a", maxBodyChars-1)
-	overLimit := "x\n" + strings.Repeat("a", maxBodyChars)
+	atLimit := "x\n" + strings.Repeat("a", firstTier.maxBodyChars-1)
+	overLimit := "x\n" + strings.Repeat("a", firstTier.maxBodyChars)
 	requireProgress(t, []progressCase{
 		{
 			name:  "at the limit",

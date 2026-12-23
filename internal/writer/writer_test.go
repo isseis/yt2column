@@ -247,7 +247,7 @@ func TestDefaultStepTemplatesEmbedAllValues(t *testing.T) {
 	}
 
 	shortenPrompt := gen.Calls[1].Request.SystemPrompt + gen.Calls[1].Request.UserPrompt
-	for _, want := range []string{markGenTitle, markGenBody, strconv.Itoa(targetBodyChars), strconv.Itoa(maxBodyChars)} {
+	for _, want := range []string{markGenTitle, markGenBody, strconv.Itoa(firstTier.targetBodyChars), strconv.Itoa(firstTier.maxBodyChars)} {
 		if !strings.Contains(shortenPrompt, want) {
 			t.Errorf("default shorten prompt does not embed %q", want)
 		}
