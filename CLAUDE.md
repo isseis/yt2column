@@ -559,7 +559,9 @@ its security rules in `docs/dev/security.md` §8.
   `internal/writer/length.go`) chooses behavior by inspecting the content of
   the transcript text. Scope: it counts the characters that are not white
   space and picks one row of the tier table; this is the only place in the
-  writer where the transcript's content selects behavior. Reason: the
+  writer where the transcript's content picks among values (rejecting an
+  invalid transcript in `validateTranscript` is input validation, not this
+  choice). Reason: the
   transcript comes from outside, and how much material it holds cannot be
   expressed in a type. Boundary: nothing but the count is read, and every
   count belongs to exactly one row of the table.
