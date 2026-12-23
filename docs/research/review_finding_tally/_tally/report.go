@@ -24,6 +24,7 @@ const (
 	candidatesFile = "candidates.md"
 	toJudgeFile    = "pending.md"
 	unreadableFile = "unreadable.md"
+	leakFile       = "leak_candidates.md"
 )
 
 // inputs identify what a run read. Every file run writes starts with them, so
@@ -345,17 +346,18 @@ type resultFile struct {
 
 // renderReport returns every file run writes. The content depends only on its
 // arguments.
-func renderReport(in inputs, tallies []prTally, judged judgments) []resultFile {
+func renderReport(in inputs, tallies []prTally, judged judgments, leaks leakReport) []resultFile {
 	page := func(title string, sections ...string) string {
 		return "# " + title + "\n\n" + in.lines() + "\n" + strings.Join(sections, "\n")
 	}
 	return []resultFile{
 		{name: summaryFile, content: page("Review finding tally: summary",
-			sourceSection(tallies), roleSection(tallies), severitySection(tallies), kindSection(tallies), lateLightSection(tallies), earlierSection(tallies),
-			populationSection(tallies), comparisonSection(tallies), otherSection(tallies))},
+			sourceSection(tallies), roleSection(tallies), severitySection(tallies), kindSection(tallies), lateLightSection(tallies, leaks.rows), earlierSection(tallies),
+			populationSection(tallies), comparisonSection(tallies), leakSection(tallies, leaks), otherSection(tallies))},
 		{name: perPRFile, content: page("Review finding tally: by PR", prSourceSection(tallies), prOtherSection(tallies))},
 		{name: candidatesFile, work: true, content: page("Review finding tally: candidates", candidateSection(tallies), noCandidateSection(tallies))},
 		{name: toJudgeFile, work: true, content: page("Review finding tally: pending judgments", pendingCandidateSection(tallies, judged), pendingKindSection(tallies))},
+		{name: leakFile, work: true, content: page("Review finding tally: leak candidates", leakCandidateSection(leaks), noLeakCandidateSection(leaks))},
 		{name: unreadableFile, work: true, content: page("Review finding tally: unreadable record lines", unreadableSection(tallies))},
 	}
 }
@@ -497,7 +499,7 @@ var lateRows = []sourceRow{
 	{source: SourceHuman},
 }
 
-func lateLightSection(tallies []prTally) string {
+func lateLightSection(tallies []prTally, leaks []leakRow) string {
 	late := prRecords{Findings: lateLightFindings(tallies)}
 	var rows [][]string
 	add := func(label string, findings []Finding) {
@@ -510,9 +512,18 @@ func lateLightSection(tallies []prTally) string {
 	for _, row := range lateRows {
 		add(row.label(), late.of(row).Findings)
 	}
-	add("total", late.Findings)
+	leaked := map[Kind]int{}
+	for _, l := range lateLeaks(tallies, leaks) {
+		leaked[Kind(l.Kind)]++
+	}
+	rows = append(rows, []string{"leak table", strconv.Itoa(leaked[KindB]), strconv.Itoa(leaked[KindC])})
+	total := map[Kind]int{KindB: leaked[KindB], KindC: leaked[KindC]}
+	for _, f := range late.Findings {
+		total[f.Kind]++
+	}
+	rows = append(rows, []string{"total", strconv.Itoa(total[KindB]), strconv.Itoa(total[KindC])})
 	return section("Late findings on light-side PRs", table([]string{"source", string(KindB), string(KindC)}, rows),
-		"The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. They are lower bounds: the severity of a review thread is known only from the judgment table.")
+		"The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR, and may repeat a finding counted in another row. A row of the leak table without a severity is not counted. Apart from such repeats, the counts are lower bounds: the severity of a review thread is known only from the judgment table.")
 }
 
 func earlierSection(tallies []prTally) string {
@@ -681,6 +692,89 @@ func comparisonSection(tallies []prTally) string {
 	return section("Requested review findings by group and kind", table(header, rows),
 		"The outcomes, the total, and fixed per PR count only the findings of requested reviews on the completed PRs: those on which a requested review completed.",
 		"fixed and not found earlier leaves out the findings an earlier review had found and the unjudged ones. Together with fixed and unjudged it is the upper bound of what the reviews added.")
+}
+
+// leakReport is what run read and found about leaks.
+type leakReport struct {
+	rows       []leakRow
+	candidates []leakCandidate
+	none       []noLeakCandidate
+}
+
+func leakSection(tallies []prTally, leaks leakReport) string {
+	type cell struct {
+		side  LeakSide
+		route LeakRoute
+	}
+	counts := map[cell]map[JudgedKind]int{}
+	notLeak := 0
+	for _, l := range leaks.rows {
+		if l.Status == StatusNotLeak {
+			notLeak++
+			continue
+		}
+		key := cell{sideOf(l.LeakedPR, tallies), l.Route}
+		if counts[key] == nil {
+			counts[key] = map[JudgedKind]int{}
+		}
+		counts[key][l.Kind]++
+	}
+	kinds := []JudgedKind{JudgedA, JudgedB, JudgedC}
+	var rows [][]string
+	for _, side := range leakSides {
+		for _, route := range leakRoutes {
+			row := []string{string(side), string(route)}
+			total := 0
+			for _, kind := range kinds {
+				n := counts[cell{side, route}][kind]
+				total += n
+				row = append(row, strconv.Itoa(n))
+			}
+			rows = append(rows, append(row, strconv.Itoa(total)))
+		}
+	}
+	var candidateRows [][]string
+	for _, trace := range traces {
+		checked, unchecked := 0, 0
+		for _, c := range leaks.candidates {
+			switch {
+			case c.Trace != trace:
+			case confirmed(c, leaks.rows):
+				checked++
+			default:
+				unchecked++
+			}
+		}
+		candidateRows = append(candidateRows, []string{string(trace), strconv.Itoa(checked), strconv.Itoa(unchecked)})
+	}
+	return section("Leaks", table([]string{"side", "route", string(JudgedA), string(JudgedB), string(JudgedC), "total"}, rows),
+		"The side is that of the leaked PR, from the role of its cross-check before it was created. neither: no role, not a task PR, or a PR outside the fetched period.",
+	) + "\n" + section("Leak candidates", table([]string{"trace", "checked", "unchecked"}, candidateRows),
+		"checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. Findings of one PR that point to the same leaked PR give one candidate. A pair of PRs both traces give is counted once for each.",
+		"Rows of the leak table judged not a leak: "+strconv.Itoa(notLeak)+".",
+	)
+}
+
+func leakCandidateSection(leaks leakReport) string {
+	var rows [][]string
+	for _, c := range leaks.candidates {
+		state := "unchecked"
+		if confirmed(c, leaks.rows) {
+			state = "checked"
+		}
+		rows = append(rows, []string{strconv.Itoa(c.Leaked), strconv.Itoa(c.Found), string(c.Trace), state})
+	}
+	return section("Leak candidates", table([]string{"leaked PR", "found by PR", "trace", "state"}, rows),
+		"fix-pr: the fix PR removed or rewrote lines the leaked PR last changed. b-finding: the leaked PR changed the document a finding of the finding PR conflicts with last before it.")
+}
+
+func noLeakCandidateSection(leaks leakReport) string {
+	var rows [][]string
+	for _, n := range leaks.none {
+		rows = append(rows, []string{strconv.Itoa(n.Found), string(n.Trace), n.Subject, n.Reason})
+	}
+	return section("Traces without a candidate", table([]string{"found by PR", "trace", "path or finding", "reason"}, rows),
+		"new-file, binary, added-only: the change has no earlier lines to read. no-conflict-path: the judgment names no document. no-period-change: no PR of the period changed the document before the finding's PR.")
 }
 
 func otherSection(tallies []prTally) string {

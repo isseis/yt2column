@@ -425,28 +425,28 @@
 #### ステップ 6-1: 漏れの表の読み取りと検査
 
 -   **変更するファイル:** `_tally/tables.go`・`_tally/tables_test.go`・`docs/research/review_finding_tally/leaks.md`
--   [ ] 設計書 3.3 の漏れの表の形と、止まる行の規則を書く。漏れた PR が期間の外でも受け付ける（設計書 3.3 の「期間と母集団」）。
--   [ ] `leaks.md` を、表の前の説明と見出しの行だけを持つ形で作る。
--   [ ] テスト `TestLeaksTable` を足す。設計書 6.1 の「表の検査」の行のうち漏れの表に固有のもの（列の数、決まった値、日付の形、番号の形、`ref` の形、空の要旨）。共通の行の検査はステップ 4-2 の部品を使う。
+-   [x] 設計書 3.3 の漏れの表の形と、止まる行の規則を書く。漏れた PR が期間の外でも受け付ける（設計書 3.3 の「期間と母集団」）。
+-   [x] `leaks.md` を、表の前の説明と見出しの行だけを持つ形で作る。
+-   [x] テスト `TestLeaksTable` を足す。設計書 6.1 の「表の検査」の行のうち漏れの表に固有のもの（列の数、決まった値、日付の形、番号の形、`ref` の形、空の要旨）。共通の行の検査はステップ 4-2 の部品を使う。
 -   **完了の条件:** `TestLeaksTable` が通る。
 
 #### ステップ 6-2: 漏れの候補
 
 -   **変更するファイル:** `_tally/leaks.go`・`_tally/leaks_test.go`・`_tally/git.go`・`_tally/report_test.go`（`TestRunDeterministic`）・`_tally/test_helpers.go`
--   [ ] 設計書 4.10 の (1) `fix` の PR の候補を書く。squash コミットと親の差分の変えた行の範囲、親の側の `git blame`（機械で読む形の出力）、期間内の PR の squash コミットへの対応、候補なしの理由（足しただけの範囲、新しいファイル、バイナリのファイル）を含む。設計書 4.13 のハンクの読み取りと `blame` のフラグ（textconv を止めるもの、`blame.ignoreRevsFile` の上書きを含む）を、それぞれの呼び出しの引数に足す。
--   [ ] 設計書 4.10 の (2) (b) と判断した指摘の候補を書く。first-parent の履歴をさかのぼり、`conflict` のパスを変えた最も新しい期間内の PR を探す。候補なしの 2 つの理由を含む。
--   [ ] 作業の一覧の `leak_candidates.md` を書く。
--   [ ] テスト `TestLeakCandidates` を足す。テストのリポジトリで、(1) の候補（消したファイルと移動したファイルの元のパスの行を含む）、期間より前のコミットと `main` への直接の push を候補にしないこと、候補なしの各理由、(2) の候補とその候補なしの 2 つの理由。
--   [ ] `TestRunDeterministic`（ステップ 2-5）に、ステップ 2-5 で残した差分のハンクの設定（`diff.interHunkContext`・`diff.noprefix`・`diff.algorithm`）を足す。`fix` の PR の材料を置き、それぞれのフラグを外すと `leak_candidates.md` か `run` の出力が変わる条件にする。フラグを外して失敗することを確かめてからコミットする。
+-   [x] 設計書 4.10 の (1) `fix` の PR の候補を書く。squash コミットと親の差分の変えた行の範囲、親の側の `git blame`（機械で読む形の出力）、期間内の PR の squash コミットへの対応、候補なしの理由（足しただけの範囲、新しいファイル、バイナリのファイル）を含む。設計書 4.13 のハンクの読み取りと `blame` のフラグ（textconv を止めるもの、`blame.ignoreRevsFile` の上書きを含む）を、それぞれの呼び出しの引数に足す。
+-   [x] 設計書 4.10 の (2) (b) と判断した指摘の候補を書く。first-parent の履歴をさかのぼり、`conflict` のパスを変えた最も新しい期間内の PR を探す。候補なしの 2 つの理由を含む。
+-   [x] 作業の一覧の `leak_candidates.md` を書く。
+-   [x] テスト `TestLeakCandidates` を足す。テストのリポジトリで、(1) の候補（消したファイルと移動したファイルの元のパスの行を含む）、期間より前のコミットと `main` への直接の push を候補にしないこと、候補なしの各理由、(2) の候補とその候補なしの 2 つの理由。
+-   [x] `TestRunDeterministic`（ステップ 2-5）に、ステップ 2-5 で残した差分のハンクの設定（`diff.interHunkContext`・`diff.noprefix`・`diff.algorithm`）を足す。`fix` の PR の材料を置き、あわせて `blame.ignoreRevsFile` と `blame` のアルゴリズムの入力も置く。それぞれのフラグを外すと `leak_candidates.md` か `run` の出力が変わる条件にする。ただし `diff.noprefix` は、パスを `--name-status` から読み patch の見出しを読まないので出力に影響せず、`--default-prefix` を外しても失敗しない。フラグを外して失敗することを確かめてからコミットする。
 -   **完了の条件:** `TestLeakCandidates` と `TestRunDeterministic` が通る。
 
 #### ステップ 6-3: 漏れの集計
 
 -   **変更するファイル:** `_tally/leaks.go`・`_tally/kinds.go`・`_tally/report.go` と、それぞれのテスト
--   [ ] 設計書 4.10 の「集計」を書く。漏れた PR の側（群で決める）、見つけた経路、種類ごとの `leak` の件数、`not-leak` の件数、確かめた候補と未確認の候補の件数。
--   [ ] AC-24 の件数に、漏れの表の「漏れ」の行のうち、漏れた PR がその PR であるものを足す（設計書 4.9）。
--   [ ] `summary.md` に漏れの節を足す。
--   [ ] テストを足す。
+-   [x] 設計書 4.10 の「集計」を書く。漏れた PR の側（群で決める）、見つけた経路、種類ごとの `leak` の件数、`not-leak` の件数、確かめた候補と未確認の候補の件数。
+-   [x] AC-24 の件数に、漏れの表の「漏れ」の行のうち、漏れた PR がその PR であるものを足す（設計書 4.9）。
+-   [x] `summary.md` に漏れの節を足す。
+-   [x] テストを足す。
     -   `TestLeakTally`: 漏れた PR の側の 3 つ、見つけた経路と種類ごとの内訳、期間の外の漏れた PR が「どちらでもない」になること、確かめた候補と未確認の候補の対応。
     -   `TestAC24Leaks`: 漏れの表の行が漏れの表の `severity` で AC-24 に入ること。
     -   `TestRunEndToEnd` に漏れの節の期待を足す。
@@ -466,10 +466,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1484
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 7: 研究の記録
 
@@ -620,7 +620,7 @@
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
 - [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
-- [ ] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
+- [x] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
 - [ ] PR-6 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3 / 7-4 / 7-5）
 
 ---
@@ -1162,6 +1162,50 @@ PR-5:
 Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
+- Merge-base: `ca1f5f6a5bf30902dbd09bb5d9c6e584c81c0d35`
+- Compared commit: `6e26e937d4b567499a683c5d0152734ab03f32f5`
+
+Path diff:
+
+````text
+diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
+index 828cecc967f3fa45db0496bea857e7f49666511f..ca58f113a3af16296f5529301704e8c9f6af186a 100644
+--- a/docs/tasks/0169_review_finding_tally/02_architecture.md
++++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -933,7 +933,7 @@ type StopError struct {
+ | 種類 | 4.9 節の各分岐 | AC-23、AC-24 |
+ | 表の検査 | 列の数、決まった値、識別子、日付、行末の空白と CR、最後の改行の欠け、重複、材料にない識別子、PR の違う `earlier`、同じ時刻の `earlier`、前の段階の `finding` | AC-20、AC-22、AC-29 |
+ | 漏れ | 一時ディレクトリの git のリポジトリで、`fix` の PR の候補（消したファイルと移動したファイルの元のパスの行を含む）、(b) の候補、候補なしの各理由、集計 | AC-26、AC-28 |
+-| 決定性 | 同じ入力で `run` を 2 回走らせ、出力がバイト単位で同じことを確かめる。判断の表か漏れの表の値だけを書き換えたとき、変更が残っている `_tally/` のコードだけを書き換えたとき、追跡していない `.go` ファイルを `_tally/` に足したときに、入力の行が変わることも確かめる。2 回走らせる確認は、追跡しているファイルの変更と追跡していないファイルを持つ `_tally/` でも行う。テストのリポジトリに署名したコミットを 1 つ置き、`tally` をリポジトリのサブディレクトリから走らせ、リポジトリの設定に `log.showSignature=true`・`diff.relative=true`・`diff.interHunkContext=50`・`diff.noprefix=true`・`diff.orderFile`・`diff.algorithm=patience` を置き、`TZ` を変えても、出力が同じことを確かめる。どの設定も、フラグを外せば出力を変える条件で置く（全体の設定は `git.go` の環境が読まないので、フラグを確かめる入力にならない） | AC-13 |
++| 決定性 | 同じ入力で `run` を 2 回走らせ、出力がバイト単位で同じことを確かめる。判断の表か漏れの表の値だけを書き換えたとき、変更が残っている `_tally/` のコードだけを書き換えたとき、追跡していない `.go` ファイルを `_tally/` に足したときに、入力の行が変わることも確かめる。2 回走らせる確認は、追跡しているファイルの変更と追跡していないファイルを持つ `_tally/` でも行う。テストのリポジトリに署名したコミットを 1 つ置き、`tally` をリポジトリのサブディレクトリから走らせ、リポジトリの設定に `log.showSignature=true`・`diff.relative=true`・`diff.interHunkContext=50`・`diff.noprefix=true`・`diff.orderFile`・`diff.algorithm=patience` を置き、`TZ` を変えても、出力が同じことを確かめる。`diff.noprefix`（パスを patch の見出しから読まないので、出力に影響しない）と `diff.relative`（`run` は git を最上位のディレクトリから呼ぶので出力に影響せず、`TestGitDiffRelative` がサブディレクトリで確かめる）のほかの設定は、フラグを外せば出力を変える条件で置く（全体の設定は `git.go` の環境が読まないので、フラグを確かめる入力にならない） | AC-13 |
+ | 欠け | `fetch.json` のない保存先、`pr-<番号>.json` の欠け、リポジトリにないコミット | AC-14、AC-18 |
+
+ CLAUDE.md の「Testing Strategy」のとおり、各テストは、対象の処理を壊すと失敗することを確かめてからコミットする。
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+docs/research/review_finding_tally/_tally/git.go
+docs/research/review_finding_tally/_tally/git_test.go
+docs/research/review_finding_tally/_tally/leaks.go
+docs/research/review_finding_tally/_tally/leaks_test.go
+docs/research/review_finding_tally/_tally/main.go
+docs/research/review_finding_tally/_tally/report.go
+docs/research/review_finding_tally/_tally/report_test.go
+docs/research/review_finding_tally/_tally/tables.go
+docs/research/review_finding_tally/_tally/tables_test.go
+docs/research/review_finding_tally/_tally/test_helpers.go
+docs/research/review_finding_tally/_tally/testdata/expected_candidates.md
+docs/research/review_finding_tally/_tally/testdata/expected_leak_candidates.md
+docs/research/review_finding_tally/_tally/testdata/expected_pending.md
+docs/research/review_finding_tally/_tally/testdata/expected_per_pr.md
+docs/research/review_finding_tally/_tally/testdata/expected_summary.md
+docs/research/review_finding_tally/_tally/testdata/expected_unreadable.md
+docs/research/review_finding_tally/leaks.md
+docs/tasks/0169_review_finding_tally/02_architecture.md
+docs/tasks/0169_review_finding_tally/03_implementation_plan.md
+````
 
 PR-6:
 

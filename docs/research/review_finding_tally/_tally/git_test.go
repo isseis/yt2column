@@ -5,7 +5,9 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -61,6 +63,82 @@ func TestGitDiffRelative(t *testing.T) {
 		paths, err := git.changedPaths(t.Context(), id)
 		if want := []string{"sub/a.go", "top.go"}; !slices.Equal(paths, want) {
 			t.Errorf("got %q, want %q", paths, want)
+		}
+		return err
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// TestGitExactPath replaces a file with a directory of the same name and back.
+// git's literal pathspec of the file also matches the files below the
+// directory, which are other files.
+func TestGitExactPath(t *testing.T) {
+	f := newFixture(t)
+	file := f.commit(f.main, at(10, 0), "add file", map[string]string{"p": "one\ntwo\n"})
+	// The old side is removed here, because commit cannot replace a file with a
+	// directory. The child is binary, so its record would show in both members.
+	remove := func() {
+		if err := os.RemoveAll(filepath.Join(f.repo, "p")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove()
+	toDir := f.commit(file, at(11, 0), "file to directory", map[string]string{"p/child": "\x00\n"})
+	remove()
+	toFile := f.commit(toDir, at(12, 0), "directory to file", map[string]string{"p": "three\n"})
+	childOnly := f.commit(toDir, at(13, 0), "change the child", map[string]string{"p/child": "\x00x\n"})
+	err := withGit(f.repo, func(git gitClient) error {
+		for _, tt := range []struct {
+			commit string
+			want   oldLines
+		}{
+			{toDir, oldLines{ranges: []lineRange{{start: 1, count: 2}}}},
+			{toFile, oldLines{added: true}},
+		} {
+			got, err := git.changedOldLines(t.Context(), tt.commit, "p")
+			if err != nil {
+				return err
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("changedOldLines(%s): got %+v, want %+v", tt.commit, got, tt.want)
+			}
+		}
+		for _, tt := range []struct {
+			rev  string
+			want []string
+		}{
+			// childOnly changed only a file below p.
+			{childOnly, []string{toDir, file}},
+			{toFile, []string{toFile, toDir, file}},
+		} {
+			got, err := git.lastChanges(t.Context(), tt.rev, "p")
+			if err != nil {
+				return err
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("lastChanges(%s): got %q, want %q", tt.rev, got, tt.want)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// TestGitBigFileThreshold sets a threshold under which git reads every file as
+// binary.
+func TestGitBigFileThreshold(t *testing.T) {
+	f := newFixture(t)
+	testGit(t, f.repo, "config", "core.bigFileThreshold", "1")
+	before := f.commit(f.main, at(10, 0), "add", map[string]string{"a.go": "one\n"})
+	after := f.commit(before, at(11, 0), "change", map[string]string{"a.go": "two\n"})
+	err := withGit(f.repo, func(git gitClient) error {
+		got, err := git.changedOldLines(t.Context(), after, "a.go")
+		if want := (oldLines{ranges: []lineRange{{start: 1, count: 1}}}); !reflect.DeepEqual(got, want) {
+			t.Errorf("got %+v, want %+v", got, want)
 		}
 		return err
 	})

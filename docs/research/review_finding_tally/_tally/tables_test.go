@@ -137,3 +137,47 @@ func TestJudgmentsTable(t *testing.T) {
 	// Two rows about the same thing, whether they agree or not.
 	stops("repeated rows", slices.Concat(good, [][]string{good[0], row("F-005", "1:tT2", "", "", "c", "", "", "text")}), []int{3, 7, 10, 11})
 }
+
+func TestLeaksTable(t *testing.T) {
+	good := [][]string{
+		{"leak", "2026-02-28", "999999999", "human-review", "critical", "a", "text", "#1"},
+		{"leak", "2026-01-01", "1", "pr-review", "major", "b", "text", "#2"},
+		{"not-leak", "2026-01-01", "2", "next-task", "minor", "c", "text", "#3"},
+		{"leak", "2026-01-01", "3", "other", "", "a", "text", "#4"},
+	}
+	bad := [][]string{}
+	// Each bad row differs from the second good one in one cell.
+	for column, values := range [][]string{
+		{"", "Leak"},
+		{"", "2026-1-01", "2026-02-29", "2026-01-01T00:00:00Z"},
+		{"", "#1", "0", "01", "-1", "1000000000"},
+		{"", "review"},
+		{"unreadable"},
+		{"", "d"},
+		{""},
+		{"", "1", "#", "#0", "#01", "##1", "#a"},
+	} {
+		for _, value := range values {
+			row := slices.Clone(good[1])
+			row[column] = value
+			bad = append(bad, row)
+		}
+	}
+	bad = append(bad, good[1][:7], append(slices.Clone(good[1]), "x"))
+
+	leaks, err := readLeaks("--leaks", "file", []byte(table(leakColumns, good)))
+	want := leakRow{Status: StatusNotLeak, LeakedPR: 2, Route: RouteNextTask, Severity: SeverityMinor, Kind: JudgedC, Ref: 3}
+	if err != nil || len(leaks) != len(good) || leaks[2] != want || leaks[3].Severity != SeverityNone {
+		t.Fatalf("the rows of the form: %+v, %v", leaks, err)
+	}
+	var lines []int
+	for i := range bad {
+		lines = append(lines, 3+len(good)+i)
+	}
+	rows := slices.Concat(good, bad)
+	_, err = readLeaks("--leaks", "file", []byte(table(leakColumns, rows)))
+	stop, ok := errors.AsType[*StopError](err)
+	if !ok || stop.Rule != ErrBadTableRow || stop.Flag != "--leaks" || !slices.Equal(stop.Lines, lines) {
+		t.Errorf("got %v, want the lines %v", err, lines)
+	}
+}
