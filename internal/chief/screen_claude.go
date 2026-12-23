@@ -54,6 +54,10 @@ const (
 	claudeMinTabs = 2
 )
 
+// claudeMergeStart matches a squeezed text that begins with the merge
+// question, whatever follows it.
+var claudeMergeStart = regexp.MustCompile(strings.TrimSuffix(mergeQuestionSqueezed.String(), "$"))
+
 // claudePlaceholderText matches the placeholder of an empty input line: one
 // quoted suggestion after "Try".
 var claudePlaceholderText = regexp.MustCompile(`^Try "[^"\n]+"$`)
@@ -311,8 +315,8 @@ func claudeTextLines(lines []screenLine) ([]string, bool) {
 
 // claudeQuestionText reads the text of a question. Contract: it accepts only
 // the two shapes of the samples, one line without a bar, or two or more
-// lines each starting with the bar; and it refuses several lines that hold
-// the merge question, wrapped or not, which would otherwise read as an
+// lines each starting with the bar; and it refuses several lines that begin
+// with the merge question, wrapped or not, which would otherwise read as an
 // ordinary question.
 func claudeQuestionText(lines []screenLine) (string, bool) {
 	texts, ok := claudeTextLines(lines)
@@ -328,7 +332,7 @@ func claudeQuestionText(lines []screenLine) (string, bool) {
 		}
 	}
 	joined := joinTexts(texts)
-	if mergeQuestionWithin.MatchString(strings.Join(strings.Fields(joined), "")) {
+	if claudeMergeStart.MatchString(strings.Join(strings.Fields(joined), "")) {
 		return "", false
 	}
 	return joined, true

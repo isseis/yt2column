@@ -831,7 +831,7 @@ func TestQuestionShapesNotSampled(t *testing.T) {
 		"inside a word":         "  │ " + head + "要約と詳細\r\n  │ " + tail,
 		"at a blank":            "  │ " + strings.Replace(mergeText, "（第 1 回", "（第\r\n  │ 1 回", 1),
 		"followed by more text": "  │ " + mergeText + "\r\n  │ 補足の説明",
-		"after other text":      "  │ 補足の説明\r\n  │ " + mergeText,
+		"wrapped and followed":  "  │ " + head + "要約と\r\n  │ 詳細" + tail + "\r\n  │ 補足の説明",
 		// Only the check of a one-line question can reject this one.
 		"spaced differently": "  " + strings.Replace(mergeText, "PR #", "PR  #", 1),
 	} {

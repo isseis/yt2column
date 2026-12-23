@@ -121,13 +121,7 @@ var mergeQuestionText = regexp.MustCompile(`^PR #[1-9][0-9]* をどうします�
 
 // mergeQuestionSqueezed matches the merge question with every blank and line
 // break removed, so a wrapped one is found wherever the terminal broke it.
-var mergeQuestionSqueezed = regexp.MustCompile(`^` + mergeQuestionSqueezedBody + `$`)
-
-// mergeQuestionWithin finds the same text anywhere in a squeezed question, for
-// a question of several lines.
-var mergeQuestionWithin = regexp.MustCompile(mergeQuestionSqueezedBody)
-
-const mergeQuestionSqueezedBody = `PR#[1-9][0-9]*をどうしますか（第[1-9][0-9]*回。要約と詳細ファイルを確認のうえ）`
+var mergeQuestionSqueezed = regexp.MustCompile(`^PR#[1-9][0-9]*をどうしますか（第[1-9][0-9]*回。要約と詳細ファイルを確認のうえ）$`)
 
 // numberedOption matches an option line's number and the rest of the line.
 var numberedOption = regexp.MustCompile(`^([1-9][0-9]*)\. (.+)$`)
