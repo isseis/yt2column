@@ -177,7 +177,9 @@ func openCodeQuestionsLine(lines []screenLine, footerAt int) int {
 }
 
 // openCodeQuestionTop returns the index of the first line of the question
-// panel, the run of panel lines that holds its "Questions" line, or -1.
+// panel, the empty panel lines right above its "Questions" line, or -1. Other
+// blocks of the conversation are drawn with the same bar, so the panel does
+// not take in a panel line that has text.
 func openCodeQuestionTop(lines []screenLine) int {
 	footerAt, _, _, ok := openCodeFooterLine(lines)
 	if !ok {
@@ -185,7 +187,11 @@ func openCodeQuestionTop(lines []screenLine) int {
 	}
 	top := openCodeQuestionsLine(lines, footerAt)
 	for top > 0 {
-		if _, ok := asPanel(lines[top-1]); !ok {
+		p, ok := asPanel(lines[top-1])
+		if !ok {
+			break
+		}
+		if c, ok := panelContent(p); !ok || c != "" {
 			break
 		}
 		top--

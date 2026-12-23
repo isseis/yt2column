@@ -207,7 +207,9 @@ func relayOption(a Agent, q Question, number int) (option Option, found bool, fa
 }
 
 // relayQuestion presses the key of option in target's pane, for a caller that
-// found target by its own pane guard. Contract: it sends only to a relayable
+// found target by findRelayTarget's guard and refused its own panes.
+// Contract: it sends only to a pane of a known agent at the worktree's root,
+// only to a relayable
 // question of a blocked agent and only an option it may relay; the pane is
 // read again just before the key and must give check; rec writes the start
 // before the key; what is sent is the key of the number, never a text; once
@@ -220,6 +222,9 @@ func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, chec
 	// check value was made from.
 	if checkValue(a, q) != check {
 		return notRelayed(relayMismatch, a, NotSentCheckMismatch, "the pane changed after its question was matched")
+	}
+	if a.Kind == paneinput.AgentUnknown || !inWorktree(a.Dir, s.ws.Worktree) {
+		return notRelayed(relayRefused, a, NotSentNotRelayable, "the pane is not a known agent at the worktree's root")
 	}
 	if _, _, failure := relayOption(a, q, option); failure != nil {
 		return relayResult{outcome: relayRefused, failure: failure}

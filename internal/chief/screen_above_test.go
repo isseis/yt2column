@@ -100,6 +100,19 @@ func TestAboveText(t *testing.T) {
 	}
 }
 
+// TestAboveTextKeepsABlockNextToTheOpenCodePanel checks that a conversation
+// block drawn with the panel's bar right above it is in the text above, not
+// taken as part of the panel.
+func TestAboveTextKeepsABlockNextToTheOpenCodePanel(t *testing.T) {
+	t.Parallel()
+	const block = "  ┃  # Runs make test"
+	screen := block + "\n  ┃\n" + cutFrom(t, "opencode-question-single.ansi", "Questions")
+	state, rows := readAboveText(paneinput.AgentOpenCode, screen).displayRows()
+	if state != abovePresent || !slices.Equal(rows, []string{block}) {
+		t.Errorf("state = %v, rows = %q, want the block", state, rows)
+	}
+}
+
 // TestAboveTextDoesNotChangeTheRelay checks that two screens that differ only
 // above the question give the same check value and the same relay decision,
 // while the text above differs.

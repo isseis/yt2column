@@ -306,15 +306,18 @@ func parsePackageSources(t *testing.T) (*token.FileSet, []*ast.File) {
 // screen_above.go, and every call of displayRows outside the view's files
 // (staff_view*.go).
 func aboveTextViolations(fset *token.FileSet, files []*ast.File) []string {
-	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}
+	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	conf := types.Config{Importer: emptyImporter{}, Error: func(error) {}}
-	_, _ = conf.Check("chief", fset, files, info)
-	isAboveText := func(typ types.Type) bool {
-		if ptr, ok := typ.(*types.Pointer); ok {
-			typ = ptr.Elem()
-		}
-		named, ok := typ.(*types.Named)
-		return ok && named.Obj().Name() == "aboveText"
+	pkg, _ := conf.Check("chief", fset, files, info)
+	// The members are matched as declared objects, so a use through a type
+	// that embeds aboveText is found too.
+	var lines, displayRows types.Object
+	if obj := pkg.Scope().Lookup("aboveText"); obj != nil {
+		lines, _, _ = types.LookupFieldOrMethod(obj.Type(), true, pkg, "lines")
+		displayRows, _, _ = types.LookupFieldOrMethod(obj.Type(), true, pkg, "displayRows")
+	}
+	if lines == nil || displayRows == nil {
+		return []string{"aboveText, its lines, or displayRows was not found"}
 	}
 	var out []string
 	for _, file := range files {
@@ -323,17 +326,14 @@ func aboveTextViolations(fset *token.FileSet, files []*ast.File) []string {
 		view := strings.HasPrefix(name, "staff_view")
 		ast.Inspect(file, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
-			if !ok {
+			if !ok || info.Selections[sel] == nil {
 				return true
 			}
-			s := info.Selections[sel]
-			if s == nil || !isAboveText(s.Recv()) {
-				return true
-			}
-			if sel.Sel.Name == "lines" && !reader {
+			obj := info.Selections[sel].Obj()
+			if obj == lines && !reader {
 				out = append(out, "lines used at "+fset.Position(sel.Pos()).String())
 			}
-			if sel.Sel.Name == "displayRows" && !view {
+			if obj == displayRows && !view {
 				out = append(out, "displayRows used at "+fset.Position(sel.Pos()).String())
 			}
 			return true
@@ -365,6 +365,10 @@ func (a aboveText) displayRows() []string { return a.lines }
 func leak(a aboveText) []string { return a.lines }
 
 func call(a *aboveText) []string { return a.displayRows() }
+
+type row struct{ aboveText }
+
+func embedded(r row) ([]string, []string) { return r.lines, r.displayRows() }
 `
 	const view = `package chief
 
@@ -381,7 +385,14 @@ func show(a aboveText) []string { return a.displayRows() }
 	}
 	got := aboveTextViolations(fset, sources)
 	slices.Sort(got)
-	if len(got) != 2 || !strings.HasPrefix(got[0], "displayRows used at other.go") || !strings.HasPrefix(got[1], "lines used at other.go") {
-		t.Errorf("violations = %v, want the two of other.go", got)
+	kinds := make([]string, len(got))
+	for i, v := range got {
+		kind, at, _ := strings.Cut(v, " used at ")
+		if strings.HasPrefix(at, "other.go") {
+			kinds[i] = kind
+		}
+	}
+	if !slices.Equal(kinds, []string{"displayRows", "displayRows", "lines", "lines"}) {
+		t.Errorf("violations = %v, want the four of other.go", got)
 	}
 }

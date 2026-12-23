@@ -743,8 +743,11 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 		detail  string // a part of the failure's detail
 		// stale gives the target another question than the check value's.
 		stale bool
+		// elsewhere gives a worktree the pane does not run at the root of.
+		elsewhere bool
 	}{
 		"target of another question": {option: 1, stale: true, outcome: relayMismatch, reason: NotSentCheckMismatch},
+		"pane off the worktree root": {option: 1, elsewhere: true, outcome: relayRefused, reason: NotSentNotRelayable},
 		"no such option":             {option: 9, outcome: relayRefused, reason: NotSentBadOption},
 		"begin fails": {
 			option: 1, rec: recordingRecorder{beginErr: errors.New("full")},
@@ -778,7 +781,10 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 			sw := newSendWorld(t)
 			p := sw.questionPane("claude", "claude-question-single.ansi")
 			deps := sw.finish()
-			sc := sendContext{deps: deps, herdr: NewHerdr(deps.Cmds)}
+			sc := sendContext{deps: deps, herdr: NewHerdr(deps.Cmds), ws: TaskWorkspace{Worktree: p.Dir}}
+			if c.elsewhere {
+				sc.ws.Worktree = t.TempDir()
+			}
 			listed, err := parseAgentGet(agentGetOutput(p.fakeAgent))
 			if err != nil {
 				t.Fatal(err)
