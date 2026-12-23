@@ -80,6 +80,7 @@ type prTally struct {
 	Unexpected        bool
 	UnexpectedThreads int
 	Records           prRecords // with the findings of the threads added
+	Signals           map[Reviewer]reviewSignals
 	// Kind, Group, and AfterSwitch are set for a PR of the population only.
 	Kind        PRKind
 	Group       Group
@@ -100,12 +101,20 @@ func tallyPRs(ctx context.Context, git gitClient, in inputs, roles roleReader, s
 		if err != nil {
 			return nil, err
 		}
-		threads, unexpected, err := readThreads(ctx, git, s.Record.Owner, pr, *m)
+		signals := map[Reviewer]reviewSignals{}
+		for _, reviewer := range reviewers {
+			signal := readSignals(reviewer, s.Record.Owner, pr, *m)
+			if signal.Completed || signal.Automatic {
+				records.Runs = append(records.Runs, ReviewRun{Source: SourcePRReview, Reviewer: reviewer, State: RunStateRan})
+			}
+			signals[reviewer] = signal
+		}
+		threads, unexpected, err := readThreads(ctx, git, s.Record.Owner, pr, *m, signals)
 		if err != nil {
 			return nil, err
 		}
 		records.Findings = append(records.Findings, threads...)
-		tally := prTally{Number: pr.Number, UnexpectedThreads: unexpected, Records: records}
+		tally := prTally{Number: pr.Number, UnexpectedThreads: unexpected, Records: records, Signals: signals}
 		if tally.Kind, err = prKind(ctx, git, s.Record.Repo, in.PopulationStart, pr, m.Files); err != nil {
 			return nil, err
 		}
@@ -121,15 +130,19 @@ func tallyPRs(ctx context.Context, git gitClient, in inputs, roles roleReader, s
 }
 
 // sourceRow is a row of the tables by source. The cross-check records made
-// after the PR was created have a row of their own.
+// after the PR was created and each reviewer have a row of their own.
 type sourceRow struct {
 	source        Source
+	reviewer      Reviewer
 	afterCreation bool
 }
 
 func (r sourceRow) label() string {
 	if r.afterCreation {
 		return string(r.source) + " (after creation)"
+	}
+	if r.reviewer != ReviewerNone {
+		return string(r.source) + " (" + string(r.reviewer) + ")"
 	}
 	return string(r.source)
 }
@@ -144,7 +157,8 @@ var sourceRows = []sourceRow{
 	{source: SourceMergeCheck},
 	{source: SourceHighReview},
 	{source: SourceRelay},
-	{source: SourcePRReview},
+	{source: SourcePRReview, reviewer: ReviewerCodeRabbit},
+	{source: SourcePRReview, reviewer: ReviewerSourcery},
 	{source: SourceHuman},
 }
 
@@ -170,12 +184,12 @@ func recordsRuns(s Source) bool {
 func (r prRecords) of(row sourceRow) prRecords {
 	var part prRecords
 	for _, run := range r.Runs {
-		if run.Source == row.source && run.AfterCreation == row.afterCreation {
+		if run.Source == row.source && run.Reviewer == row.reviewer && run.AfterCreation == row.afterCreation {
 			part.Runs = append(part.Runs, run)
 		}
 	}
 	for _, f := range r.Findings {
-		if f.Source == row.source && f.AfterCreation == row.afterCreation {
+		if f.Source == row.source && f.Reviewer == row.reviewer && f.AfterCreation == row.afterCreation {
 			part.Findings = append(part.Findings, f)
 		}
 	}

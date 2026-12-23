@@ -4,7 +4,7 @@
 - Fetched PRs merged after: 2026-01-01T00:00:00Z
 - Fetched at: 2026-02-01T12:00:00Z
 - Compared PRs merged after: 2026-01-01T00:00:00Z
-- _context.md commit: 8dd9433dd207a459517132572bb186673298b44e
+- _context.md commit: 7f0a65b453979166f047df7989809e6845720500
 - Commit that split the cross-check roles: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code commit: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code changes after the commit: none
@@ -16,4 +16,4 @@
 | PR | commit | message line |
 |---|---|---|
 | 3 | 3ef4851c05e4 | 6 |
-| 4 | 8802f70fc371 | 3 |
+| 4 | fddd6ba07283 | 3 |
