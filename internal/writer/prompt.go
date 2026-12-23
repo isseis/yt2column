@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -13,14 +14,66 @@ import (
 // maxPromptBytes caps each expanded prompt (system and user separately).
 const maxPromptBytes = 1048576 // 1 MiB
 
-// templateData is the only value passed to a generation template. Its fields
-// are the four values such a template may reference; the template checks
-// derive the allowed field names from this type.
+// templateData is the material of one video: the part of the generation data
+// that the review template also receives. The template checks derive the
+// allowed field names from the type each template is loaded with.
 type templateData struct {
 	Title       string
 	ChannelName string
 	Description string
 	Transcript  string
+}
+
+// generationTemplateData is the only value passed to a generation template:
+// the material and the length values of the chosen tier. The template checks
+// derive the allowed field names from this type. A field named ...Text holds a
+// number already formatted with a thousands separator. The three section
+// slices have the same length and order.
+type generationTemplateData struct {
+	templateData // Title, ChannelName, Description, Transcript
+
+	MinBodyCharsText    string
+	MaxBodyCharsText    string
+	MinSections         int
+	MaxSections         int
+	TooManySections     int   // MaxSections + 1; templates cannot add
+	SectionCounts       []int // the allowed section counts, ascending
+	SectionMinCharsText []string
+	SectionMaxCharsText []string
+	MaxAnswerChars      int
+}
+
+// newGenerationTemplateData is the only builder of generationTemplateData.
+func newGenerationTemplateData(material templateData, tier lengthTier) generationTemplateData {
+	data := generationTemplateData{
+		templateData:        material,
+		MinBodyCharsText:    withThousands(tier.minBodyChars),
+		MaxBodyCharsText:    withThousands(tier.maxBodyChars),
+		MinSections:         tier.sections[0].count,
+		MaxSections:         tier.sections[len(tier.sections)-1].count,
+		SectionCounts:       make([]int, len(tier.sections)),
+		SectionMinCharsText: make([]string, len(tier.sections)),
+		SectionMaxCharsText: make([]string, len(tier.sections)),
+		MaxAnswerChars:      tier.maxAnswerChars,
+	}
+	data.TooManySections = data.MaxSections + 1
+	for i, guide := range tier.sections {
+		data.SectionCounts[i] = guide.count
+		data.SectionMinCharsText[i] = withThousands(guide.minChars)
+		data.SectionMaxCharsText[i] = withThousands(guide.maxChars)
+	}
+	return data
+}
+
+// withThousands formats a non-negative number with a comma between each group
+// of three digits, such as 2,500.
+func withThousands(n int) string {
+	const group = 3
+	s := strconv.Itoa(n)
+	for i := len(s) - group; i > 0; i -= group {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // shortenTemplateData is the only value passed to a shorten template. It
@@ -30,12 +83,12 @@ type shortenTemplateData struct {
 	ArticleTitle    string // the title of the text to shorten
 	ArticleBody     string // its body part, without the source block
 	BodyChars       int    // the body length counted as in bodyChars
-	TargetBodyChars int    // targetBodyChars, the length to aim for
-	MaxBodyChars    int    // maxBodyChars, the length limit; a body over it is published with a warning
+	TargetBodyChars int    // the tier's length to aim for
+	MaxBodyChars    int    // the tier's length limit; a body over it is published with a warning
 }
 
 // reviewTemplateData is the only value passed to a review template. The
-// material is the generation's templateData itself, so the review prompt
+// material is the templateData the generation data embeds, so the review prompt
 // embeds the same transcript string as the generation prompt.
 type reviewTemplateData struct {
 	templateData        // Title, ChannelName, Description, Transcript

@@ -154,13 +154,13 @@ func (e *runEnv) respondWith(text string) {
 	})
 }
 
-// longGeneratedText is generated text whose body is over maxBodyChars, so the
+// longGeneratedText is generated text whose body is over the body limit, so the
 // shorten step runs.
 func longGeneratedText() string {
 	return "# A long title\n\n" + strings.Repeat("word ", 900) + "\n"
 }
 
-// shortGeneratedText is generated text whose body is within maxBodyChars.
+// shortGeneratedText is generated text whose body is within the body limit.
 func shortGeneratedText() string {
 	return "# A long title\n\nA short body.\n"
 }

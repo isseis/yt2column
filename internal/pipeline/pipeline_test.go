@@ -697,7 +697,7 @@ func TestPromptsREADMEMatchesContract(t *testing.T) {
 
 	t.Run("names", func(t *testing.T) {
 		tables := []struct{ dataType, section string }{
-			{"templateData", "生成のテンプレートで参照できる値"},
+			{"generationTemplateData", "生成のテンプレートで参照できる値"},
 			{"shortenTemplateData", "字数の調整のテンプレートで参照できる値"},
 			{"reviewTemplateData", "検証・推敲のテンプレートで参照できる値"},
 		}
@@ -749,12 +749,24 @@ func TestPromptsREADMEMatchesContract(t *testing.T) {
 			}
 		}
 	})
-	t.Run("body lengths", func(t *testing.T) {
-		section := doctestutil.SectionByHeading(doc, "## 字数の調整のテンプレートで参照できる値")
-		for _, want := range []int64{contract.targetBodyChars, contract.maxBodyChars} {
-			if !strings.Contains(section, strconv.FormatInt(want, 10)) {
-				t.Errorf("README shorten value table does not state the body length %d", want)
+	t.Run("length tiers", func(t *testing.T) {
+		var got [][]int64
+		for line := range strings.Lines(doctestutil.SectionByHeading(doc, "## 字数の区分")) {
+			if !strings.HasPrefix(line, "| `") {
+				continue
 			}
+			var row []int64
+			for _, token := range backtickTokens(line) {
+				v, err := strconv.ParseInt(token, 10, 64)
+				if err != nil {
+					t.Fatalf("README tier row %q holds a non-integer %q", line, token)
+				}
+				row = append(row, v)
+			}
+			got = append(got, row)
+		}
+		if !slices.EqualFunc(got, contract.tiers, slices.Equal) {
+			t.Errorf("README tier rows = %v, want %v", got, contract.tiers)
 		}
 	})
 }
@@ -874,7 +886,7 @@ func TestConfigImports(t *testing.T) {
 
 // templateDataTypes are the data types whose field allowlist the contract
 // pins, one per template group.
-var templateDataTypes = []string{"templateData", "shortenTemplateData", "reviewTemplateData"}
+var templateDataTypes = []string{"generationTemplateData", "shortenTemplateData", "reviewTemplateData"}
 
 // writerTemplateContract is the template contract as declared in the
 // internal/writer source.
@@ -883,8 +895,10 @@ type writerTemplateContract struct {
 	funcs            []string            // keys of allowedFuncs
 	maxTemplateBytes int64
 	maxPromptBytes   int64
-	targetBodyChars  int64
-	maxBodyChars     int64
+	// tiers is one row per tier in the column order of the README table: the
+	// tier number, then the values of the row, each section guide as its
+	// count, minimum, and maximum.
+	tiers [][]int64
 }
 
 // readWriterTemplateContract parses the production Go files in dir (test
@@ -931,10 +945,8 @@ func readWriterTemplateContract(t *testing.T, dir string) writerTemplateContract
 						contract.maxTemplateBytes = intLiteral(t, n.Values[i])
 					case "maxPromptBytes":
 						contract.maxPromptBytes = intLiteral(t, n.Values[i])
-					case "targetBodyChars":
-						contract.targetBodyChars = intLiteral(t, n.Values[i])
-					case "maxBodyChars":
-						contract.maxBodyChars = intLiteral(t, n.Values[i])
+					case "lengthTiers":
+						contract.tiers = lengthTierRows(t, n.Values[i])
 					}
 				}
 			}
@@ -949,7 +961,7 @@ func readWriterTemplateContract(t *testing.T, dir string) writerTemplateContract
 		contract.fields[name] = structFieldNames(t, spec, typeSpecs)
 	}
 	if len(contract.funcs) == 0 || contract.maxTemplateBytes == 0 || contract.maxPromptBytes == 0 ||
-		contract.targetBodyChars == 0 || contract.maxBodyChars == 0 {
+		len(contract.tiers) == 0 {
 		t.Fatalf("incomplete template contract in %s: %+v", dir, contract)
 	}
 	return contract
@@ -1023,6 +1035,61 @@ func mapLiteralKeys(t *testing.T, expr ast.Expr) []string {
 		keys = append(keys, s)
 	}
 	return keys
+}
+
+// lengthTierRows reads the lengthTiers literal into the rows of the README
+// table. A field that is missing or unknown fails the test.
+func lengthTierRows(t *testing.T, expr ast.Expr) [][]int64 {
+	t.Helper()
+	var rows [][]int64
+	for i, elt := range compositeElts(t, expr) {
+		fields := keyedFields(t, elt)
+		row := []int64{int64(i + 1)}
+		for _, name := range []string{"minTranscriptChars", "minBodyChars", "maxBodyChars", "targetBodyChars"} {
+			row = append(row, intLiteral(t, fields[name]))
+		}
+		for _, guide := range compositeElts(t, fields["sections"]) {
+			g := keyedFields(t, guide)
+			if len(g) != 3 {
+				t.Fatalf("lengthTiers row %d has a section guide with %d fields, want 3: the README table may miss one", i+1, len(g))
+			}
+			for _, name := range []string{"count", "minChars", "maxChars"} {
+				row = append(row, intLiteral(t, g[name]))
+			}
+		}
+		row = append(row, intLiteral(t, fields["maxAnswerChars"]))
+		if len(fields) != 6 {
+			t.Fatalf("lengthTiers row %d has %d fields, want 6: the README table may miss one", i+1, len(fields))
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func compositeElts(t *testing.T, expr ast.Expr) []ast.Expr {
+	t.Helper()
+	lit, ok := expr.(*ast.CompositeLit)
+	if !ok {
+		t.Fatalf("expected a composite literal, got %T", expr)
+	}
+	return lit.Elts
+}
+
+func keyedFields(t *testing.T, expr ast.Expr) map[string]ast.Expr {
+	t.Helper()
+	fields := make(map[string]ast.Expr)
+	for _, elt := range compositeElts(t, expr) {
+		kv, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			t.Fatalf("expected key: value, got %T", elt)
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if !ok {
+			t.Fatalf("expected a field name, got %T", kv.Key)
+		}
+		fields[key.Name] = kv.Value
+	}
+	return fields
 }
 
 func intLiteral(t *testing.T, expr ast.Expr) int64 {

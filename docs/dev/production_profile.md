@@ -19,11 +19,11 @@
 
 ## 本番の構成
 
-LLM を呼ぶ 3 つの工程の構成を示す。値は [0008 評価記録](../tasks/0008_column_prompt/02_evaluation.md) §6.1 の表と同じである。
+LLM を呼ぶ 3 つの工程の構成を示す。値は、生成のテンプレートの版を除き、[0008 評価記録](../tasks/0008_column_prompt/02_evaluation.md) §6.1 の表と同じである。生成のテンプレート `v8` は、本文の字数の値を区分の表（[prompts/README.md](../../prompts/README.md)「字数の区分」）から選ぶ。区分 1 では、評価した `v5` と同じプロンプトになる。
 
 | 工程 | テンプレート | プロバイダ | モデル | effort |
 |---|---|---|---|---|
-| 生成 | `v5`（`prompts/system.tmpl`・`prompts/user.tmpl`） | `claude` | `claude-opus-5-5` | `high` |
+| 生成 | `v8`（`prompts/system.tmpl`・`prompts/user.tmpl`） | `claude` | `claude-opus-5-5` | `high` |
 | 字数の調整 | 既定（`prompts/shorten_system.tmpl`・`prompts/shorten_user.tmpl`） | `claude` | `claude-opus-5-5` | `high` |
 | 検証・推敲 | 既定（`prompts/review_system.tmpl`・`prompts/review_user.tmpl`） | `claude` | `claude-opus-5-5` | `high` |
 

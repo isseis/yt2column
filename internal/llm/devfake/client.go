@@ -71,9 +71,9 @@ type generationClient struct {
 
 // Generate returns, after the delay, the draft on the first call and the
 // shortened draft on the second, or the scenario's failure at its call. Only
-// the long and the overlong drafts are over the body limit, so the writer
-// makes the second call for no other article; the long one comes back within
-// the limit and the overlong one still over it. A third call is
+// the long and the overlong drafts are over every tier's body limit, so the
+// writer makes the second call for no other article; the long one comes back
+// within every limit and the overlong one still over every limit. A third call is
 // ErrUnexpectedCall.
 func (c *generationClient) Generate(ctx context.Context, _ llm.GenerateRequest) (llm.GenerateResponse, error) {
 	n := c.counter.next()

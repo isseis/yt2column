@@ -399,7 +399,7 @@ func TestTemplateSyntaxAllowlist(t *testing.T) {
 					if err != nil {
 						t.Fatalf("parse %q: %v", text, err)
 					}
-					if err := (syntaxChecker[templateData]{tree: tmpl.Tree}).check(tmpl.Root); err != nil {
+					if err := (syntaxChecker[generationTemplateData]{tree: tmpl.Tree}).check(tmpl.Root); err != nil {
 						t.Fatalf("syntax check of %q = %v, want nil", text, err)
 					}
 				}
@@ -437,15 +437,16 @@ func TestDefaultTemplatesPassChecks(t *testing.T) {
 		ArticleTitle:    markOutTitle,
 		ArticleBody:     markOutBody,
 		BodyChars:       1,
-		TargetBodyChars: targetBodyChars,
-		MaxBodyChars:    maxBodyChars,
+		TargetBodyChars: firstTier.targetBodyChars,
+		MaxBodyChars:    firstTier.maxBodyChars,
 	}
 	review := reviewTemplateData{templateData: gen, ArticleTitle: markOutTitle, ArticleBody: markOutBody}
 
 	// Each default is checked on its own, so breaking any one fails here even
 	// if New were to skip it.
-	checkDefaultTemplate[templateData](t, systemTemplateName, prompts.System(), gen)
-	checkDefaultTemplate[templateData](t, userTemplateName, prompts.User(), gen)
+	generation := newGenerationTemplateData(gen, firstTier)
+	checkDefaultTemplate[generationTemplateData](t, systemTemplateName, prompts.System(), generation)
+	checkDefaultTemplate[generationTemplateData](t, userTemplateName, prompts.User(), generation)
 	checkDefaultTemplate[shortenTemplateData](t, shortenSystemTemplateName, prompts.ShortenSystem(), shorten)
 	checkDefaultTemplate[shortenTemplateData](t, shortenUserTemplateName, prompts.ShortenUser(), shorten)
 	checkDefaultTemplate[reviewTemplateData](t, reviewSystemTemplateName, prompts.ReviewSystem(), review)
@@ -467,6 +468,9 @@ func TestTemplateDataFields(t *testing.T) {
 		{"review ArticleBody", func(path string) Options {
 			return Options{Review: ReviewOptions{Enabled: true, Client: &llmtestutil.FakeLLMClient{}, UserTemplatePath: path}}
 		}, "{{.ArticleBody}}"},
+		{"generation material only", func(path string) Options {
+			return Options{SystemTemplatePath: path, UserTemplatePath: path}
+		}, "{{.Title}}{{.ChannelName}}{{.Description}}{{.Transcript}}"},
 	}
 	for _, tc := range accepted {
 		t.Run("accepts/"+tc.name, func(t *testing.T) {
@@ -492,6 +496,15 @@ func TestTemplateDataFields(t *testing.T) {
 		{"review embedded field", func(path string) Options {
 			return Options{Review: ReviewOptions{Enabled: true, Client: &llmtestutil.FakeLLMClient{}, UserTemplatePath: path}}
 		}, "{{.templateData}}"},
+		{"generation embedded field", func(path string) Options {
+			return Options{UserTemplatePath: path}
+		}, "{{.templateData}}"},
+		{"review tier value", func(path string) Options {
+			return Options{Review: ReviewOptions{Enabled: true, Client: &llmtestutil.FakeLLMClient{}, UserTemplatePath: path}}
+		}, "{{.MaxBodyCharsText}}"},
+		{"shorten tier value", func(path string) Options {
+			return Options{Shorten: ShortenOptions{Enabled: true, UserTemplatePath: path}}
+		}, "{{.MaxBodyCharsText}}"},
 	}
 	for _, tc := range rejected {
 		t.Run("rejects/"+tc.name, func(t *testing.T) {
@@ -543,7 +556,7 @@ func TestDefaultShortenTemplateHeadingInstruction(t *testing.T) {
 func TestInvalidTemplateErrorNamesSource(t *testing.T) {
 	for _, target := range overrideTargets {
 		t.Run(target.name+"/embedded default", func(t *testing.T) {
-			_, err := parseTemplate[templateData](templateSource{name: target.name}, "")
+			_, err := parseTemplate[generationTemplateData](templateSource{name: target.name}, "")
 			if want := target.name + " template (embedded default)"; err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("parseTemplate error = %v, want it to contain %q", err, want)
 			}

@@ -185,7 +185,7 @@ func TestWriteSavesOverLimitShortenOutput(t *testing.T) {
 	if got := store.saveFor(StageShorten).record.Body; got != overLimitShortenBody() {
 		t.Errorf("saved shorten body differs from the over-limit shorten output")
 	}
-	requireLengthWarning(t, a)
+	requireLengthWarning(t, a, firstTier.maxBodyChars)
 }
 
 func TestWriteSavesOnlyRunStages(t *testing.T) {
@@ -525,7 +525,7 @@ func TestResumeFinalLengthCheck(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Write error = %v, want nil (an over-limit body only warns)", err)
 			}
-			requireLengthWarning(t, a)
+			requireLengthWarning(t, a, firstTier.maxBodyChars)
 			// The reused stages' usage still reaches the article.
 			for name, got := range map[string]StageUsage{
 				"Generation": a.RunUsage.Generation,
@@ -552,7 +552,7 @@ func TestResumeFinalLengthCheck(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Write error = %v, want nil", err)
 		}
-		requireLengthWarning(t, a)
+		requireLengthWarning(t, a, firstTier.maxBodyChars)
 	})
 
 	t.Run("reused body within the limit has no warning", func(t *testing.T) {

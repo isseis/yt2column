@@ -47,6 +47,9 @@ const (
 	secondSegmentStartMs = 1500
 )
 
+// firstTier is the tier of a short transcript such as validTranscript.
+var firstTier = lengthTiers[0]
+
 // validTranscript returns a transcript that passes validation, with a
 // distinct marker in each value a template may reference.
 func validTranscript() transcript.Transcript {
@@ -84,16 +87,16 @@ func stepResponseText(title, body string) string {
 	return "# " + title + "\n" + body
 }
 
-// overLimitBody returns a body part one character over maxBodyChars, starting
+// overLimitBody returns a body part one character over the first tier's limit, starting
 // with the generation body marker.
 func overLimitBody() string {
-	return markGenBody + strings.Repeat("a", maxBodyChars+1-len(markGenBody))
+	return markGenBody + strings.Repeat("a", firstTier.maxBodyChars+1-len(markGenBody))
 }
 
-// overLimitShortenBody returns a body part still over maxBodyChars after the
+// overLimitShortenBody returns a body part still over the first tier's limit after the
 // shorten step, starting with the shorten body marker.
 func overLimitShortenBody() string {
-	return markShortBody + strings.Repeat("a", maxBodyChars+1-len(markShortBody))
+	return markShortBody + strings.Repeat("a", firstTier.maxBodyChars+1-len(markShortBody))
 }
 
 // withStepsEnabled returns Options with both post-generation steps enabled.

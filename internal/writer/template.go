@@ -41,7 +41,8 @@ type funcArity struct {
 // allowedFuncs is the set of text/template builtin functions a template may
 // call, with the argument counts their signatures in text/template/funcs.go
 // accept (eq takes one or more there but fails at run time with only one).
-// Each returns a bool, an int, a single byte, or one of its arguments, so no
+// Each returns a bool, an int, a single byte, an element of one of its
+// arguments (index on a slice of the data), or one of its arguments, so no
 // call can produce a string larger than its input.
 var allowedFuncs = map[string]funcArity{
 	"and":   {1, variadic},

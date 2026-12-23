@@ -163,7 +163,7 @@ func (p stepTemplates[T]) expand(data T) (system, user string, err error) {
 // store saves and loads the artifacts (nil when none is configured).
 type templateWriter struct {
 	client       llm.LLMClient
-	generation   stepTemplates[templateData]
+	generation   stepTemplates[generationTemplateData]
 	shorten      *stepTemplates[shortenTemplateData]
 	review       *stepTemplates[reviewTemplateData]
 	reviewClient llm.LLMClient
@@ -228,11 +228,11 @@ func newTemplateWriter(client llm.LLMClient, opts Options) (*templateWriter, err
 	if err := validateOptions(client, opts); err != nil {
 		return nil, err
 	}
-	system, err := loadTemplate[templateData](templateSource{name: systemTemplateName, path: opts.SystemTemplatePath}, prompts.System())
+	system, err := loadTemplate[generationTemplateData](templateSource{name: systemTemplateName, path: opts.SystemTemplatePath}, prompts.System())
 	if err != nil {
 		return nil, err
 	}
-	user, err := loadTemplate[templateData](templateSource{name: userTemplateName, path: opts.UserTemplatePath}, prompts.User())
+	user, err := loadTemplate[generationTemplateData](templateSource{name: userTemplateName, path: opts.UserTemplatePath}, prompts.User())
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +242,7 @@ func newTemplateWriter(client llm.LLMClient, opts Options) (*templateWriter, err
 	}
 	w := &templateWriter{
 		client:     client,
-		generation: stepTemplates[templateData]{system: system, user: user},
+		generation: stepTemplates[generationTemplateData]{system: system, user: user},
 		resume:     opts.Artifacts.Resume,
 		clock:      clock,
 	}
@@ -403,6 +403,9 @@ func (w *templateWriter) WriteWithProgress(ctx context.Context, t transcript.Tra
 	}
 	materialID := MaterialID(t)
 	data := newTemplateData(t)
+	// Chosen once; every later step uses this same tier, so the prompts and the
+	// checks cannot disagree.
+	tier := lengthTierFor(data.Transcript)
 
 	var runUsage RunUsage
 	chain, err := w.loadResume(ctx, t.VideoID, materialID)
@@ -414,7 +417,7 @@ func (w *templateWriter) WriteWithProgress(ctx context.Context, t transcript.Tra
 	if w.generationRuns() {
 		observer.StageStarted(StageGeneration)
 		var usage StageUsage
-		generation, usage, err = w.generateStage(ctx, t.VideoID, data, materialID)
+		generation, usage, err = w.generateStage(ctx, t.VideoID, newGenerationTemplateData(data, tier), materialID)
 		runUsage.Generation = usage
 		if err != nil {
 			return Article{}, tokenUsageError(runUsage, err)
@@ -427,10 +430,10 @@ func (w *templateWriter) WriteWithProgress(ctx context.Context, t transcript.Tra
 
 	var shortenModel *StepModel
 	switch {
-	case w.shortenRuns() && bodyChars(body) > maxBodyChars:
+	case w.shortenRuns() && bodyChars(body) > tier.maxBodyChars:
 		observer.StageStarted(StageShorten)
 		var usage StageUsage
-		title, body, shortenModel, previousID, usage, err = w.shortenStage(ctx, t.VideoID, title, body, previousID)
+		title, body, shortenModel, previousID, usage, err = w.shortenStage(ctx, t.VideoID, title, body, previousID, tier)
 		runUsage.Shorten = usage
 		if err != nil {
 			return Article{}, tokenUsageError(runUsage, err)
@@ -475,7 +478,7 @@ func (w *templateWriter) WriteWithProgress(ctx context.Context, t transcript.Tra
 	if reviewRan {
 		observer.StageFinished(StageReview)
 	}
-	return newArticle(title, t.ChannelName, body, sourceURL, generation.Model, generation.ModelVersion, shortenModel, reviewResult, runUsage, finalLengthWarning(body)), nil
+	return newArticle(title, t.ChannelName, body, sourceURL, generation.Model, generation.ModelVersion, shortenModel, reviewResult, runUsage, finalLengthWarning(body, tier.maxBodyChars)), nil
 }
 
 // loadResume loads the artifact chain Write resumes from and checks its call
@@ -546,7 +549,7 @@ func checkChainCallTimes(chain ArtifactChain) error {
 // generateStage runs the generation stage and saves its artifact when a store
 // is configured, returning the record with its id set and the stage's usage. A
 // failure after Generate returns the stage's usage with the error.
-func (w *templateWriter) generateStage(ctx context.Context, videoID string, data templateData, materialID string) (StageRecord, StageUsage, error) {
+func (w *templateWriter) generateStage(ctx context.Context, videoID string, data generationTemplateData, materialID string) (StageRecord, StageUsage, error) {
 	system, user, err := w.generation.expand(data)
 	if err != nil {
 		return StageRecord{}, StageUsage{}, err
@@ -587,11 +590,11 @@ func (w *templateWriter) generateStage(ctx context.Context, videoID string, data
 // text, the step model, the id of the saved artifact (or its input id when no
 // store is configured), and the stage's usage. A failure after Generate
 // returns the stage's usage with the error.
-func (w *templateWriter) shortenStage(ctx context.Context, videoID, title, body, input string) (string, string, *StepModel, string, StageUsage, error) {
+func (w *templateWriter) shortenStage(ctx context.Context, videoID, title, body, input string, tier lengthTier) (string, string, *StepModel, string, StageUsage, error) {
 	if err := ctx.Err(); err != nil {
 		return "", "", nil, "", StageUsage{}, stepError(StepShorten, err)
 	}
-	title, body, model, usage, err := w.runShorten(ctx, title, body)
+	title, body, model, usage, err := w.runShorten(ctx, title, body, tier)
 	if err != nil {
 		return "", "", nil, "", usage, err
 	}

@@ -5,8 +5,10 @@ package writer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"text/template"
@@ -128,6 +130,49 @@ func TestWriteEmbedsValues(t *testing.T) {
 	}
 	if req.UserPrompt != want {
 		t.Errorf("user prompt = %q, want %q", req.UserPrompt, want)
+	}
+}
+
+// tierPhrases returns the phrases, one per line, that the default template
+// named side must hold for tier number n.
+func tierPhrases(t *testing.T, n int, side string) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", fmt.Sprintf("tier%d_%s.txt", n, side)))
+	if err != nil {
+		t.Fatalf("read phrases: %v", err)
+	}
+	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+}
+
+// TestGenerationPromptTierValues checks that the default templates state the
+// values of the chosen tier, and none that only another tier has.
+func TestGenerationPromptTierValues(t *testing.T) {
+	for i, tier := range lengthTiers {
+		t.Run(fmt.Sprintf("tier %d", i+1), func(t *testing.T) {
+			client := newFakeClient()
+			w := mustNew(t, client, Options{})
+			tr := validTranscript()
+			tr.Segments = []transcript.Segment{{Text: strings.Repeat("a", max(tier.minTranscriptChars, 1))}}
+			if _, err := w.Write(context.Background(), tr); err != nil {
+				t.Fatalf("Write error = %v", err)
+			}
+			req := client.Calls[0].Request
+			for side, prompt := range map[string]string{"system": req.SystemPrompt, "user": req.UserPrompt} {
+				own := tierPhrases(t, i+1, side)
+				for _, phrase := range own {
+					if !strings.Contains(prompt, phrase) {
+						t.Errorf("%s prompt does not contain %q", side, phrase)
+					}
+				}
+				for other := range lengthTiers {
+					for _, phrase := range tierPhrases(t, other+1, side) {
+						if !slices.Contains(own, phrase) && strings.Contains(prompt, phrase) {
+							t.Errorf("%s prompt contains %q of tier %d", side, phrase, other+1)
+						}
+					}
+				}
+			}
+		})
 	}
 }
 

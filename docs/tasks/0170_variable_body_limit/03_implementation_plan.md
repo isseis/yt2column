@@ -71,41 +71,41 @@
 
 -   **変更対象ファイル:** `internal/writer/` の `length.go`・`shorten.go`・`writer.go`・`prompt.go`（コメント）・`test_helpers.go` と 1.1 に挙げたテスト、`internal/pipeline/pipeline_test.go`、`prompts/README.md`、`cmd/yt2column/run_test.go`（コメント）
 -   **作業内容:**
-    -   [ ] `length.go` の 2 つの定数を、区分の型と、区分 1 だけの表に置き換え、`transcriptChars` と `lengthTierFor` を加える（設計書 §3.1）。表のコメントに、値を変えるときに確かめることを書く（設計書 §9）。
-    -   [ ] `WriteWithProgress` で区分を 1 回だけ選び、字数の調整の条件・目標・上限と、最終の字数の確認に渡す（設計書 §3.4）。
-    -   [ ] 1.1 に挙げたテストと補助の定数の参照を、区分の値に替える。`requireLengthWarning` は上限を引数で受け取る。
-    -   [ ] `length_test.go` の `TestBodyCharLimits` を広げ、設計書 §3.1 の「表の正しさ」の性質を表のすべての行で確かめる。
-    -   [ ] `length_test.go` に `TestTranscriptChars` を加え、空白・改行・全角の空白を足しても字数が変わらないことと、コードポイントで数えることを確かめる。
-    -   [ ] `prompts/README.md` に節「字数の区分」と区分 1 の行を加え、字数の調整の値の表から固定の数を除く。`TestPromptsREADMEMatchesContract` の字数の照合を、コードの表のすべての値と、「字数の区分」の節にある表との比較に替える。
+    -   [x] `length.go` の 2 つの定数を、区分の型と、区分 1 だけの表に置き換え、`transcriptChars` と `lengthTierFor` を加える（設計書 §3.1）。表のコメントに、値を変えるときに確かめることを書く（設計書 §9）。
+    -   [x] `WriteWithProgress` で区分を 1 回だけ選び、字数の調整の条件・目標・上限と、最終の字数の確認に渡す（設計書 §3.4）。
+    -   [x] 1.1 に挙げたテストと補助の定数の参照を、区分の値に替える。`requireLengthWarning` は上限を引数で受け取る。
+    -   [x] `length_test.go` の `TestBodyCharLimits` を広げ、設計書 §3.1 の「表の正しさ」の性質を表のすべての行で確かめる。
+    -   [x] `length_test.go` に `TestTranscriptChars` を加え、空白・改行・全角の空白を足しても字数が変わらないことと、コードポイントで数えることを確かめる。
+    -   [x] `prompts/README.md` に節「字数の区分」と区分 1 の行を加え、字数の調整の値の表から固定の数を除く。`TestPromptsREADMEMatchesContract` の字数の照合を、コードの表のすべての値と、「字数の区分」の節にある表との比較に替える。
 -   **完了条件:** `make test` と `make lint` が通り、2 つの定数を参照するコードとコメントが残っていない。
 
 #### ステップ 1-2: 生成のテンプレートの型と `v8`
 
 -   **変更対象ファイル:** `internal/writer/` の `prompt.go`・`writer.go`・`template.go`（コメント）・`test_helpers.go`（コメント）・`prompt_test.go`・`template_test.go`・`testdata/`（新設）、`prompts/system.tmpl`、`prompts/user.tmpl`、`prompts/README.md`、`internal/pipeline/pipeline_test.go`
 -   **作業内容:**
-    -   [ ] `generationTemplateData` と `newGenerationTemplateData` を加え、生成のテンプレートの型を替える（設計書 §3.2）。検証・推敲と `MaterialID` には、今と同じ `templateData` を渡す。
-    -   [ ] 2 つのテンプレートの数を、設計書 §3.3 の表のとおり値の参照に置き換える。4 つ目の節の目安は `if` の中に置く。この分岐は区分 1 では働かないので、ステップ 2-1 で区分 3 のプロンプトによって確かめる。
-    -   [ ] `prompt_test.go` に `TestGenerationPromptTierValues` を加える。既定のテンプレートと、その区分が選ばれる長さの字幕で `Write` を呼び、fake の LLM が受け取った system と user のそれぞれに、`testdata/` の期待する語句がすべて現れ、ほかの区分だけの語句が現れないことを確かめる。下限を下回ってよいことと、水増しをしないことの指示も、期待する語句に含める。
-    -   [ ] `template_test.go` の生成の型を替え、`TestTemplateDataFields` に、検証・推敲と字数の調整のテンプレートから区分の値の参照が拒否される場合、生成のテンプレートから埋め込んだ型そのものの参照が拒否される場合、素材の 4 つの値だけを参照する生成のテンプレートが受け付けられる場合を加える。
-    -   [ ] `prompts/README.md` の、生成のテンプレートで参照できる値の表と、テンプレートの版の説明を直す。`v5` をコピーした上書きのテンプレートが 4,000 字と指示し続けること（設計書 §3.2）、節の目安の列は区分で長さが変わること（同 §4）、段階 1 の後の変更では版を `v9` に進めること（同 §1.2）を書く。`TestPromptsREADMEMatchesContract` の生成の型を替える。
+    -   [x] `generationTemplateData` と `newGenerationTemplateData` を加え、生成のテンプレートの型を替える（設計書 §3.2）。検証・推敲と `MaterialID` には、今と同じ `templateData` を渡す。
+    -   [x] 2 つのテンプレートの数を、設計書 §3.3 の表のとおり値の参照に置き換える。4 つ目の節の目安は `if` の中に置く。この分岐は区分 1 では働かないので、ステップ 2-1 で区分 3 のプロンプトによって確かめる。
+    -   [x] `prompt_test.go` に `TestGenerationPromptTierValues` を加える。既定のテンプレートと、その区分が選ばれる長さの字幕で `Write` を呼び、fake の LLM が受け取った system と user のそれぞれに、`testdata/` の期待する語句がすべて現れ、ほかの区分だけの語句が現れないことを確かめる。下限を下回ってよいことと、水増しをしないことの指示も、期待する語句に含める。
+    -   [x] `template_test.go` の生成の型を替え、`TestTemplateDataFields` に、検証・推敲と字数の調整のテンプレートから区分の値の参照が拒否される場合、生成のテンプレートから埋め込んだ型そのものの参照が拒否される場合、素材の 4 つの値だけを参照する生成のテンプレートが受け付けられる場合を加える。
+    -   [x] `prompts/README.md` の、生成のテンプレートで参照できる値の表と、テンプレートの版の説明を直す。`v5` をコピーした上書きのテンプレートが 4,000 字と指示し続けること（設計書 §3.2）、節の目安の列は区分で長さが変わること（同 §4）、段階 1 の後の変更では版を `v9` に進めること（同 §1.2）を書く。`TestPromptsREADMEMatchesContract` の生成の型を替える。
 -   **完了条件:** `make test`・`make lint` が通る。
 
 #### ステップ 1-3: 開発用の fake の記事
 
 -   **変更対象ファイル:** `internal/llm/devfake/articles/` の `long_draft.md`・`overlong_draft.md`・`overlong_shortened.md`、`internal/llm/devfake/` の `articles.go`・`client.go`・`scenario.go`（コメント）と `articles_test.go`
 -   **作業内容:**
-    -   [ ] 3 つの文章を延ばす（設計書 §3.6）。架空の内容だけを書く。文章の変更は、それだけのコミットにする。
-    -   [ ] 3 つのファイルのコメントを、文章がどの区分の上限も超えるという内容に直す。
-    -   [ ] `TestOverlongTexts` の固定の 4,000 をやめ、縮めた後の文章が縮める前より短いことを確かめる。上限を超えることは、設計書 §7.1 のとおり writer を通した結果で確かめる（この PR では既存の `TestArticlesPassWriter` で確かめ、どの区分の上限も超えることはステップ 2-1 で確かめる）。
+    -   [x] 3 つの文章を延ばす（設計書 §3.6）。架空の内容だけを書く。文章の変更は、それだけのコミットにする。
+    -   [x] 3 つのファイルのコメントを、文章がどの区分の上限も超えるという内容に直す。
+    -   [x] `TestOverlongTexts` の固定の 4,000 をやめ、縮めた後の文章が縮める前より短いことを確かめる。上限を超えることは、設計書 §7.1 のとおり writer を通した結果で確かめる（この PR では既存の `TestArticlesPassWriter` で確かめ、どの区分の上限も超えることはステップ 2-1 で確かめる）。
 -   **完了条件:** `make test`・`make lint`・`make ext-build-dev` が通る。
 
 #### ステップ 1-4: 文書の版の記述と、変更の前後の比較
 
 -   **変更対象ファイル:** `CLAUDE.md`、`docs/dev/production_profile.md`、`docs/dev/adr/0004-production-profile.md`、`docs/tasks/0170_variable_body_limit/_checks/prompt_compare/main.go`（新設）、本計画書（記録）
 -   **作業内容:**
-    -   [ ] `CLAUDE.md` の「Declare, don't infer」に、字幕の字数で区分を選ぶ例外を、範囲・理由・境界とともに英語で書く（AC-22）。
-    -   [ ] `production_profile.md` の「本番の構成」の表と、ADR-0004 の「決定」のテンプレートの版を、`v5` から `v8` に改める。ADR の「経緯」は、[ADR の規約](../../dev/conventions/adr.md)の「History entries」に従う。
-    -   [ ] 7.2 の `prompt_compare` を書き、壊し確認と実行を行って記録する。実行の後に対象が変わったときは、7.2 のとおりやり直す。PR の作成の後の分の手順は、PR の説明に書く。
+    -   [x] `CLAUDE.md` の「Declare, don't infer」に、字幕の字数で区分を選ぶ例外を、範囲・理由・境界とともに英語で書く（AC-22）。
+    -   [x] `production_profile.md` の「本番の構成」の表と、ADR-0004 の「決定」のテンプレートの版を、`v5` から `v8` に改める。ADR の「経緯」は、[ADR の規約](../../dev/conventions/adr.md)の「History entries」に従う。
+    -   [x] 7.2 の `prompt_compare` を書き、壊し確認と実行を行って記録する。実行の後に対象が変わったときは、7.2 のとおりやり直す。PR の作成の後の分の手順は、PR の説明に書く。
 -   **完了条件:** `prompt_compare` がすべての素材で一致を報告し、7.1 と 7.2 に記録がある。グリーンゲートが通る。
 
 ### PR-1 作成ポイント: length tier mechanism and v8 templates
@@ -122,10 +122,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1471
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: 区分 2・3 の値
 
@@ -323,7 +323,7 @@ PR-2 は、評価記録を人が承認するまでマージしない（AC-17）�
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 3-1 / 3-2 / 3-3 / 3-4 / 3-5）
 - [ ] PR-3 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4）
 
@@ -361,6 +361,18 @@ PR-2 は、評価記録を人が承認するまでマージしない（AC-17）�
 
 AC-05 の比較の出力と、比べた 2 つのコミット ID は、`/runplan` がこの表の下に、PR ごとの見出しを付けて書く。
 
+**PR-1 の比較（AC-05）**
+
+-   変更前のコミット（PR-1 の merge-base）: `c6d83e28176f360939eaab19fe4ec35de7a2c34a`
+-   比べたコミット: `7e2147a6831b415b7b914f8d3a213e811efca1b5`
+
+```text
+no channel or description: system 20501 bytes, user 2356 bytes
+14000 characters: system 20501 bytes, user 16335 bytes
+full: system 20501 bytes, user 2374 bytes
+PASS: the prompts match
+```
+
 ### 7.2. 一時スクリプトの記録
 
 **`_checks/prompt_compare/main.go`**
@@ -372,8 +384,15 @@ AC-05 の比較の出力と、比べた 2 つのコミット ID は、`/runplan`
     -   `system_prompt_equal` と `user_prompt_equal`: すべての素材で、展開した結果が一致する。素材には、チャンネル名や概要欄が空のものと、区分 1 の最大の字数の字幕を含める。
 -   **予定する実行:** PR-1 の作成の前（ステップ 1-4）と、PR-2 の作成の前（ステップ 3-5）に、`/runplan` が必ず行う。その後、同じ PR で、`go list -deps ./cmd/yt2column` が挙げるこのリポジトリのパッケージ（`prompts` を含む）か `go.mod` が変わったときは、もう一度行い、7.1 の結果と実行の記録を置き換えてコミットする。PR の作成の前の変更（レビューの修正を含む）なら、`/runplan` が PR の作成の前に行う。PR の作成の後の変更なら、マージを決める人か、その人が指示したエージェントが、マージの直前に行う。変更前のコミットは、どの実行でも PR-1 の merge-base とする。
 -   **壊し確認:** どの項目も、少なくとも 1 つの壊し方で失敗することを確かめる。
--   **壊し確認の記録:** 未記入
--   **実行の記録:** 未記入
+-   **壊し確認の記録:** 内容を確かめたコミットは `8323bfcb0d698c75267f6b0a998a2ad475c27843`。引数は `c6d83e28176f360939eaab19fe4ec35de7a2c34a`。壊し方は作業ツリーの `prompts/` だけを変え、実行の後に戻した。
+
+    | 項目 | 壊し方 | 結果 |
+    |---|---|---|
+    | `templates_differ` | `prompts/system.tmpl` を変更前のコミットの内容にする | 失敗（終了コード 1） |
+    | `system_prompt_equal` | `prompts/system.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
+    | `user_prompt_equal` | `prompts/user.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
+
+-   **実行の記録:** PR-1 の作成の前の実行は、`7e2147a6831b415b7b914f8d3a213e811efca1b5` の内容で一致した。壊し確認の後の変更は、コメントと文書だけで、スクリプトは変えていない。出力と 2 つのコミット ID は 7.1 の表の下にある。
 
 **`_checks/transcript_tier/`**（`run.sh` と `tier_test.go`）
 
