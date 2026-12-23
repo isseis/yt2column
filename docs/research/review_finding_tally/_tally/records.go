@@ -102,8 +102,10 @@ type Finding struct {
 	Role          Role
 	AfterCreation bool // of a cross-check record made after the PR was created
 	Location      Location
+	Criterion     string // of a cross-check or merge check line
 	Handling      Handling
-	Severity      Severity
+	Severity      Severity // of the record line, or else of the judgment table
+	Kind          Kind
 	Earlier       EarlierState // set by judgeFindings
 }
 
@@ -195,7 +197,7 @@ var recordForms = []linePrefix{
 		form(`checkpoint|handoff`, nil),
 	}},
 	{[]string{"Cross-check finding:", "Fable finding:"}, SourceCrossCheck, []lineForm{
-		form(`<location> criterion=(?:trust-boundary|prior-docs|external-claim|undecided-choice|exclusion-error|resolution|main-reference|unreadable)`+
+		form(`<location> criterion=(trust-boundary|prior-docs|external-claim|undecided-choice|exclusion-error|resolution|main-reference|unreadable)`+
 			` kind=(?:command|agent-config|task-doc|adr|go-test|go|extension-test|extension|script|doc|other|unreadable)`+
 			` severity=<severity> local=(?:same|n/a|none) handling=<handling><notes>`, readFinding(SourceCrossCheck)),
 	}},
@@ -206,7 +208,7 @@ var recordForms = []linePrefix{
 		form(`not run <merge> \((?:unavailable|timeout|wrong-model|not-opus|unreadable|agent-cannot-call)(?:; <cost>)?\)`, readRun(SourceMergeCheck, RunStateNotRun)),
 	}},
 	{[]string{"Merge check finding:"}, SourceMergeCheck, []lineForm{
-		form(`<location> criterion=(?:resolution|main-reference|exclusion-error|unreadable)`+
+		form(`<location> criterion=(resolution|main-reference|exclusion-error|unreadable)`+
 			` severity=<severity> handling=<handling><notes>`, readFinding(SourceMergeCheck)),
 	}},
 	{[]string{"Merge check scope:"}, SourceMergeCheck, []lineForm{form(`.+`, nil)}},
@@ -273,11 +275,12 @@ func readRun(source Source, state RunState) func([]string) (record, bool) {
 	}
 }
 
-// readFinding reads a finding line: its location, severity, and handling.
+// readFinding reads a finding line: its location, criterion, severity, and
+// handling.
 func readFinding(source Source) func([]string) (record, bool) {
 	return func(m []string) (record, bool) {
 		location, ok := parseLocation(m[1])
-		return record{finding: &Finding{Source: source, Location: location, Severity: Severity(m[2]), Handling: Handling(m[3])}}, ok
+		return record{finding: &Finding{Source: source, Location: location, Criterion: m[2], Severity: Severity(m[3]), Handling: Handling(m[4])}}, ok
 	}
 }
 
@@ -423,10 +426,7 @@ const commitIDLen = 12
 
 // readRecords reads the record lines of the commits of an expected PR.
 func readRecords(roles roleReader, pr prItem, m prMaterial) (prRecords, error) {
-	changed := map[string]struct{}{}
-	for _, f := range m.Files {
-		changed[f.Path] = struct{}{}
-	}
+	changed := changedPaths(m.Files)
 	var all prRecords
 	done, reviewed := map[Severity]int{}, false
 	for _, c := range m.Commits {

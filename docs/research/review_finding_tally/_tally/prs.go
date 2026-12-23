@@ -25,13 +25,12 @@ const (
 	GroupNoRun       Group = "no-run"
 )
 
-// PRKind is the kind of a task PR.
+// PRKind is the kind of a task PR, in the population of the comparison or not.
 type PRKind string
 
-// The kinds. PRKindOutside is a PR that is not in the population of the
-// comparison.
+// The kinds. PRKindNone is a PR that is not a task PR.
 const (
-	PRKindOutside  PRKind = ""
+	PRKindNone     PRKind = ""
 	PRKindTaskDocs PRKind = "task-docs"
 	PRKindPlan     PRKind = "plan"
 	PRKindImpl     PRKind = "implementation"
@@ -77,12 +76,12 @@ func addsTaskDoc(files []changedFile, task tasknaming.Number, names ...string) b
 	})
 }
 
-// prKind returns the kind of an expected PR of the repository repo, for a
-// population that starts at start. An error names the PR.
-func prKind(ctx context.Context, git gitClient, repo string, start time.Time, pr prItem, files []changedFile) (PRKind, error) {
+// prKind returns the kind of an expected PR of the repository repo. An error
+// names the PR.
+func prKind(ctx context.Context, git gitClient, repo string, pr prItem, files []changedFile) (PRKind, error) {
 	task, ok := titleTask(pr.Title)
-	if !ok || !pr.MergedAt.After(start) {
-		return PRKindOutside, nil
+	if !ok {
+		return PRKindNone, nil
 	}
 	if addsTaskDoc(files, task, "01_requirements.md", "02_architecture.md") {
 		return PRKindTaskDocs, nil
@@ -92,7 +91,7 @@ func prKind(ctx context.Context, git gitClient, repo string, start time.Time, pr
 	}
 	recorded, err := planRecords(ctx, git, repo, pr.Number)
 	if err != nil {
-		return PRKindOutside, atPR(err, pr.Number)
+		return PRKindNone, atPR(err, pr.Number)
 	}
 	if recorded {
 		return PRKindImpl, nil

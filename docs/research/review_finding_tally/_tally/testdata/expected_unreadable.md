@@ -8,7 +8,7 @@
 - Commit that split the cross-check roles: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code commit: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code changes after the commit: none
-- judgments.md: sha256 745c913a40e3d8af139478643f1bb3f75913f00cb75850afa06ac84a3a26fd42
+- judgments.md: sha256 34982ae48ea113fba8f01c5c23406665d48cd0134af7c53fee8ad2dceedf3431
 - leaks.md: sha256 222474208dd3782173eafe4b88f38dc8259e83b3754d97f18415b2bf57965ec4
 
 ## Unreadable record lines

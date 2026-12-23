@@ -23,7 +23,7 @@ const bodyMark = "BODY-MARK"
 
 // newFullFixture has PR 3, whose material uses every kind of source, with a
 // requested review that completed and an automatic one, PR 2 of another author,
-// PR 1 without records, which adds a plan, PR 4 with reviews that did not run
+// PR 1 without records, which adds a plan and has a thread, PR 4 with reviews that did not run
 // or not complete and with more kept or fixed findings than its records judged,
 // and PR 5, of the group and kind of PR 3, whose requested review found nothing.
 func newFullFixture(t *testing.T) *fixture {
@@ -94,7 +94,8 @@ func newFullFixture(t *testing.T) *fixture {
 	m.Threads[6].Line = 9
 	// T1 was found earlier, T5 was not, T8 has no candidate, and T9 is unjudged.
 	first, second := recordFindingID(3, m.Commits[0].OID, 4), recordFindingID(3, m.Commits[0].OID, 5)
-	f.judge(earlierRow("3:tT1", first, VerdictSame), earlierRow("3:tT5", first, VerdictDifferent), earlierRow("3:tT5", second, VerdictDifferent))
+	f.judge(earlierRow("3:tT1", first, VerdictSame), earlierRow("3:tT5", first, VerdictDifferent), earlierRow("3:tT5", second, VerdictDifferent),
+		kindRow("3:tT1", JudgedA, SeverityMinor), kindRow("3:tT5", JudgedC, SeverityCritical), kindRow("1:tT10", JudgedB, SeverityMajor), kindRow(first, JudgedC, SeverityMinor))
 	// T6 is fixed too, but of an automatic review before the request.
 	early := review(coderabbit, at(10, 3))
 	early.ID = "R0"
@@ -103,6 +104,7 @@ func newFullFixture(t *testing.T) *fixture {
 	f.addPR(2, actor{Login: "stranger", Kind: "User"})
 	m = f.addPR(1, owner)
 	m.Files = []changedFile{{Path: "docs/tasks/0001_a_task/" + planFile, ChangeType: "ADDED"}}
+	m.Threads = []threadItem{thread("T10", m.Files[0].Path, false, owner)}
 	m = f.addPR(5, owner)
 	f.addCommit(m, at(9, 0), lines(heavy), nil)
 	m.Commits[0].CheckRuns = []checkRun{finished("Finished")}

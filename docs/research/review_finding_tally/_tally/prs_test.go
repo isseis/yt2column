@@ -21,12 +21,11 @@ func planSample(t *testing.T, name string) string {
 	return string(data)
 }
 
-// kindOf returns the kind of pr in the repository of f, for a population that
-// starts on day 5.
+// kindOf returns the kind of pr in the repository of f.
 func kindOf(t *testing.T, f *fixture, pr prItem, files ...changedFile) (kind PRKind, err error) {
 	t.Helper()
 	err = withGit(f.repo, func(git gitClient) (err error) {
-		kind, err = prKind(t.Context(), git, testRepo, at(5, 0), pr, files)
+		kind, err = prKind(t.Context(), git, testRepo, pr, files)
 		return err
 	})
 	return kind, err
@@ -46,45 +45,49 @@ func TestPRKind(t *testing.T) {
 	for name, tc := range map[string]struct {
 		number int
 		title  string
-		merged time.Time
 		files  []changedFile
 		want   PRKind
 	}{
-		"merged at the start":         {7, title, at(5, 0), []changedFile{requirements}, PRKindOutside},
-		"no scope":                    {7, "feat: change", at(6, 0), []changedFile{requirements}, PRKindOutside},
-		"scope of another form":       {7, "feat(chief): change", at(6, 0), []changedFile{requirements}, PRKindOutside},
-		"three digits":                {7, "feat(001): change", at(6, 0), []changedFile{requirements}, PRKindOutside},
-		"two spaces":                  {7, "feat(0001):  change", at(6, 0), []changedFile{requirements}, PRKindOutside},
-		"unknown type":                {7, "feature(0001): change", at(6, 0), []changedFile{requirements}, PRKindOutside},
-		"requirements":                {7, title, at(5, 1), []changedFile{added("a.go"), requirements}, PRKindTaskDocs},
-		"architecture with the plan":  {7, title, at(6, 0), []changedFile{taskPlan, architecture}, PRKindTaskDocs},
-		"plan":                        {7, title, at(6, 0), []changedFile{taskPlan}, PRKindPlan},
-		"plan recorded in a plan":     {410, title, at(6, 0), []changedFile{taskPlan}, PRKindPlan},
-		"recorded in a plan":          {410, title, at(6, 0), []changedFile{modified}, PRKindImpl},
-		"changed requirements":        {7, title, at(6, 0), []changedFile{modified}, PRKindOther},
-		"requirements of other tasks": {7, "feat(0002): change", at(6, 0), []changedFile{requirements}, PRKindOther},
-		"copy below the directory":    {7, title, at(6, 0), []changedFile{added("docs/tasks/0001_a_task/old/01_requirements.md")}, PRKindOther},
-		"copy outside the tasks":      {7, title, at(6, 0), []changedFile{added("0001_a_task/01_requirements.md")}, PRKindOther},
+		"no scope":                    {7, "feat: change", []changedFile{requirements}, PRKindNone},
+		"scope of another form":       {7, "feat(chief): change", []changedFile{requirements}, PRKindNone},
+		"three digits":                {7, "feat(001): change", []changedFile{requirements}, PRKindNone},
+		"two spaces":                  {7, "feat(0001):  change", []changedFile{requirements}, PRKindNone},
+		"unknown type":                {7, "feature(0001): change", []changedFile{requirements}, PRKindNone},
+		"requirements":                {7, title, []changedFile{added("a.go"), requirements}, PRKindTaskDocs},
+		"architecture with the plan":  {7, title, []changedFile{taskPlan, architecture}, PRKindTaskDocs},
+		"plan":                        {7, title, []changedFile{taskPlan}, PRKindPlan},
+		"plan recorded in a plan":     {410, title, []changedFile{taskPlan}, PRKindPlan},
+		"recorded in a plan":          {410, title, []changedFile{modified}, PRKindImpl},
+		"changed requirements":        {7, title, []changedFile{modified}, PRKindOther},
+		"requirements of other tasks": {7, "feat(0002): change", []changedFile{requirements}, PRKindOther},
+		"copy below the directory":    {7, title, []changedFile{added("docs/tasks/0001_a_task/old/01_requirements.md")}, PRKindOther},
+		"copy outside the tasks":      {7, title, []changedFile{added("0001_a_task/01_requirements.md")}, PRKindOther},
 	} {
-		got, err := kindOf(t, f, prItem{Number: tc.number, Title: tc.title, MergedAt: tc.merged}, tc.files...)
+		got, err := kindOf(t, f, prItem{Number: tc.number, Title: tc.title}, tc.files...)
 		if err != nil || got != tc.want {
 			t.Errorf("%s: got %q, %v, want %q", name, got, err, tc.want)
 		}
 	}
 
-	// An unexpected PR has no kind, although its title and time would give one.
+	// An unexpected PR has no kind, although its title would give one.
 	f = newFixture(t)
 	f.addPR(1, actor{Login: "stranger", Kind: "User"})
-	if tallies := tallyFixture(t, f); !tallies[0].Unexpected || tallies[0].Kind != PRKindOutside {
+	if tallies := tallyFixture(t, f); !tallies[0].Unexpected || tallies[0].Kind != PRKindNone {
 		t.Errorf("an unexpected PR: %+v", tallies[0])
 	}
 }
 
 // tallyFixture reads the PRs of f as run does.
-func tallyFixture(t *testing.T, f *fixture) (tallies []prTally) {
+func tallyFixture(t *testing.T, f *fixture) []prTally {
+	t.Helper()
+	return tallySince(t, f, at(1, 0))
+}
+
+// tallySince is tallyFixture for a population that starts at start.
+func tallySince(t *testing.T, f *fixture, start time.Time) (tallies []prTally) {
 	t.Helper()
 	err := withGit(f.repo, func(git gitClient) (err error) {
-		in := inputs{PopulationStart: at(1, 0), SwitchCommit: f.switchCommit}
+		in := inputs{PopulationStart: start, SwitchCommit: f.switchCommit}
 		tallies, err = tallyPRs(t.Context(), git, in, testRoles(t), f.store)
 		return err
 	})
@@ -117,7 +120,7 @@ func TestPlanPR(t *testing.T) {
 			if tc.files != nil {
 				f.setPullHead(tc.number, f.commit(f.main, at(4, 0), "plan", tc.files))
 			}
-			got, err := kindOf(t, f, prItem{Number: tc.number, Title: "feat(0001): change", MergedAt: at(6, 0)})
+			got, err := kindOf(t, f, prItem{Number: tc.number, Title: "feat(0001): change"})
 			if tc.stop == nil {
 				if err != nil || got != tc.want {
 					t.Errorf("got %q, %v, want %q", got, err, tc.want)
@@ -139,7 +142,7 @@ func TestPlanPR(t *testing.T) {
 		if err := os.Remove(filepath.Join(f.repo, ".git", "objects", blob[:2], blob[2:])); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := kindOf(t, f, prItem{Number: 410, Title: "feat(0001): change", MergedAt: at(6, 0)}); !errors.Is(err, ErrGit) {
+		if got, err := kindOf(t, f, prItem{Number: 410, Title: "feat(0001): change"}); !errors.Is(err, ErrGit) {
 			t.Errorf("missing plan, %s: got %q, %v, want ErrGit", name, got, err)
 		}
 	}
@@ -153,7 +156,7 @@ func TestSwitch0131(t *testing.T) {
 	f.switchCommit = f.store.PRs[1].MergeCommit
 	want := map[int]bool{1: false, 2: false, 3: true}
 	for _, tally := range tallyFixture(t, f) {
-		if tally.Kind == PRKindOutside || tally.AfterSwitch != want[tally.Number] {
+		if tally.Kind == PRKindNone || tally.AfterSwitch != want[tally.Number] {
 			t.Errorf("PR %d: got %+v, want %v", tally.Number, tally, want[tally.Number])
 		}
 	}
@@ -215,16 +218,17 @@ func TestRunSince(t *testing.T) {
 	checkRunStops(t, f, ErrBadSince, 0)
 	// "" gives no --since, so the output shows the default, which is after the
 	// merge of the PR.
-	for _, tc := range []struct{ since, start, outside string }{
-		{utc(start), utc(start), "0"},
-		{"", "2026-11-26T07:16:49Z", "1"},
+	for _, tc := range []struct{ since, start, compared, outside string }{
+		{utc(start), utc(start), "1", "0"},
+		{utc(at(11, 0)), utc(at(11, 0)), "0", "1"}, // the time of the merge
+		{"", "2026-11-26T07:16:49Z", "0", "1"},
 	} {
 		f.since = tc.since
 		r := f.run(f.repo)
 		if r.code != exitOK {
 			t.Fatalf("since %q: exit %d, %v", tc.since, r.code, r.err)
 		}
-		for _, line := range []string{"- Compared PRs merged after: " + tc.start + "\n", "| PRs outside the compared ones | " + tc.outside + " |\n"} {
+		for _, line := range []string{"- Compared PRs merged after: " + tc.start + "\n", "| no-run | other | " + tc.compared + " |", "| PRs outside the compared ones | " + tc.outside + " |\n"} {
 			if !strings.Contains(f.results(), line) {
 				t.Errorf("since %q: no line %q", tc.since, line)
 			}

@@ -160,11 +160,18 @@ func earlierState(candidates []Finding, verdicts map[FindingID]Verdict) EarlierS
 	return EarlierNotFound
 }
 
-// judgeFindings sets what the judgment table says about each finding.
+// judgeFindings sets what the judgment table says about each finding. A record
+// line's own severity goes before the table's.
 func judgeFindings(tallies []prTally, judged judgments) {
 	for _, t := range tallies {
 		for i, f := range t.Records.Findings {
 			t.Records.Findings[i].Earlier = earlierState(candidates(f, t.Records.Findings), judged.verdicts[f.ID])
+			if j, ok := judged.kinds[f.ID]; ok {
+				t.Records.Findings[i].Kind = Kind(j.Kind)
+				if f.Severity == SeverityNone {
+					t.Records.Findings[i].Severity = j.Severity
+				}
+			}
 		}
 	}
 }

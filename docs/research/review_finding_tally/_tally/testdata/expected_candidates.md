@@ -8,7 +8,7 @@
 - Commit that split the cross-check roles: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code commit: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code changes after the commit: none
-- judgments.md: sha256 745c913a40e3d8af139478643f1bb3f75913f00cb75850afa06ac84a3a26fd42
+- judgments.md: sha256 34982ae48ea113fba8f01c5c23406665d48cd0134af7c53fee8ad2dceedf3431
 - leaks.md: sha256 222474208dd3782173eafe4b88f38dc8259e83b3754d97f18415b2bf57965ec4
 
 ## Candidates
@@ -51,6 +51,7 @@ A candidate is an earlier finding of the same PR on the same lines, or in the sa
 
 | PR | finding | source | location | reason |
 |---|---|---|---|---|
+| 1 | 1:tT10 | human | docs/tasks/0001_a_task/03_implementation_plan.md:1 | no-overlap |
 | 3 | 3:c3ef4851c05e4:L8 | local-cli | a.go:3 | first-stage |
 | 3 | 3:c3ef4851c05e4:L9 | local-cli | (unreadable) | unreadable |
 | 3 | 3:c3ef4851c05e4:L4 | cross-check | a.go:1-2 | first-stage |

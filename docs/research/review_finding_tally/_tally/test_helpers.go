@@ -409,6 +409,11 @@ func earlierRow(finding, earlier FindingID, verdict Verdict) []string {
 	return []string{rowEarlier, string(finding), string(earlier), string(verdict), "", "", "", "text"}
 }
 
+// kindRow is a row that gives the kind of a finding.
+func kindRow(finding FindingID, kind JudgedKind, severity Severity) []string {
+	return []string{rowKind, string(finding), "", "", string(kind), string(severity), "", "text"}
+}
+
 func (f *fixture) write(path, content string) {
 	f.t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
