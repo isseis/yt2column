@@ -289,23 +289,26 @@ sequenceDiagram
 `cmd/chief` は、引数を解釈し、次の関数を呼び、結果の種類を終了コードに置き換えるだけである。端末を開くこと、部品の組み立て、人への表示は `internal/chief` が行う。
 
 ```go
-// StaffExit は chief staff の 1 回の呼び出しの結果。ゼロ値はツールの失敗。
+// StaffExit is the result of one chief staff call. The zero value is a failure
+// of the tool.
 type StaffExit int
 
 const (
 	StaffExitFailure StaffExit = iota
-	StaffExitEnded    // PR がマージされたか閉じられて終わった
-	StaffExitReleased // 解いた
-	StaffExitRefused  // 何も変えずに拒んだ
-	StaffExitStopped  // 止まったか、人が止めた
+	StaffExitEnded    // the PR was merged or closed, and the run ended
+	StaffExitReleased // released
+	StaffExitRefused  // refused without changing anything
+	StaffExitStopped  // stopped, or stopped by the human
 )
 
-// StaffIO は、起動した pane の標準入出力。
+// StaffIO is the standard input, output, and error of the pane the tool was
+// started in.
 type StaffIO struct {
 	In, Out, Err *os.File
 }
 
-// StaffDeps は、入口が渡すもの。状態のディレクトリ（Store）は含めない。
+// StaffDeps is what the entry point passes. It does not include the state
+// directory (Store).
 type StaffDeps struct {
 	Env      Env
 	Commands Commands
@@ -325,8 +328,8 @@ func ReleaseStaff(deps StaffDeps, tty StaffIO) StaffExit
 今の 3 つの確かめ（`identifyStaffCaller`・`checkStaffNextCaller`・`checkStaffReleaseCaller`。`internal/chief/staff_ancestry.go`）を、起動・送る直前・解く操作で共通の 1 つにする。プロセスの一覧の読み取り（macOS の `/bin/ps`、Linux の `/proc`）と、祖先をたどる部品は、そのまま使う。
 
 ```go
-// staffCaller は確かめを通った呼び出し元の pane と workspace。
-// 確かめの関数だけが作れる（guardedTypes）。
+// staffCaller is the pane and workspace of a caller that passed the check. Only
+// the check function can make one (guardedTypes).
 type staffCaller struct {
 	pane      PaneID
 	workspace string
@@ -353,42 +356,45 @@ type staffCaller struct {
 `internal/terminal` は、端末の設定、キー入力の読み取り、大きさと前面のプロセスグループの読み取りだけを扱う。`unsafe` を使うのはこのパッケージだけにする。OS ごとの違いはビルドの条件で分け、macOS と Linux 以外では「対応していない」というエラーを返す。
 
 ```go
-// Terminal は、起動の前の設定を覚えた端末。
-type Terminal struct { /* 非公開の項目 */ }
+// Terminal is a terminal that remembers its settings from before the start.
+type Terminal struct { /* unexported fields */ }
 
-// Size は端末の桁数と行数。
+// Size is the number of columns and rows of the terminal.
 type Size struct {
 	Columns int
 	Rows    int
 }
 
-// ErrNotTerminal は、渡されたファイルが端末でないことを表す。
-// ErrUnsupported は、この OS では端末を扱えないことを表す。
+// ErrNotTerminal means that a file passed in is not a terminal.
+// ErrUnsupported means that terminals cannot be handled on this OS.
 var (
 	ErrNotTerminal = errors.New("not a terminal")
 	ErrUnsupported = errors.New("terminal control is not supported on this system")
 )
 
-// Open は標準入力と標準出力がどちらも端末であることを確かめる。設定は変えない。
+// Open checks that standard input and standard output are both terminals. It
+// changes no setting.
 func Open(in, out *os.File) (*Terminal, error)
 
-// EnterKeyMode は、入力を 1 文字ずつ、画面に写さずに読む設定に変える。
-// Ctrl-S で出力が止まる設定も外し、止まっていた出力は再開する。
-// 切り替えの前に届いていた入力は捨てる。
+// EnterKeyMode switches to settings that read input one character at a time
+// without echoing it to the screen. It also turns off the setting by which
+// Ctrl-S stops the output, and resumes output that was stopped. Input that
+// arrived before the switch is discarded.
 func (t *Terminal) EnterKeyMode() error
 
-// ReadKeys は届いている入力を読む。入力がなければ、短い時間で 0 を返す。
-// 呼び出しの間には、端末の読み取りは残らない。
+// ReadKeys reads the input that has arrived. With no input it returns 0 after a
+// short time. No terminal read is left pending between calls.
 func (t *Terminal) ReadKeys(p []byte) (int, error)
 
-// Restore は起動の前の設定に戻す。何度呼んでもよい。届いていた入力は捨てる。
-// 書き終わっていない出力を待たない。
+// Restore puts back the settings from before the start. It may be called any
+// number of times. Input that has arrived is discarded. It does not wait for
+// output that has not finished being written.
 func (t *Terminal) Restore() error
 
-// ReadSize は今の大きさを読む。
+// ReadSize reads the current size.
 func (t *Terminal) ReadSize() (Size, error)
 
-// ForegroundGroup は、この端末の前面のプロセスグループの ID を読む。
+// ForegroundGroup reads the ID of this terminal's foreground process group.
 func (t *Terminal) ForegroundGroup() (int, error)
 ```
 
@@ -405,24 +411,26 @@ chief の `sendContext.relay`（`internal/chief/relay.go:218`）は、判定と 
 記録には、送信の部品が今使っている `sendRecorder`（`internal/chief/send.go:277`）をそのまま使う。chief と staff が送り方を共有し、記録だけを差し替えるために作られたもので、中継でも同じ場面（始める、送る前にやめる、届いたか分からない、終わる）に当てはまる。chief の中継は、終わりの記録に中継したことを示す文（`relaySentDetail`）を残すので、`chiefSendRecorder` に終わりの記録の文を項目として足し、今の記録の内容を保つ。この文は、終わりの記録を書けなかったときの理由にも使う。新しく作るのは、書き手と結果の型である。
 
 ```go
-// relayKeyWriter は、選択肢の番号のキーだけを送る。
+// relayKeyWriter sends only the key of an option's number.
 type relayKeyWriter interface {
 	SendKeys(ctx context.Context, target Agent, key paneinput.RelayKey) error
 }
 
-// relayOutcome は中継の結果。ゼロ値は「届いたか分からない」。
+// relayOutcome is the result of a relay. The zero value is "unknown whether it
+// arrived".
 type relayOutcome int
 
 const (
-	relayUnknown  relayOutcome = iota // キーが届いたか分からない
-	relayMismatch                     // 問いが変わったかなくなった。何も送っていない
-	relayRefused                      // ほかの理由で、何も送っていない
-	relayLeft                         // エージェントが問いを離れた
+	relayUnknown  relayOutcome = iota // unknown whether the key arrived
+	relayMismatch                     // the question changed or is gone; nothing was sent
+	relayRefused                      // nothing was sent, for another reason
+	relayLeft                         // the agent left the question
 )
 
-// relayResult は結果と、その理由。failure は今の checkFailure で、
-// chief が出力に示す pane の状態と画面も持つ。relayLeft で nil でなければ、
-// 送れたが終わりの記録を書けなかったことを表す。
+// relayResult is the outcome and its reason. failure is today's checkFailure,
+// which also holds the pane's state and screen that chief shows in its output.
+// A non-nil failure with relayLeft means that the key was sent but the end
+// record could not be written.
 type relayResult struct {
 	outcome relayOutcome
 	failure *checkFailure
@@ -457,13 +465,14 @@ func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, chec
 同じパッケージの中なので、型だけでは中身の読み出しを防げない。`lines` に触れるのが `screen_above.go` だけであることと、中身を読む関数 `displayRows` を呼ぶのが `staff_view*.go` だけであることは、ソースを調べるテストで守る。
 
 ```go
-// aboveText は、問いの枠より上に見えていた行。信頼できない文である。
+// aboveText is the lines that were visible above the question's frame. It is
+// untrusted text.
 type aboveText struct {
 	state aboveState
 	lines []string
 }
 
-// aboveState のゼロ値は「読めない」。
+// The zero value of aboveState is "unreadable".
 type aboveState int
 
 const (
@@ -550,7 +559,8 @@ const (
 **手順の名前と内容:** ワークフローの宣言（`internal/chief/staff_workflow.go`）に、表示する順の手順の一覧を足す。宣言の差分はこれに限る（AC-03）。
 
 ```go
-// stepDisplay は、手順の 1 行に出す名前と内容。文は staff_text.go の定数を指す。
+// stepDisplay is the name and content shown on a step's line. The texts refer to
+// the constants of staff_text.go.
 type stepDisplay struct {
 	step    WorkflowStep
 	name    string
@@ -563,65 +573,71 @@ type stepDisplay struct {
 **進行から表示への口:**
 
 ```go
-// staffRow は一覧の 1 行の値。表示の部品は、終わった回の合計に
-// 今の回の時間を足して、その手順の経過時間を示す。
+// staffRow is the values of one line of the list. The display component adds the
+// time of the current round to the total of the finished rounds and shows the
+// sum as the step's elapsed time.
 type staffRow struct {
 	name, content string
 	state         staffRowState
-	rounds, limit int // limit が 0 なら上限なし
-	elapsed       time.Duration // 終わった回の合計
-	running       time.Time     // 今の回の始まり。動いていなければゼロ値
+	rounds, limit int // a limit of 0 means no limit
+	elapsed       time.Duration // total of the finished rounds
+	running       time.Time     // start of the current round; zero when not running
 	agent, model  string
-	phase         staffPhase // 送る前の待ち、終わりの待ちなど
+	phase         staffPhase // the wait before the send, the wait for the end, and so on
 }
 
-// staffProgressState は一覧の全体。
+// staffProgressState is the whole list.
 type staffProgressState struct {
 	pr      int
 	started time.Time
 	rows    []staffRow
 }
 
-// staffQuestion は示す問い。relayable が偽なら答えを受け付けず、
-// 中継しない理由 blocked と pane だけを示す。
+// staffQuestion is the question to show. When relayable is false, no answer is
+// accepted, and only blocked, the reason it is not relayed, and the pane are
+// shown.
 type staffQuestion struct {
-	id        int // 示すたびに新しくする番号
+	id        int // a new number each time a question is shown
 	pane      PaneID
 	agent     paneinput.AgentKind
 	relayable bool
 	blocked   relayBlockKind
 	question  Question
 	above     aboveText
-	remaining int         // ほかに問いで止まっているワーカーの数
-	notice    staffNotice // 「問いが変わった」「排他を取れず送らなかった」など
+	remaining int         // number of other workers stopped on a question
+	notice    staffNotice // "the question changed", "not sent because the lock was not taken", and so on
 }
 
-// staffFrontend は、進行の部品から見た表示の部品。finish のほかは待たずに返る。
+// staffFrontend is the display component as the workflow component sees it.
+// Every method except finish returns without waiting.
 type staffFrontend interface {
-	// progress は、今の進み具合の全体を置き換える。
+	// progress replaces the whole of the current progress.
 	progress(p staffProgressState)
-	// ask は、示す問いを置き換える。同じ番号の問いなら、打ちかけの入力を残す。
+	// ask replaces the question shown. For a question with the same number, it
+	// keeps the input typed so far.
 	ask(q staffQuestion)
-	// withdraw は、問いを消して打ちかけの入力を捨てる。
+	// withdraw removes the question and discards the input typed so far.
 	withdraw()
-	// answers は、人が Enter で決めた答えを返す。
+	// answers returns the answers the human settled with Enter.
 	answers() <-chan staffAnswer
-	// finish は、端末を戻し、最後の一覧と結果を書く。書き終わるまで待つ。
+	// finish restores the terminal and writes the last list and the result. It
+	// waits until they are written.
 	finish(end staffEnding)
 }
 
-// staffEnding は、終わり方と、記録をどうしたか。
+// staffEnding is how the run ended and what was done with the record.
 type staffEnding struct {
 	exit      StaffExit
-	stop      StaffStopReason // 止まったときの理由
-	refusal   *staffRefusal   // 拒んだときの理由（4.2 節）
-	remedy    staffRemedy     // 止まった理由だけでは決まらない対処の種類
-	detail    string          // 無害化してから示す
-	record    staffRecordFate // staff 稼働中を作っていない・解いた・残した
-	remaining []PaneID        // 作業が残っている pane
+	stop      StaffStopReason // the reason when stopped
+	refusal   *staffRefusal   // the reason when refused (section 4.2)
+	remedy    staffRemedy     // the kind of remedy that the stop reason alone does not decide
+	detail    string          // sanitized before it is shown
+	record    staffRecordFate // the staff-active record was not created, was released, or was left
+	remaining []PaneID        // panes with work remaining
 }
 
-// staffAnswer は、示した問いの番号と、人が選んだ選択肢の番号。
+// staffAnswer is the number of the question shown and the number of the option
+// the human chose.
 type staffAnswer struct {
 	question int
 	option   int
@@ -787,14 +803,14 @@ CI の表示は `ghci` の結果から次のように決める。`passed` は成
 拒んだ理由は 1 つの型で返す。起動の条件は一度に複数が成り立たないことがあり、確かめなかった条件も示す（AC-01）ので、成り立たなかった条件と確かめなかった条件は、どちらも一覧で持つ。
 
 ```go
-// staffRefusal は、何も変えずに拒んだ理由。
+// staffRefusal is why the tool refused without changing anything.
 type staffRefusal struct {
-	kind      staffRefusalKind    // 起動できる者、端末、起動の条件、古い記録など
-	failed    []StaffStartFailure // kind が起動の条件のとき、成り立たなかったもの
-	unchecked []int               // 前の条件のために確かめなかった条件の番号
-	paths     []string            // kind が古い記録のとき、残っているファイル
-	panes     []PaneID            // 解く操作で、入力を待っていない pane
-	detail    string              // 外のコマンドのエラーの文。無害化してから示す
+	kind      staffRefusalKind    // the caller, the terminal, the start conditions, old records, and so on
+	failed    []StaffStartFailure // the ones that did not hold, when kind is the start conditions
+	unchecked []int               // numbers of the conditions not checked because of an earlier condition
+	paths     []string            // the files that remain, when kind is old records
+	panes     []PaneID            // on release, the panes not waiting for input
+	detail    string              // error text of an external command; sanitized before it is shown
 }
 ```
 
