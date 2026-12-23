@@ -271,8 +271,23 @@ func TestRunOutputDir(t *testing.T) {
 		t.Errorf("a failed rename: %v, files %q", r.err, names())
 	}
 	f.beforeWrite = nil
-	if r := f.run(f.repo); r.code != exitOK || f.results() == first || len(names()) != 3 {
+	// The failed run already replaced two files, so only a new input shows that
+	// the next run writes all three.
+	f.write(f.judgments, "judgment 3\n")
+	digest, err := fileDigest("--judgments", f.judgments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.results(), digest) {
+		t.Fatal("a failed run already wrote the digest of the new judgments")
+	}
+	if r := f.run(f.repo); r.code != exitOK || len(names()) != 3 {
 		t.Errorf("a run after a failed one: exit %d, stderr %q, files %q", r.code, r.stderr, names())
+	}
+	for _, path := range []string{filepath.Join(f.out, summaryFile), filepath.Join(f.out, perPRFile), filepath.Join(f.work, unreadableFile)} {
+		if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), digest) {
+			t.Errorf("a run after a failed one did not rewrite %s: %v", path, err)
+		}
 	}
 
 	out, both := f.out, t.TempDir()
