@@ -404,10 +404,10 @@ type RelayBaselineError struct {
 
 | 文書 | 直す場所 | 要件 |
 |---|---|---|
-| `.claude/commands/relayreview.md` | 引数の識別子に許す文字に `_` を加える。「Inspecting the result」の、プロンプトのファイルを照合する相手。「Stops and finishing」に `record-changed` の項目を足し、`git-state-changed` の項目に、`baseline` がない場合の対処を足す。`--protocol` の番号 | AC-14、AC-17 |
+| `.claude/commands/relayreview.md` | 引数の識別子に許す文字に `_` を加える。プロンプトのフェーズの報告で、結果のフェーズのコマンドをコードブロックで示すと定める。「Inspecting the result」の、プロンプトのファイルを照合する相手。「Stops and finishing」に `record-changed` の項目を足し、`git-state-changed` の項目に、`baseline` がない場合の対処を足す。`--protocol` の番号 | AC-14、AC-17 |
 | `docs/dev/guides/fixprguard_guide.md` | 1 章の、状態のファイルを持たないという段落。5 章の「受け渡しのレビューのサブコマンド」（識別子に使う文字を含む）と、`relay-prompt`・`relay-take` の節。`relay-changes` など、結果のフェーズのほかのサブコマンドの節のうち、確かめる順を述べた文。7.1 と 7.2.7。8 章の表の `record-changed`・`prompt-changed`・`git-state-changed`・`git-failed` の行。`record-changed` の行では、調べる対象に `.git` の指す先も挙げる。8.1 の、`baseline` を使う手順と、プロンプトごとの記録が消える時期。`--protocol` の番号 | AC-15、AC-17 |
 | `--protocol` を書いているほかのコマンドの定義（`fixpr.md`・`runpr.md`・`_lib/pr-review-request.md` など） | `fixprguard` の `--protocol` の番号 | AC-17 |
-| `docs/dev/conventions/dev_tools.md` | Rule 2 | AC-16 |
+| `docs/dev/conventions/dev_tools.md` | Rule 2（要約値の長さの条件を含む） | AC-16 |
 | `CLAUDE.md` | 「Declare, don't infer」の、受け渡しのレビューの例外 | AC-18 |
 | `docs/translation_glossary.md` | 「基準値の記録」の行を足し、関係する 3 つの行を合わせる | AC-19 |
 | ADR-0014、ADR-0060 | 「食い違い」の項目を消す | AC-20 |
@@ -572,7 +572,8 @@ flowchart TD
 ### 7.1. 単体テスト
 
 -   **識別子:** 作った識別子が 38 文字で、決まった文字だけからなり、元のプロンプトの識別子と要約値に読み戻せること。`-` と `_` の両方が現れる値でも確かめる。余りのビットが 0 でない値と、文字数の違う値が、不正な入力になること。形の誤りは不正な入力になり、別の版は `token-stale` になること。変更前の形の 762 文字の識別子が `token-stale` になること。
--   **記録の確かめ:** AC-06 の条件ごとに `ErrRecordChanged` になること。要約値だけが違う入力と、要約値は合うが形が違う入力を分け、それぞれの確かめを単独で働かせる。上限を超えた記録は、上限の確かめがなくても、要約値か形の確かめで止まる。そのため、上限の確かめは、サブコマンドのテストで、標準エラーの語が `unreadable` であることから確かめる。
+-   **要約値の計算:** `relay-prompt` が書いた記録のファイルをテストが読み、SHA-256 の先頭 16 バイトの base64url をテストの中で計算して、識別子の 3 つ目の値と比べる。製品の計算の関数は使わない。書くときと確かめるときが同じ関数を使うので、読み戻すだけのテストでは、計算の誤りが見つからないためである。
+-   **記録の確かめ:** AC-06 の条件ごとに `ErrRecordChanged` になること。要約値だけが違う入力と、要約値は合うが形が違う入力を分け、それぞれの確かめを単独で働かせる。要約値だけが違う入力には、記録の最後の値を、形を保ったまま変えたものを含める。記録の一部だけから要約値を計算する誤りを見つけるためである。上限を超えた記録は、上限の確かめがなくても、要約値か形の確かめで止まる。そのため、上限の確かめは、サブコマンドのテストで、標準エラーの語が `unreadable` であることから確かめる。
 -   **場所を決められないとき:** `.git` を壊すと、`GitStateError`（`config`）になり、基準値が添えられないこと。
 -   **型の固定:** `construction_test.go` の表で、値を作れる場所と読める場所を固定する。
 
