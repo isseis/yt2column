@@ -51,6 +51,31 @@ var lengthTiers = []lengthTier{
 		},
 		maxAnswerChars: 300, //nolint:mnd // a value of the tier table
 	},
+	{
+		minTranscriptChars: 14001, //nolint:mnd // a value of the tier table
+		minBodyChars:       3700,  //nolint:mnd // a value of the tier table
+		maxBodyChars:       6000,  //nolint:mnd // a value of the tier table
+		targetBodyChars:    5400,  //nolint:mnd // a value of the tier table
+		sections: []sectionGuide{
+			{count: 4, minChars: 900, maxChars: 1400}, //nolint:mnd // a value of the tier table
+			{count: 5, minChars: 700, maxChars: 1100}, //nolint:mnd // a value of the tier table
+			{count: 6, minChars: 600, maxChars: 900},  //nolint:mnd // a value of the tier table
+		},
+		maxAnswerChars: 500, //nolint:mnd // a value of the tier table
+	},
+	{
+		minTranscriptChars: 20001, //nolint:mnd // a value of the tier table
+		minBodyChars:       5000,  //nolint:mnd // a value of the tier table
+		maxBodyChars:       8000,  //nolint:mnd // a value of the tier table
+		targetBodyChars:    7200,  //nolint:mnd // a value of the tier table
+		sections: []sectionGuide{
+			{count: 5, minChars: 950, maxChars: 1500}, //nolint:mnd // a value of the tier table
+			{count: 6, minChars: 800, maxChars: 1250}, //nolint:mnd // a value of the tier table
+			{count: 7, minChars: 700, maxChars: 1050}, //nolint:mnd // a value of the tier table
+			{count: 8, minChars: 600, maxChars: 950},  //nolint:mnd // a value of the tier table
+		},
+		maxAnswerChars: 600, //nolint:mnd // a value of the tier table
+	},
 }
 
 // transcriptChars returns the number of code points of transcriptText that are

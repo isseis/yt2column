@@ -569,6 +569,55 @@ func TestResumeFinalLengthCheck(t *testing.T) {
 	})
 }
 
+// TestResumeFinalLengthCheckByTier checks that a run resumed after any stage
+// checks the reused body against the limit of its transcript's tier.
+func TestResumeFinalLengthCheckByTier(t *testing.T) {
+	stages := []struct {
+		resume Stage
+		chain  func(body string) ArtifactChain
+	}{
+		{StageGeneration, func(body string) ArtifactChain {
+			chain := resumeChainGeneration()
+			chain.Generation.Body = body
+			return chain
+		}},
+		{StageShorten, func(body string) ArtifactChain {
+			chain := resumeChainShorten()
+			chain.Shorten.Body = body
+			return chain
+		}},
+		{StageReview, func(body string) ArtifactChain {
+			chain := resumeChainReview(nil)
+			chain.Review.Body = body
+			return chain
+		}},
+	}
+	for i, tier := range lengthTiers {
+		for _, stage := range stages {
+			for _, over := range []int{0, 1} {
+				t.Run(fmt.Sprintf("tier %d/after %v/over by %d", i+1, stage.resume, over), func(t *testing.T) {
+					body := bodyOfLength(markGenBody, tier.maxBodyChars+over)
+					store := &fakeArtifactStore{loadResult: stage.chain(body)}
+					// Shorten is off, so no run here calls an LLM.
+					w := mustNew(t, nil, Options{
+						Artifacts: ArtifactOptions{Store: store, Resume: stage.resume},
+					})
+
+					a, err := w.Write(context.Background(), tierTranscript(tier))
+					if err != nil {
+						t.Fatalf("Write error = %v, want nil", err)
+					}
+					if over == 0 {
+						requireNoLengthWarning(t, a)
+						return
+					}
+					requireLengthWarning(t, a, tier.maxBodyChars)
+				})
+			}
+		}
+	}
+}
+
 func TestResumeLoadFailure(t *testing.T) {
 	tr := validTranscript()
 	loadErr := errors.New("load failed")

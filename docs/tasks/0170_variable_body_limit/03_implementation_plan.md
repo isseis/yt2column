@@ -133,12 +133,12 @@
 
 -   **変更対象ファイル:** `internal/writer/length.go` と `length_test.go`・`prompt_test.go`・`steps_test.go`・`artifact_test.go`・`testdata/`、`internal/llm/devfake/articles_test.go`、`prompts/README.md`、`CLAUDE.md`
 -   **作業内容:**
-    -   [ ] 要件書 F-001 の 2 つの表のとおり、区分 2・3 の行をコードと `prompts/README.md` の表に加える。`CLAUDE.md` の例外の境界に、区分が 3 つであることを加える。
-    -   [ ] `length_test.go` に `TestLengthTierFor` を加え、要件書 AC-01 の境目の字数、境目の字数に空白を足した字幕、20,001 字を大きく超える字幕、テンプレートの構文や区分の値に似た文字列を含む字幕を確かめる。
-    -   [ ] `testdata/` に区分 2・3 の期待する語句を加え、`TestGenerationPromptTierValues` を 3 つの区分に広げる。
-    -   [ ] `steps_test.go` の `TestWriteBodyLength`・`TestShortenPrompt`・`TestWriteLengthWarning` を区分 2・3 に広げ、上限ちょうどと 1 字超えた本文、字数の調整の目標と上限、警告の上限を確かめる。素材の 4 つの値だけを参照する上書きのテンプレートを使う場合も加える。
-    -   [ ] `artifact_test.go` の `TestResumeFinalLengthCheck` に区分 2・3 の字幕を加え、`--after` の 3 つの工程（`generation`・`shorten`・`review`）のどれから再開しても区分の上限を使うことを確かめる。字数の調整を省く実行も、区分 2・3 で確かめる。
-    -   [ ] `TestArticlesPassWriter` に区分 2・3 の長い字幕の場合を加え、記事の種類ごとに、字数の調整と警告の有無が短い字幕と同じになることを確かめる。`sampleTranscript` を、長さを指定できるように広げる。
+    -   [x] 要件書 F-001 の 2 つの表のとおり、区分 2・3 の行をコードと `prompts/README.md` の表に加える。`CLAUDE.md` の例外の境界に、区分が 3 つであることを加える。
+    -   [x] `length_test.go` に `TestLengthTierFor` を加え、要件書 AC-01 の境目の字数、境目の字数に空白を足した字幕、20,001 字を大きく超える字幕、テンプレートの構文や区分の値に似た文字列を含む字幕を確かめる。
+    -   [x] `testdata/` に区分 2・3 の期待する語句を加え、`TestGenerationPromptTierValues` を 3 つの区分に広げる。
+    -   [x] `steps_test.go` の `TestWriteBodyLength`・`TestShortenPrompt`・`TestWriteLengthWarning` を区分 2・3 に広げ、上限ちょうどと 1 字超えた本文、字数の調整の目標と上限、警告の上限を確かめる。素材の 4 つの値だけを参照する上書きのテンプレートを使う場合も加える。
+    -   [x] `artifact_test.go` の `TestResumeFinalLengthCheck` に区分 2・3 の字幕を加え、`--after` の 3 つの工程（`generation`・`shorten`・`review`）のどれから再開しても区分の上限を使うことを確かめる。字数の調整を省く実行も、区分 2・3 で確かめる。
+    -   [x] `TestArticlesPassWriter` に区分 2・3 の長い字幕の場合を加え、記事の種類ごとに、字数の調整と警告の有無が短い字幕と同じになることを確かめる。`sampleTranscript` を、長さを指定できるように広げる。
 -   **完了条件:** `make test`・`make lint` が通る。
 
 #### ステップ 2-2: 2 つの入口の統合テスト

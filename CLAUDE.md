@@ -564,7 +564,7 @@ its security rules in `docs/dev/security.md` §8.
   choice). Reason: the
   transcript comes from outside, and how much material it holds cannot be
   expressed in a type. Boundary: nothing but the count is read, and every
-  count belongs to exactly one row of the table.
+  count belongs to exactly one of the three rows of the table.
   Exception: the coverage-compare tool's input parsers choose behavior by
   inspecting the content of the reports and the diff they read
   (`parseTAP` in `internal/coveragecompare/tap.go`, `parseLCOV` in

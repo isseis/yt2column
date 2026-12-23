@@ -151,9 +151,7 @@ func TestGenerationPromptTierValues(t *testing.T) {
 		t.Run(fmt.Sprintf("tier %d", i+1), func(t *testing.T) {
 			client := newFakeClient()
 			w := mustNew(t, client, Options{})
-			tr := validTranscript()
-			tr.Segments = []transcript.Segment{{Text: strings.Repeat("a", max(tier.minTranscriptChars, 1))}}
-			if _, err := w.Write(context.Background(), tr); err != nil {
+			if _, err := w.Write(context.Background(), tierTranscript(tier)); err != nil {
 				t.Fatalf("Write error = %v", err)
 			}
 			req := client.Calls[0].Request
