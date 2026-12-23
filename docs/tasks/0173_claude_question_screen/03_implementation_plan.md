@@ -16,7 +16,7 @@
 
 **実装原則:**
 
--   変えるのは `02_architecture.md` §2.1 の表の箇所と、そのテスト、サンプルの README、本計画書の記録だけである。
+-   変えるのは `02_architecture.md` §2.1 の表の箇所と、そのテスト、サンプルの README、`_checks/` の一時スクリプト、本計画書の記録だけである。
 -   採ったサンプルが `02_architecture.md` §3 と縦線の有無のほかに違うときは、実装を止めて人に相談する。縦線のあるサンプルとないサンプルが混ざったときも、同じく相談する。
 -   エージェントは pane に入力せず、`chief` をビルドもインストールもしない。
 -   テストを書いた後、対象を壊してテストが失敗することを確かめ、結果をコミットメッセージに書く。
@@ -99,11 +99,12 @@
 
 #### ステップ 1-5: グリーンゲートと記録
 
--   **変更対象ファイル:** 本計画書（記録だけ）
+-   **変更対象ファイル:** `docs/tasks/0173_claude_question_screen/_checks/screen_samples_diff.sh`、本計画書（記録だけ）
 -   **作業内容:**
+    -   [ ] AC-10 の差分を確かめるスクリプトを §7 の「一時スクリプトの記録」のとおりに書き、コミットする。壊し確認をした後、PR のブランチで実行し、結果を §7 に記録する。
     -   [ ] `make fmt`、`make test`、`make lint`、`make deadcode` を走らせ、すべて通ることを確かめる。
     -   [ ] 進捗の記録をコミットする。
--   **完了条件:** 4 つのコマンドが通る。
+-   **完了条件:** スクリプトが成功した記録があり、4 つのコマンドが通る。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
 
@@ -127,7 +128,7 @@
 
 -   **ユニットテスト:** `02_architecture.md` §7.1 のとおり。どれも `make test` で走る。
 -   **統合テスト:** 自動のものは足さない。本物の Herdr と Claude Code での確認は、ステップ 1-4 で人と行う。
--   **後方互換:** 入力待ちの画面、権限の確認、OpenCode の画面の既存のサンプルの期待する読み取りを変えずに、既存のテストが通ることで確かめる。
+-   **後方互換:** 既存のテストが通ることと、サンプルと期待する読み取りの差分が AC-10 の範囲に収まることで確かめる。
 
 ## 5. リスク管理 (Risk Management)
 
@@ -160,13 +161,26 @@
 | AC-07 | 折り返した問いの文 | `test` | `screen_test.go::TestParseScreenSamples`、`screen_test.go::TestQuestionShapesNotSampled` | 1-2 |
 | AC-08 | 折り返した選択肢と説明のない選択肢 | `test` | `screen_test.go::TestParseScreenSamples`、`screen_test.go::TestParseScreenOptionDescriptions` | 1-2 |
 | AC-09 | サンプルにない形を拒む | `test` | `screen_test.go::TestParseScreenRejectsNonMatching`、`screen_test.go::TestQuestionShapesNotSampled` | 1-2 |
-| AC-10 | 入力待ち、権限の確認、OpenCode の画面の読み取り | `test` | `screen_test.go::TestParseScreenSamples`（期待する値を変えない） | 1-2 |
+| AC-10 | サンプルと期待する読み取りの差分の範囲 | `test`, `diff` | `screen_test.go::TestParseScreenSamples`。差分の範囲は `docs/tasks/0173_claude_question_screen/_checks/screen_samples_diff.sh` で確かめ、出力と 2 つのコミット ID を下の「AC-10 の `diff` 検証の結果」に残す | 1-2, 1-5 |
 | AC-11 | 番号のキーの送信と、送らない場合 | `test` | `relay_test.go::TestRelaySendsChosenOption`、`relay_test.go::TestRelayRefusesOption`、`relay_test.go::TestRelayRefusesTabbedQuestion` | 1-2 |
 | AC-12 | 本物の問いへの中継 | `test`, `manual` | 選んだ選択肢が答えになった証拠は下の記録に残し、PR のレビューで読む。`transcript_test.go::TestAnswerIsHumanInput`（中継した答えのサンプルの場合）は、答えの行の形だけを確かめる | 1-4 |
 | AC-13 | 中継した答えの行のサンプルと読み取り | `test` | `transcript_test.go::TestAnswerIsHumanInput` | 1-4 |
 | AC-14 | プロトコル番号が `origin/main` の値 + 1 | `static` | マージのときの `mergepr` の確認 | 1-3 |
 | AC-15 | 定義とガイドの番号が等しい | `test` | `cmd/chief/docs_test.go::TestDocumentedProtocolMatches`、`cmd/chief/docs_test.go::TestGuideProtocolMatchesTool` | 1-3 |
 | AC-16 | ガイドの版の記載 | `manual` | 文書の文章だけを定める基準なので、PR のレビューで、サンプルの README に書いた版と比べて読む | 1-3 |
+
+**一時スクリプトの記録:**
+
+| 項目 | 内容 |
+|---|---|
+| スクリプト | `docs/tasks/0173_claude_question_screen/_checks/screen_samples_diff.sh`（シェル）。`origin/main` との merge-base と PR のコミットを比べ、AC-10 の差分の範囲を確かめる |
+| 確認「サンプルのファイル」 | `internal/chief/testdata/screens/` の差分が、`02_architecture.md` §3.6 の表の置き換えと追加だけである |
+| 確認「期待する読み取り」 | `internal/chief/screen_test.go` の期待する読み取りの表と、表が参照する共通の値の差分が、`02_architecture.md` §3.6 のサンプルの項目と、その項目だけが使う値に限られる。`gofmt` の桁ぞろえによる空白の違いは除く |
+| 実行の予定 | PR を開く前に 1 回、`/runplan` を実行するエージェントが行う |
+| 壊し確認の記録 | 未記入（どの確認も、少なくとも 1 つの壊し方で失敗することを確かめる） |
+| 実行の記録 | 未記入 |
+
+**AC-10 の `diff` 検証の結果:** 未記入（merge-base と比べたコミットの ID、スクリプトの出力）
 
 **実地の確認の記録:** ステップ 1-4 で埋める。
 
