@@ -95,7 +95,7 @@ func newFullFixture(t *testing.T) *fixture {
 	// T1 was found earlier, T5 was not, T8 has no candidate, and T9 is unjudged.
 	first, second := recordFindingID(3, m.Commits[0].OID, 4), recordFindingID(3, m.Commits[0].OID, 5)
 	f.judge(earlierRow("3:tT1", first, VerdictSame), earlierRow("3:tT5", first, VerdictDifferent), earlierRow("3:tT5", second, VerdictDifferent),
-		kindRow("3:tT1", JudgedA, SeverityMinor), kindRow("3:tT5", JudgedC, SeverityCritical), kindRow("1:tT10", JudgedB, SeverityMajor), kindRow(first, JudgedC, SeverityMinor))
+		kindRow("3:tT1", JudgedA, SeverityMinor), kindRow("3:tT5", JudgedC, SeverityCritical), kindRow("1:tT10", JudgedB, SeverityMajor), kindRow("1:tT11", JudgedC, SeverityMajor), kindRow(first, JudgedC, SeverityMinor))
 	// T6 is fixed too, but of an automatic review before the request.
 	early := review(coderabbit, at(10, 3))
 	early.ID = "R0"
@@ -104,7 +104,8 @@ func newFullFixture(t *testing.T) *fixture {
 	f.addPR(2, actor{Login: "stranger", Kind: "User"})
 	m = f.addPR(1, owner)
 	m.Files = []changedFile{{Path: "docs/tasks/0001_a_task/" + planFile, ChangeType: "ADDED"}}
-	m.Threads = []threadItem{thread("T10", m.Files[0].Path, false, owner)}
+	m.Threads = []threadItem{thread("T10", m.Files[0].Path, false, owner), thread("T11", m.Files[0].Path, false, coderabbit)}
+	m.Reviews = []reviewItem{review(coderabbit, at(10, 5))}
 	m = f.addPR(5, owner)
 	f.addCommit(m, at(9, 0), lines(heavy), nil)
 	m.Commits[0].CheckRuns = []checkRun{finished("Finished")}

@@ -32,6 +32,7 @@ func TestKinds(t *testing.T) {
 	for _, criterion := range []string{"trust-boundary", "external-claim", "undecided-choice", "resolution", "unreadable"} {
 		add(KindAProvisional, cross("a.go:1", criterion))
 	}
+	add(KindAProvisional, cross("a.go:1", "trust-boundary"), gate)
 	add(KindAProvisional, cross("a.go:1", "main-reference"))
 	add(KindPending, cross("a.go:1", "main-reference"), gate)
 	for _, criterion := range []string{"prior-docs", "exclusion-error"} {

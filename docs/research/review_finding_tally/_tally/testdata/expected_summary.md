@@ -8,7 +8,7 @@
 - Commit that split the cross-check roles: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code commit: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code changes after the commit: none
-- judgments.md: sha256 34982ae48ea113fba8f01c5c23406665d48cd0134af7c53fee8ad2dceedf3431
+- judgments.md: sha256 f73143a111b3551c93bf21271905d1a2d94aa4c17155d36875eb9e5e37e7e873
 - leaks.md: sha256 222474208dd3782173eafe4b88f38dc8259e83b3754d97f18415b2bf57965ec4
 
 ## Findings by source
@@ -23,7 +23,7 @@
 | merge-check | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 3 |
 | high-review | 2 | no-record | 1 | 1 | no-record | no-record | 2 | 4 | 2 | 0 | 2 | 0 | 0 | 2 |
 | relay | 3 | 1 | 1 | 1 | 1 | 1 | 2 | 7 | no-record | 0 | 2 | 0 | 0 | 2 |
-| pr-review (coderabbitai) | no-record | 4 | 0 | 0 | no-record | no-record | 1 | 5 | 1 | no-record | 2 | 0 | 0 | 2 |
+| pr-review (coderabbitai) | no-record | 4 | 0 | 1 | no-record | no-record | 1 | 6 | 1 | no-record | 3 | 0 | 0 | 1 |
 | pr-review (sourcery-ai) | no-record | 0 | 0 | 2 | no-record | no-record | 0 | 2 | 0 | no-record | 2 | 0 | 0 | 2 |
 | human | no-record | 0 | 0 | 2 | no-record | no-record | 0 | 2 | 0 | no-record | 2 | 0 | 0 | 2 |
 
@@ -59,7 +59,7 @@ no location counts the findings known only from a high-review count too.
 | merge-check | 0 | 0 | 1 | 0 | 0 |
 | high-review | 0 | 2 | 1 | 0 | 0 |
 | relay | 0 | 0 | 0 | 0 | 7 |
-| pr-review (coderabbitai) | 0 | 0 | 1 | 0 | 4 |
+| pr-review (coderabbitai) | 0 | 1 | 1 | 0 | 4 |
 | pr-review (sourcery-ai) | 1 | 0 | 0 | 0 | 1 |
 | human | 0 | 1 | 0 | 0 | 1 |
 
@@ -77,7 +77,7 @@ high-review counts the findings of the done records; its kept findings are among
 | merge-check | 0 | 0 | 0 | 0 | 1 | 0 |
 | high-review | 1 | 0 | 0 | 0 | 1 | 2 |
 | relay | 0 | 0 | 0 | 0 | 0 | 7 |
-| pr-review (coderabbitai) | 0 | 1 | 0 | 0 | 4 | 0 |
+| pr-review (coderabbitai) | 0 | 1 | 0 | 1 | 4 | 0 |
 | pr-review (sourcery-ai) | 0 | 0 | 0 | 1 | 1 | 0 |
 | human | 0 | 0 | 1 | 0 | 1 | 0 |
 
@@ -94,10 +94,10 @@ n/a counts the findings known only from a count.
 | cross-check (after creation) | 0 | 0 |
 | merge-gate | 0 | 0 |
 | merge-check | 0 | 0 |
-| pr-review (coderabbitai) | 0 | 0 |
+| pr-review (coderabbitai) | 0 | 1 |
 | pr-review (sourcery-ai) | 0 | 0 |
 | human | 1 | 0 |
-| total | 1 | 0 |
+| total | 1 | 1 |
 
 The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. They are lower bounds: the severity of a review thread is known only from the judgment table.
 
@@ -113,7 +113,7 @@ The findings of kind b or c, major or critical, made after the PR was created, o
 | merge-check | 0 | 1 | 0 | 0 |
 | high-review | 0 | 0 | 2 | 2 |
 | relay | 0 | 0 | 0 | 7 |
-| pr-review (coderabbitai) | 1 | 2 | 2 | 0 |
+| pr-review (coderabbitai) | 1 | 2 | 3 | 0 |
 | pr-review (sourcery-ai) | 0 | 0 | 2 | 0 |
 | human | 0 | 0 | 2 | 0 |
 
@@ -174,7 +174,7 @@ not completed counts the PRs among the requested ones on which no requested revi
 | unknown-role-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | task-docs | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | task-docs | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
-| no-run | plan | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
+| no-run | plan | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 1 | 0 |
 | no-run | plan | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | implementation | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |

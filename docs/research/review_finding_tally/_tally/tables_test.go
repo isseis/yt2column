@@ -24,7 +24,7 @@ func TestTableLines(t *testing.T) {
 		"another header":        {"| a | c |\n|---|---|\n", nil},
 		"two headers":           {start + header, []int{5}},
 		"no separator":          {"text\n" + header + "| 1 | 2 |\n", []int{3}},
-		"space at a line end":   {"text \n\n" + header + "|---|---|\n| 1 | 2 |\t\n", []int{1, 5}},
+		"space at a line end":   {"text \ntext\t\ntext\v\ntext\f\n" + header + "|---|---|\n| 1 | 2 | \n", []int{1, 2, 3, 4, 7}},
 		"CR at the line ends":   {"text\n" + header + "|---|---|\n| 1 | 2 |\r\n", []int{4}},
 		"no final newline":      {start + "| 1 | 2 |\n| 3 | 4 |", []int{6}},
 		"text after the table":  {start + "| 1 | 2 |\n\ntext\n", []int{6, 7}},
@@ -37,6 +37,11 @@ func TestTableLines(t *testing.T) {
 		stop, ok := errors.AsType[*StopError](err)
 		if !ok || stop.Rule != ErrBadTableRow || stop.Flag != "--flag" || stop.File != "file" || !slices.Equal(stop.Lines, tc.bad) {
 			t.Errorf("%s: got %+v, want the lines %v", name, err, tc.bad)
+			continue
+		}
+		// Without a table there may be no line to show, so a cause is shown.
+		if noTable := slices.Contains([]string{"no table", "empty", "header only", "another header"}, name); (stop.Cause != "") != noTable {
+			t.Errorf("%s: got the cause %q", name, stop.Cause)
 		}
 	}
 
@@ -103,7 +108,9 @@ func TestJudgmentsTable(t *testing.T) {
 		row("F-005", "1:tT3", "", "same", "a", "", "", "text"),
 		row("F-005", "1:tT3", "", "", "a", "unreadable", "", "text"),
 		row("F-005", "1:tT3", "", "", "a", "", "docs/a.md", "text"),
+		row("F-005", "1:tT3", "", "", "c", "", "docs/a.md", "text"),
 		row("F-005", "1:tT3", "", "", "b", "", "/docs/a.md", "text"),
+		row("F-005", "1:tT3", "", "", "b", "", ".", "text"),
 		row("F-005", "1:tT3", "", "", "a", "", "", ""),
 		row("F-005", run, "", "", "a", "", "", "text"),
 	}
