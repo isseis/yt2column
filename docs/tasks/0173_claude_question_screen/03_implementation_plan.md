@@ -177,10 +177,17 @@
 | 確認「サンプルのファイル」 | `internal/chief/testdata/screens/` の差分が、`02_architecture.md` §3.6 の表の置き換えと追加だけである |
 | 確認「期待する読み取り」 | `internal/chief/screen_test.go` の期待する読み取りの表と、表が参照する共通の値の差分が、`02_architecture.md` §3.6 のサンプルの項目と、その項目だけが使う値に限られる。`gofmt` の桁ぞろえによる空白の違いは除く |
 | 実行の予定 | PR を開く前に 1 回、`/runplan` を実行するエージェントが行う |
-| 壊し確認の記録 | 未記入（どの確認も、少なくとも 1 つの壊し方で失敗することを確かめる） |
-| 実行の記録 | 未記入 |
+| 壊し確認の記録 | `3c6f4340495f8fd6dead59040579374e5f67efd5` の内容で確かめた。比べるコミットは、壊した作業ツリーから `git stash create` で作り、引数で渡した。サンプルのファイル: `opencode-merge-question.ansi` に行を足すと失敗（終了コード 1）、`claude-permission.ansi` を消すと失敗（1）。期待する読み取り: `opencode-question-tabs-review.ansi` の期待する問いの文を変えると失敗（1）、共通の値 `mergeLabels` を変えると失敗（1） |
+| 実行の記録 | PR を開く前: `3c6f4340495f8fd6dead59040579374e5f67efd5` の内容で成功。出力と 2 つのコミット ID は下の「AC-10 の `diff` 検証の結果」にある |
 
-**AC-10 の `diff` 検証の結果:** 未記入（merge-base と比べたコミットの ID、スクリプトの出力）
+**AC-10 の `diff` 検証の結果:**
+
+```text
+merge-base: c9a95f8cfcd7f3f5674466e60cfd18372380b67a
+compared commit: 3c6f4340495f8fd6dead59040579374e5f67efd5
+OK: sample files
+OK: expected readings
+```
 
 **実地の確認の記録:** ステップ 1-4 で埋める。
 
