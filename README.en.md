@@ -1,4 +1,4 @@
-<!-- translated-from: README.md 2a800833efd59468d64d063889ca21a79520374c -->
+<!-- translated-from: README.md 4a31249733ab82c8f0cc0402ee7ef255d1bfdce1 -->
 [日本語](README.md)
 
 # <img src="extension/icons/release.svg" width="40" height="40" alt="" align="top"> YomuDoga for YouTube™
@@ -27,7 +27,7 @@ Because an AI writes the article, its content may differ from the video. Check a
 
 An API key is your own key for using Anthropic's AI, and you create it on Anthropic's website. If someone else learns it, they can use the AI at your expense, so treat it as carefully as a password. Depending on how the API key is created, you also need a workspace ID, which you create on Anthropic's website.
 
-Every time you use the AI, Anthropic charges you for what you used. The estimated cost per article is about 0.4 US dollars (it rises as the transcript you select gets longer). This is a usage fee for the API, separate from the monthly Claude chat subscription (claude.ai).
+Every time you use the AI, Anthropic charges you for what you used. The estimated cost per article is about 0.4 to 1.1 US dollars (it rises as the transcript you select gets longer). This is a usage fee for the API, separate from the monthly Claude chat subscription (claude.ai).
 
 How to create an API key and a workspace ID, how to pay, and settings that keep you from overspending are in [INSTALL.md](INSTALL.md).
 
