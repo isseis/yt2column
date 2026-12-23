@@ -523,7 +523,7 @@ func otherSection(tallies []prTally) string {
 		{"high-review severities with more kept than done findings", strconv.Itoa(all.KeptOver)},
 		{"relay runs that fixed more than they judged necessary or optional", strconv.Itoa(all.RelayOver)},
 	}),
-		"The counts after the first four rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.")
+		"The counts after the first three rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.")
 }
 
 func prSourceSection(tallies []prTally) string {

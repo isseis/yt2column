@@ -141,4 +141,4 @@ The outcomes, the total, and fixed per PR count only the findings of requested r
 | high-review severities with more kept than done findings | 1 |
 | relay runs that fixed more than they judged necessary or optional | 2 |
 
-The counts after the first four rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.
+The counts after the first three rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.
