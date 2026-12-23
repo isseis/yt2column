@@ -58,9 +58,9 @@
 
 #### ステップ 1-2: 読み取りとテスト
 
--   **変更対象ファイル:** `internal/chief/screen_claude.go`、`internal/chief/screen_test.go`、`internal/chief/samples_test.go`、`internal/chief/relay_test.go`、`internal/chief/screen.go`（コメントだけ）。ほかのテストは、`Chat about this` に依存する箇所があったときだけ変える
+-   **変更対象ファイル:** `internal/chief/screen_claude.go`、`internal/chief/screen_test.go`、`internal/chief/samples_test.go`、`internal/chief/relay_test.go`、`internal/chief/screen.go`・`internal/chief/send.go`（コメントだけ）。ほかのテストは、`Chat about this` に依存する箇所があったときだけ変える
 -   **作業内容:**
-    -   [ ] 問いの読み取りを `02_architecture.md` §3.1〜§3.4 の形に置き換え、使わなくなった定数、正規表現、関数を消す。ファイルの先頭のコメントの版と、`screen.go` の選択肢 `Chat about this` に触れたコメントも直す。
+    -   [ ] 問いの読み取りを `02_architecture.md` §3.1〜§3.4 の形に置き換え、使わなくなった定数、正規表現、関数を消す。ファイルの先頭のコメントの版と、`screen.go` と `send.go` の、チャットの選択肢に触れたコメントも直す。
     -   [ ] `claudeScreenWants` と `screenRows` を、すべてのサンプルに合わせる。期待する値は画面から書く。
     -   [ ] `TestParseScreenRejectsNonMatching` の Claude Code の問いのケースを、AC-09 の各項目のケースに置き換える。
     -   [ ] `TestQuestionShapesNotSampled` に、Claude Code の 10 以上の番号のケースを足し、折り返したマージの質問のケースを今の形に合わせる。
@@ -87,14 +87,14 @@
         1.  動いている `/chief` と `/staff` を止める。`/chief` のセッションは、`/clear` するか Claude Code を終了して終える。セッションが残っていると、ほかの pane の `/chief` は `lock_held` で拒まれるためである。
         2.  この worktree で `make install-chief` を実行する。
         3.  採取用の pane に、1 つを選ぶ問いを出させ、そのままにする。選択肢が薄い色で描かれていても待たない。
-    -   [ ] 採取用の pane の中継の前の画面を読み、初めの選択の位置と、選択肢の描かれ方（薄い色か普通の色か）を記録する。
+    -   [ ] 採取用の pane の中継の前の画面を読み、初めの選択の位置と、選択肢の描かれ方（薄い色か普通の色か）を記録する。読んだ時点の描かれ方であり、キーを送る瞬間のものとは限らないので、薄い色の間のキーが受け取られるかどうかの根拠にはしない。
     -   [ ] 人に次の操作を頼んで待つ。
         1.  `/runplan` を実行している workspace に Claude Code の pane をもう 1 つ開き、そこで `/chief once` を実行し、選択の位置にない選択肢を選んで中継する。chief の workspace をタスクの workspace と分ける規則（chief 利用ガイドの 1 章）の、この確認のときだけの例外とする。
     -   [ ] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。
     -   [ ] 確かめた後、`/chief once` を実行した pane を人に閉じてもらう。残すと、chief のロックが残り、この workspace への送信も `pane_ambiguous` で止まるためである。
     -   [ ] 問いの呼び出しと答えの 2 行をサンプルとして置き、`02_architecture.md` §3.7 の規則で項目を削って値を置き換え、README に採り方を書く。`claude-answer-select.jsonl` とのメンバーの違いも、削った項目を除いて README に書く。
     -   [ ] サンプルを 2 つのテストの表に足し、人の入力を含まないと読まれることを確かめる（AC-13）。人の入力と読むときは、止まって人に相談する。
-    -   [ ] §7 の「実地の確認の記録」を埋める。この後にマージまでの間で `internal/chief/screen_claude.go`、`internal/chief/screen.go`、`internal/chief/relay.go`、`internal/chief/paneinput/` の処理が変わったときは、人が chief を入れ直して中継からやり直し、記録を書き直す。
+    -   [ ] §7 の「実地の確認の記録」を埋める。この後にマージまでの間で `02_architecture.md` §7.2 のコードの処理が変わったときは、人が chief を入れ直して中継からやり直し、記録を書き直す。PR を開いた後の修正でも分かるように、この条件を PR の説明にも書く。
 -   **完了条件:** 記録とサンプルがあり、テストが通る。
 
 #### ステップ 1-5: グリーンゲートと記録
@@ -132,7 +132,7 @@
 ## 5. リスク管理 (Risk Management)
 
 -   **採取の時点の版で、画面の形がまた変わっている:** ステップ 1-1 で設計の形と比べ、違えば止まって相談する。
--   **選択肢が薄い色の間のキーが受け取られない:** 2.1.357 は、選択肢をすべて薄い色で描くことがある。本書の作成時には 4 分ほど続いた。人が別の pane にいることと関わる可能性があるが、条件は分かっていない。その間に送ったキーが受け付けられるかも確かめていない。chief は、キーを送った後も pane が問いの画面のままなら、中継の失敗として示し、その workspace への送信を止める。もう一度中継するには、人が停止を解く必要がある。実地の確認は、人が chief の pane にいる普段の状態のまま行い、描かれ方を記録する。キーが受け取られなければ、人に相談する。
+-   **選択肢が薄い色の間のキーが受け取られない:** 2.1.357 は、選択肢をすべて薄い色で描くことがある。本書の作成時には 4 分ほど続いた。人が別の pane にいることと関わる可能性があるが、条件は分かっていない。その間に送ったキーが受け付けられるかも確かめていない。chief は、キーを送った後の約 15 秒の間、Herdr が報告する状態が変わらなければ、中継の失敗として示し、その workspace への送信を止める。もう一度中継するには、人が停止を解く必要がある。画面は確かめないので、状態が別の理由で変わると、キーが受け取られていなくても送ったと示す。そのため、答えになったことは transcript で確かめる。実地の確認は、人が chief の pane にいる普段の状態のまま行い、描かれ方を記録する。キーが受け取られなければ、人に相談する。
 -   **ブランチの chief が入っている間、`main` の定義の `/chief` が使えない:** 番号が違うので拒まれる。人は、実地の確認の間だけほかの `/chief` と `/staff` を止める。マージまで `main` の chief を使うときは、`main` から入れ直す。
 
 ## 6. 実装チェックリスト (Implementation Checklist)
@@ -176,13 +176,13 @@
 | chief を入れたコミット | |
 | Claude Code と Herdr の版 | |
 | 初めの選択の位置と、選んだ選択肢 | |
-| 中継の前の選択肢の描かれ方（薄い色か普通の色か） | |
+| 中継の前に画面を読んだ時点の、選択肢の描かれ方（薄い色か普通の色か） | |
 | chief が示した結果 | |
 | transcript の答え | |
 
 ## 8. 完了基準 (Success Criteria)
 
--   AC-01〜AC-16 がすべて確かめられている。
+-   AC-01〜AC-16 がすべて確かめられている。実地の確認の後に `02_architecture.md` §7.2 のコードが変わったときは、確認をやり直してある。
 -   `make test`、`make lint`、`make deadcode` が通る。
 
 ## 9. 次のステップ (Next Steps)
