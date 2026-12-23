@@ -213,6 +213,22 @@ func TestRunDeterministic(t *testing.T) {
 		t.Errorf("a change of a test file changed the output:\n%s", got)
 	}
 
+	written, err := os.ReadFile(filepath.Join(f.work, leakFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The settings below have something to change only if the fix PR 15 gives
+	// candidates.
+	for _, row := range []string{"| 11 | 15 | fix-pr |", "| 13 | 15 | fix-pr |"} {
+		if !strings.Contains(string(written), row) {
+			t.Fatalf("no %q in:\n%s", row, written)
+		}
+	}
+	leaks, err := os.ReadFile(f.leaks)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	judged, err := os.ReadFile(f.judgments)
 	if err != nil {
 		t.Fatal(err)
@@ -223,8 +239,8 @@ func TestRunDeterministic(t *testing.T) {
 		{filepath.Join(code, "main.go"), "package main // 1\n"},
 		{filepath.Join(code, "main.go"), "package main // 2\n"},
 		{filepath.Join(code, "extra.go"), "package main\n"},
-		{f.judgments, "text\n\n" + string(judged)},      // the same rows, so only the digest tells
-		{f.leaks, "text\n\n" + table(leakColumns, nil)}, // the same rows again
+		{f.judgments, "text\n\n" + string(judged)}, // the same rows, so only the digest tells
+		{f.leaks, "text\n\n" + string(leaks)},      // the same rows again
 	} {
 		f.write(edit.path, edit.content)
 		got := run(f.repo)
@@ -252,7 +268,7 @@ func TestRunDeterministic(t *testing.T) {
 		{"diff.orderFile", filepath.Join(f.repo, "missing")},
 		{"diff.relative", "true"},
 		{"diff.interHunkContext", "50"},
-		{"diff.noprefix", "true"},
+		{"diff.noprefix", "true"}, // no patch header is read, so this changes nothing
 		{"diff.algorithm", "patience"},
 		{"blame.ignoreRevsFile", ignored},
 		{"diff.reversed.textconv", "sort -r"},

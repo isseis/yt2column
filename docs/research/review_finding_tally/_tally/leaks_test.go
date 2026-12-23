@@ -13,7 +13,7 @@ func TestLeakCandidates(t *testing.T) {
 	// The files before the period, and a direct push of one line.
 	f.push(at(2, 0), map[string]string{
 		"a.go": "a1\na2\na3\na4\na5\n", "gone.go": "g\n", "moved.go": "m1\nm2\nm3\n", "old.go": "o\n",
-		"bin": "\x00x", "docs/renamed_from.md": "r\nr\nr\n",
+		"bin": "\x00x", "docs/renamed_from.md": "r\nr\nr\n", "grown.go": "g1\n",
 	})
 	f.land(1, "feat(0001): line 1", map[string]string{"a.go": "A1\na2\na3\na4\na5\n", "docs/d.md": "d\n", "docs/renamed_from.md": "R\nr\nr\n"})
 	f.land(2, "feat(0001): gone", map[string]string{"gone.go": "G\n", "docs/d.md": "d2\n"})
@@ -27,7 +27,7 @@ func TestLeakCandidates(t *testing.T) {
 	f.land(3, "fix(0001): rewrite", map[string]string{
 		// Line 1 rewritten, a line added after line 3.
 		"a.go": "x1\na2\na3\nadded\nA4\nA5\n", "gone.go": "", "moved.go": "", "new.go": "M1\nm2\nx3\n",
-		"bin": "\x00y", "docs/d.md": "d3\n",
+		"bin": "\x00y", "docs/d.md": "d3\n", "grown.go": "g1\ng2\n",
 	})
 	// Line 5 is of PR 6, and the fix has no scope. Line 4 is of the direct push.
 	f.land(4, "fix: a pushed line", map[string]string{"a.go": "x1\na2\na3\nadded\nx4\nx5\n", "old.go": "p\n"})
@@ -76,6 +76,7 @@ func TestLeakCandidates(t *testing.T) {
 			{Found: 3, Trace: TraceFinding, Subject: string(unnamed), Reason: reasonNoConflictAt},
 			{Found: 3, Trace: TraceFixPR, Subject: "a.go", Reason: reasonAddedOnly},
 			{Found: 3, Trace: TraceFixPR, Subject: "bin", Reason: reasonBinary},
+			{Found: 3, Trace: TraceFixPR, Subject: "grown.go", Reason: reasonAddedOnly},
 			{Found: 3, Trace: TraceFixPR, Subject: "new.go", Reason: reasonNewFile},
 		}
 		if !slices.Equal(none, wantNone) {
