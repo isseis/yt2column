@@ -389,7 +389,7 @@ func (t *Terminal) ForegroundGroup() (int, error)
 
 chief の `sendContext.relay`（`internal/chief/relay.go:218`）は、判定と chief の記録が 1 つの関数に入っている。これを、共有の部品 `relayQuestion` と、記録と書き手（pane へ入力を送る部品）を渡す側に分ける。
 
-記録には、送信の部品が今使っている `sendRecorder`（`internal/chief/send.go:277`）をそのまま使う。chief と staff が送り方を共有し、記録だけを差し替えるために作られたもので、中継でも同じ場面（始める、送る前にやめる、届いたか分からない、終わる）に当てはまる。chief の中継は、終わりの記録に中継したことを示す文（`relaySentDetail`）を残すので、`chiefSendRecorder` に終わりの記録の文を項目として足し、今の記録の内容を保つ。新しく作るのは、書き手と結果の型である。
+記録には、送信の部品が今使っている `sendRecorder`（`internal/chief/send.go:277`）をそのまま使う。chief と staff が送り方を共有し、記録だけを差し替えるために作られたもので、中継でも同じ場面（始める、送る前にやめる、届いたか分からない、終わる）に当てはまる。chief の中継は、終わりの記録に中継したことを示す文（`relaySentDetail`）を残すので、`chiefSendRecorder` に終わりの記録の文を項目として足し、今の記録の内容を保つ。この文は、終わりの記録を書けなかったときの理由にも使う。新しく作るのは、書き手と結果の型である。
 
 ```go
 // relayKeyWriter は、選択肢の番号のキーだけを送る。
@@ -408,7 +408,8 @@ const (
 )
 
 // relayResult は結果と、その理由。failure は今の checkFailure で、
-// chief が出力に示す pane の状態と画面も持つ。
+// chief が出力に示す pane の状態と画面も持つ。relayLeft で nil でなければ、
+// 送れたが終わりの記録を書けなかったことを表す。
 type relayResult struct {
 	outcome relayOutcome
 	failure *checkFailure
@@ -597,6 +598,8 @@ type staffFrontend interface {
 type staffEnding struct {
 	exit      StaffExit
 	stop      StaffStopReason // 止まったときの理由
+	refusal   *staffRefusal   // 拒んだときの理由（4.2 節）
+	remedy    staffRemedy     // 止まった理由だけでは決まらない対処の種類
 	detail    string          // 無害化してから示す
 	released  bool            // staff 稼働中を解いたか
 	remaining []PaneID        // 作業が残っている pane
@@ -940,10 +943,11 @@ flowchart TD
     F -->|"問いが変わった"| C
     F -->|"問いがなくなった"| G["表示を消して待ち受けに戻る"]
     E -->|"番号と Enter"| H["worktree の排他の中で確かめ直す"]
-    H -->|"一致しないか、排他を取れない"| C
-    H -->|"起動できる者の確かめを通らない"| J
+    H -->|"一致しない・排他を取れない・ほかの理由で送れない"| C
+    H -->|"起動できる者か実行の ID の確かめを通らない"| J
     H -->|"一致した"| I["残っている作業に加えてからキーを送る"]
     I -->|"問いを離れた"| G
+    I -->|"書き手が送る前に拒んだ"| C
     I -->|"届いたか分からない"| J["止めて、6.3 節の終わりの扱いへ進む"]
 
     class A,F process
@@ -1045,7 +1049,7 @@ staff の pane の記録と照合する今の処理はなくなる。確認の�
 5.  **切り替え:** `chief staff` を足し、記録の版を上げ、古いサブコマンド、`/staff`、送り先の表の行、staff の pane の記録を消し、許可の規則と、テストで値を確かめている文書を直す。プロトコル番号はここで上げる。送り先の表の行と読み取り、文書とプロトコル番号は、片方だけでは動かないので 1 つの PR にする。
 6.  **残りの文書:** 利用ガイド、用語集、パッケージの説明、ADR-0013 の訂正。
 
-**入れ替えの手順:** 利用者は、切り替えの PR をマージする前に、動いているワークフローを終えるか解く。マージの後に `chief` を入れ直す。入れ直すまでの古い `chief` は、送り先の表に `staff` の行がないので表を読めず、何も送らない（`internal/chief/routing.go:209-210`）。戻すときは、PR を取り消して `chief` を入れ直す。新しい版の記録が残っていれば、古い `chief` はそれを読めないものとして扱って何も送らず、`/staff` も起動しない。終わった依頼の記録だけが残っているときは、chief は送るが、`/staff` は記録を読めずに起動しない。そのファイルを人が消せば起動する。
+**入れ替えの手順:** 利用者は、切り替えの PR をマージする前に、動いているワークフローを終えるか解く。マージの後に `chief` を入れ直す。入れ直すまでの古い `chief` は、送り先の表に `staff` の行がないので表を読めず、何も送らない（`internal/chief/routing.go:209-210`）。戻すときは、PR を取り消して `chief` を入れ直す。新しい版の staff 稼働中の記録が残っていれば、古い `chief` はそれを読めないものとして扱って何も送らず、`/staff` も起動しない。終わった依頼の記録だけが残っているときは、chief は送るが、`/staff` は記録を読めずに起動しない。そのファイルを人が消せば起動する。
 
 切り替えの前に作ったブランチの worktree には、`deny` の規則がまだない。利用ガイドに、staff を使う前に `main` を取り込むことを書く。
 
