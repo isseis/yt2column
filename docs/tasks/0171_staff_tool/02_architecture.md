@@ -1,0 +1,965 @@
+# アーキテクチャ設計書：staff をツールにし、staff の pane で作業を完結させる
+
+## Document Status
+
+| Item | Value |
+|---|---|
+| Status | `draft` |
+| Created | 2026-12-23 |
+| Review date | - |
+| Reviewer | - |
+| Comments | - |
+
+対応する要件定義書: [01_requirements.md](01_requirements.md)。設計への引き継ぎ: [design_handoff.md](design_handoff.md)。
+
+本書で `file:line` を付けて書く今の振る舞いは、commit `6c212c82c` のコードで確かめた。
+
+## 1. 設計の全体像 (Design Overview)
+
+staff は、人がシェルの pane で打つ `chief staff runpr <PR>` の 1 つのプロセスになる。プロセスの中は、ワークフローを進める部品、画面と入力を受け持つ部品、GitHub の状況を読む部品の 3 つに分かれ、並行して動く。
+
+### 1.1. 設計原則
+
+-   **進行と表示を分ける:** 送信の判断をする部品は画面を知らず、画面の部品は何も送らない。表示のための読み取りの失敗や遅れは、進行に影響しない。
+-   **今の規則を使い、作り直さない:** ワークフローの宣言、送る前の確かめ、依頼の終わりの読み方、chief の中継の判定は、今のものをそのまま使う。変えるのは、呼び出しごとに終わっていた待ちを、1 つのプロセスの中の待ちにすることである。
+-   **分からなければ残す:** staff が始めた作業が終わったと確かめられないときは、staff 稼働中の記録を残す。chief が動いているワーカーの pane に送ることを避けるためである。
+-   **信頼できない文は型で隔てる:** 問いの上に見えている文は、表示の部品だけが中身を取り出せる型で渡す。
+-   **端末は必ず戻す:** どの終わり方でも、ツールが後始末をできる限り、端末の設定と画面を起動の前に戻す。
+
+### 1.2. 概念モデル
+
+次の図の矢印 A → B は、A が B へ値を渡すか、B を操作することを表す。緑の部品が、このタスクで足すか変えるものである。
+
+```mermaid
+flowchart LR
+    classDef data fill:#e6f7ff,stroke:#1f77b4,stroke-width:1px,color:#0b3d91;
+    classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
+    classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
+
+    HUMAN["人（シェルの pane）"]
+    VIEW["表示の部品"]
+    ENGINE["進行の部品"]
+    MONITOR["状況の読み取りの部品"]
+    WORKER["ワーカーの pane"]
+    RECORDS[("staff の記録")]
+    GITHUB[("GitHub")]
+
+    HUMAN -->|"番号と Enter"| VIEW
+    VIEW -->|"一覧と問い"| HUMAN
+    VIEW -->|"選んだ選択肢"| ENGINE
+    ENGINE -->|"進み具合と問い"| VIEW
+    ENGINE -->|"依頼と答えのキー"| WORKER
+    WORKER -->|"状態と画面"| ENGINE
+    ENGINE -->|"書く・読む"| RECORDS
+    GITHUB -->|"判定に使う値"| ENGINE
+    GITHUB -->|"表示だけに使う値"| MONITOR
+    MONITOR -->|"状況"| VIEW
+
+    class RECORDS,GITHUB data
+    class HUMAN,WORKER process
+    class VIEW,ENGINE,MONITOR enhanced
+
+    subgraph Legend["凡例"]
+        L1[("データ")]
+        L2["今ある者・部品"]
+        L3["足すか変える部品"]
+    end
+    class L1 data
+    class L2 process
+    class L3 enhanced
+```
+
+### 1.3. 設計の際に決めたこと（2026-12-23）
+
+人に尋ねて決めたことと、要件からほぼ 1 つに決まるので書き手が決めたことを分けて書く。後者は PR のレビューで確かめる。
+
+**人に尋ねて決めたこと:**
+
+-   **端末の読み書き（H-02）:** 標準ライブラリの `syscall` で端末の設定を直接読み書きし、新しいパッケージ `internal/terminal` に閉じ込める。
+    -   理由: Enter の前に選択肢の名前を示す（AC-25a）には、1 文字ずつ読む設定が必要である。外部のライブラリは使えない。`syscall` による設定の読み書き、大きさの読み取り、Enter なしの 1 文字の読み取り、設定の復元は、macOS（arm64）の疑似端末で試作して動くことを確かめた。
+    -   採らなかった案: `/bin/stty` を子プロセスで呼ぶ案。復元が子プロセスの成否に左右され、大きさを読むたびにプロセスが増える。
+    -   ADR: なし。タスクの中で閉じるためである。
+-   **描き直し（AC-42・AC-44・AC-45）:** 代替画面（`vim` などと同じ別の画面）に全体を描き直し、終わるときに元の画面へ戻って、最後の一覧と理由を書く。
+    -   理由: pane の幅が変わっても古い行が残らない。
+    -   採らなかった案: 元の画面の下の数行を書き換える案。幅を狭めると行が折り返し、古い行が残る。
+    -   ADR: なし。タスクの中で閉じるためである。
+-   **起動できる者の確かめ（H-01）:** 要件の確かめに加えて、呼び出し元の pane の前面のプロセスグループが `chief staff` 自身であることを条件にする。要件の AC-09 の「呼び出したプロセスのある pane が決まる」ことの確かめ方を、祖先だけでなく前面のプロセスでも行うものとする。
+    -   理由: 要件の確かめは、Herdr の「この pane にエージェントがいる」という宣言に頼る。Herdr が知らないエージェントの pane や、宣言を外された pane は、シェルの pane と見分けられない。エージェントが前面で動いていれば、その子から呼んだ `chief` は前面にならないので、宣言がなくても拒める。
+    -   代わりに失うもの: スクリプトやほかのコマンドに包んだ起動と、ジョブ制御のないシェルからの起動は、人が打ったものでも拒む。
+    -   ADR: [ADR-0058](../../dev/adr/0058-staff-workflow.md) の決定 9 と「結果」を更新した。
+-   **確かめていない外部の振る舞い（H-01・H-06）:** 3.10 節の 3 つを、実装の最初の段階で人と一緒に確かめる。外れたときは設計に戻る。
+    -   理由: どれも、外れても staff は送らずに止まる作りにする。確かめるには人が pane を操作する必要があり、設計書の PR を待たせるほどの危険はない。
+    -   ADR: なし。確かめる時期の決定だからである。
+-   **staff が始めた作業の覚え方（H-03）:** 中継した答えで動き出した作業は、プロセスの中だけで覚え、新しい記録を作らない。
+    -   理由: 1 つのプロセスが始めから終わりまでを進めるので、読む者はそのプロセスだけである。強制終了で忘れても、staff 稼働中の記録が残るので chief は送らず、解く操作はワーカーの状態を読み直す。
+    -   採らなかった案: 中継した答えの記録を足す案。書式、読み取り、掃除、古い版の扱いが増えるが、読む部品がない。
+    -   ADR: なし。タスクの中で閉じるためである。
+-   **止めるシグナル（H-03）:** `internal/signalrun` を使わず、staff 専用の扱いを作る。子プロセスは別のプロセスグループで動かす。
+    -   理由: `signalrun` は 2 回目のシグナルを既定の動作に任せる（`internal/signalrun/signalrun.go:39-45`）ので、端末の設定と代替画面が戻らない。また、`chief` の子プロセスは同じプロセスグループで動く（`internal/chief/runner.go:161-171` は `ProcessGroup` を指定しない）ので、端末の Ctrl-C が送信中の `herdr` にも届き、送れたかどうかが分からなくなる。
+    -   ADR: なし。タスクの中で閉じるためである。
+-   **表示の部品の置き場所:** `internal/chief` の中に置き、進行の部品とはインターフェースで分ける。
+    -   理由: 文字幅の計算、無害化、折り返し（`textwidth.go`・`sanitize.go`・`table.go`）を、公開せずに使える。
+    -   採らなかった案: 新しいパッケージに分ける案。`internal/chief` の内部の部品をいくつも公開することになる。
+    -   ADR: なし。タスクの中で閉じるためである。
+
+**書き手が決めたこと（PR のレビューで確かめる）:**
+
+-   **古い記録の見分け（H-10）:** staff の記録の版を 1 つ上げ、前の版を「今の `/staff` が残した記録」とする。詳しくは 3.8 節に書く。
+    -   ADR: なし。入れ替えの 1 回だけのことだからである。
+-   **状況の読み取り（H-08）:** 30 秒ごとに、PR の状態、未解決のスレッドの数、CI の状態を並行して読む。CI は `internal/ghci` で読む。
+    -   理由: 要件の範囲（5 秒より長く 2 分以下）の中で、1 時間に 360 回ほどの読み取りに収まる。
+    -   ADR: なし。定数の値と、今ある部品の利用だからである。
+-   **中継の共有（H-05）:** chief の中継のうち、送れる問いかの判定、照合、キー入力、送った後の確かめを 1 つの部品にし、chief と staff が使う。
+    -   理由: 要件 4.5 節が同じ規則を 1 つの実装で使うことを求める。staff 稼働中の確かめと chief の送信の記録は、chief だけのものなので部品の外に残す。
+    -   ADR: なし。規則は [ADR-0046](../../dev/adr/0046-chief-of-staff.md) のまま変わらないためである。
+-   **問いの上の文の範囲（H-04）:** 問いの枠より上に見えている行のすべてとし、中身では選ばない。高さが足りないときは、問いに近い行を残す。
+    -   理由: 中身で選ぶと、信頼できない文の内容で動作を選ぶことになる。
+    -   ADR: なし。[ADR-0046](../../dev/adr/0046-chief-of-staff.md)「画面と transcript の読み取り」の範囲の中の決め方だからである。
+-   **待ち受けの間の起動できる者の確かめ:** 送る直前だけで行い、5 秒ごとの確かめはやめる。
+    -   理由: 5 秒ごとの確かめ（`internal/chief/staff.go:714` の `pollCaller`）は、起動と次の依頼が別のプロセスだったときに、staff のセッションが替わったことを見つけるためのものだった。1 つのプロセスでは、要件が定める送る直前の確かめ（AC-12）で足りる。
+    -   ADR: なし。ADR-0058 の決定 9 は、送る直前のやり直しだけを定めているためである。
+-   **終了コード（H-09）:** 止まったときの値として `4` を足す。
+    -   理由: 今の値は `0`〜`3` である（`cmd/chief/main.go:35-40`）。
+    -   ADR: なし。値の決定だからである。
+
+### 1.4. 引き継ぎの項目の扱い
+
+| 項目 | 採った方法 | 書いた節 |
+|---|---|---|
+| H-01 | 祖先、Herdr の宣言、前面のプロセスグループの 3 つで決める。`release-agent` などで宣言を外せるかは、調べる操作が許可の確認で拒まれたので確かめていない。外せても、前面の確かめで多くを拒める | 3.2、3.10、5.2 |
+| H-02 | `internal/terminal` で端末の設定を読み書きする | 3.3 |
+| H-03 | staff 専用のシグナルの扱い、別のプロセスグループの子、プロセスの中の作業の一覧 | 3.6、3.7、6.4 |
+| H-04 | 問いの枠より上の行のすべてを、表示だけに使える型で返す | 3.5 |
+| H-05 | 判定、照合、キー入力、送った後の確かめを共有し、記録と pane の守りを差し替える | 3.4 |
+| H-06 | 今の読み方をそのまま使う。残り方は実装の最初の段階で確かめる | 3.10 |
+| H-07 | 問いを画面に出す前に、待ちの記録を書く | 3.4、6.2 |
+| H-08 | `internal/ghci` を使い、30 秒ごとに並行して読む | 3.9 |
+| H-09 | `chief staff` を契約の別の節に分け、終了コード `4` を足す | 3.1、4.3 |
+| H-10 | 記録の版を上げ、プロセスの項目を外す。前の版は種類だけを見分ける | 3.8 |
+
+## 2. システム構成 (System Structure)
+
+### 2.1. 全体の構成
+
+次の図の実線の矢印 A → B は、A が B を呼ぶか使うことを表す。点線の矢印は、このタスクでなくなる関係を表す。緑は足すか変える部品、紫は新しいパッケージ、赤はなくなるものである。
+
+```mermaid
+flowchart TB
+    classDef data fill:#e6f7ff,stroke:#1f77b4,stroke-width:1px,color:#0b3d91;
+    classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
+    classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
+    classDef newpkg fill:#ffe8f5,stroke:#d946ef,stroke-width:2px,color:#701a75;
+    classDef problem fill:#ffe6e6,stroke:#d62728,stroke-width:2px,color:#7b0000;
+
+    OLD["/staff のセッション"]
+    MAIN["cmd/chief"]
+    TERM["internal/terminal"]
+    GHCI["internal/ghci"]
+
+    subgraph CHIEF["internal/chief"]
+        ENGINE["進行（staff.go）"]
+        FLOW["ワークフローの宣言（staff_workflow.go）"]
+        CALLER["起動できる者の確かめ（staff_ancestry.go）"]
+        VIEW["表示（staff_view.go）"]
+        MONITOR["状況の読み取り（staff_monitor.go）"]
+        RELAY["中継の共有の部品（relay_core.go）"]
+        CHIEFRELAY["chief の中継（relay.go）"]
+        SEND["送信（send.go）"]
+        RECORDS["記録（staff_records.go）"]
+    end
+
+    STATE[("状態のディレクトリ")]
+    HERDR["herdr"]
+
+    OLD -.-> MAIN
+    MAIN --> ENGINE
+    MAIN --> TERM
+    ENGINE --> FLOW
+    ENGINE --> CALLER
+    ENGINE --> VIEW
+    ENGINE --> RELAY
+    ENGINE --> SEND
+    ENGINE --> RECORDS
+    VIEW --> TERM
+    MONITOR --> GHCI
+    VIEW --> MONITOR
+    CHIEFRELAY --> RELAY
+    RECORDS --> STATE
+    CALLER --> HERDR
+    RELAY --> HERDR
+    SEND --> HERDR
+
+    class STATE data
+    class GHCI,SEND,HERDR process
+    class MAIN,ENGINE,FLOW,CALLER,VIEW,MONITOR,RELAY,CHIEFRELAY,RECORDS enhanced
+    class TERM newpkg
+    class OLD problem
+
+    subgraph Legend["凡例"]
+        L1[("データ")]
+        L2["変えない部品"]
+        L3["足すか変える部品"]
+        L4["新しいパッケージ"]
+        L5["なくなるもの"]
+    end
+    class L1 data
+    class L2 process
+    class L3 enhanced
+    class L4 newpkg
+    class L5 problem
+```
+
+### 2.2. プロセスの中の分担
+
+1 つのプロセスの中で、次の 3 つの部品を並行して動かす。どれか 1 つが外のコマンドの返事を待っていても、ほかは止まらない（要件 4.1 節）。
+
+| 部品 | 受け持つこと | しないこと |
+|---|---|---|
+| 進行 | 起動の条件、手順の判定、送信、終わりの待ち、問いの検出、答えの送信、記録、終わりの扱い | 端末の読み書き |
+| 表示 | 画面を描くこと、キーの受け取り、経過時間、シグナルの受け取り | pane への送信、記録、外のコマンドの実行 |
+| 状況の読み取り | PR・スレッド・CI の読み取り | 進行への値の受け渡し |
+
+pane へ入力を送るのは進行の部品だけである。状況の読み取りの結果は表示の部品だけに渡り、進行の部品へ届く経路はない。AC-41 の「次の手順の判定に影響しない」は、この経路のなさで満たす。
+
+### 2.3. データの流れ
+
+次の図は、起動から問いの中継、終わりまでの流れである。矢印は、呼び出しか値の受け渡しを表す。
+
+```mermaid
+sequenceDiagram
+    participant H as 人
+    participant V as 表示
+    participant E as 進行
+    participant W as ワーカーの pane
+    participant R as 記録
+
+    H->>E: chief staff runpr PR番号
+    E->>E: 起動できる者と 9 つの条件を確かめる
+    E->>R: staff 稼働中を作る
+    E->>V: 進み具合
+    E->>R: 依頼の始まりを書く
+    E->>W: 依頼を送る
+    loop 5 秒ごと
+        E->>W: 状態を読む
+    end
+    W-->>E: 問いで止まった
+    E->>R: 待ちの記録を書く
+    E->>V: 問いと上の文
+    H->>V: 番号と Enter
+    V->>E: 照合値と番号
+    E->>W: 読み直して一致したらキーを送る
+    W-->>E: 依頼が終わった
+    E->>R: 依頼の終わりを書く
+    E->>E: PR のマージを確かめる
+    E->>R: staff 稼働中を解く
+    E->>V: 終わりの一覧
+    V->>H: 元の画面に一覧と結果を書く
+```
+
+## 3. コンポーネント設計 (Component Design)
+
+### 3.1. コマンドの形と契約
+
+`chief staff` は、人が打つコマンドとして、`chief` のほかのサブコマンドの契約（`--protocol` を取り、JSON を 1 つ出す）とは別の契約にする。`cmd/chief` は、最初の引数が `staff` のとき、フラグの解釈に入る前に専用の解釈へ分ける。
+
+| 項目 | `chief staff` の契約 |
+|---|---|
+| 引数 | `runpr <PR>` か `release` だけ。フラグは 1 つも取らず、`--protocol` も使い方の誤りにする（AC-56） |
+| `<PR>` | AC-04 の形。判定は今の `fixprguard.ParsePRNumber` を使う |
+| 標準出力 | 人向けの日本語の表示。形は契約に含めず、ほかのプログラムが読むことを想定しない |
+| 標準エラー出力 | 使い方の誤り、拒んだ理由、ツールの失敗の説明（日本語） |
+| 終了コード | 4.3 節の表 |
+
+確かめの順序は、引数、標準入出力が端末であること、起動できる者、の順とする。引数の誤りでは何も読まない。端末でないときと、起動できる者の確かめを通らないときは、状態のディレクトリを作らず、ネットワークの操作もしない（AC-11）。
+
+今の `--protocol` を持つ形をそのまま使わない理由は、AC-56 がそれを拒むことと、人向けの描き直しの表示は 1 つの JSON にならないことである。
+
+**副作用の範囲:** `runpr` は、起動の条件がすべて成り立った後にだけ、記録を書き、pane へ送る。`release` は記録だけを変え、pane にもネットワークにも何も送らない。
+
+### 3.2. 起動できる者の確かめ
+
+今の 3 つの確かめ（`identifyStaffCaller`・`checkStaffNextCaller`・`checkStaffReleaseCaller`。`internal/chief/staff_ancestry.go`）を、起動・送る直前・解く操作で共通の 1 つにする。プロセスの一覧の読み取り（macOS の `/bin/ps`、Linux の `/proc`）と、祖先をたどる部品は、そのまま使う。
+
+```go
+// staffCaller は確かめを通った呼び出し元の pane と workspace。
+// 確かめの関数だけが作れる（guardedTypes）。
+type staffCaller struct {
+	pane      PaneID
+	workspace string
+}
+
+// staffSelf は確かめが使う、ツール自身のプロセスの値。入口が渡す。
+type staffSelf struct {
+	pid  int64
+	pgid int64
+	ppid int64
+}
+```
+
+次の条件がすべて成り立つときだけ通す。値を 1 つでも読めなければ拒む。
+
+1.  worktree の root で動く pane が、ただ 1 つの Herdr の workspace にある。
+2.  その workspace の中で、シェルのプロセスがツールの祖先にある pane がちょうど 1 つある。
+3.  その pane に、Herdr がエージェントを宣言していない。
+4.  その pane の前面のプロセスグループが、ツール自身のプロセスグループであり、ツールがそのグループのリーダーである。
+
+条件 4 でリーダーであることも見るのは、エージェントが子プロセスを自分と同じグループで動かすときに、その子の `chief` がエージェントと同じ前面のグループに入るためである。このときのリーダーはエージェントなので、拒める。pane の値は、今も使っている `herdr pane process-info` の前面のグループである（`internal/chief/herdr.go:734-739`）。
+
+送る直前には、同じ確かめをやり直し、起動のときと同じ pane であることも見る。1 回でも通らなければ送らずに止める（AC-12）。`fg` でなく `bg` で再開したツールも、条件 4 で送れなくなる。
+
+ワーカーの一覧からは、起動のときに決めた自分の pane をいつも除く。Herdr が後からこの pane にエージェントを宣言しても、staff が自分の画面をワーカーの問いとして読むことはなく、次に送る直前の条件 3 で止まる。
+
+### 3.3. 端末のパッケージ
+
+`internal/terminal` は、端末の設定と大きさだけを扱う。`unsafe` を使うのはこのパッケージだけにする。OS ごとの違いはビルドの条件で分け、macOS と Linux 以外では「対応していない」というエラーを返す。
+
+```go
+// Terminal は、起動の前の設定を覚えた端末。
+type Terminal struct { /* 非公開の項目 */ }
+
+// Size は端末の桁数と行数。
+type Size struct {
+	Columns int
+	Rows    int
+}
+
+// ErrNotTerminal は、渡されたファイルが端末でないことを表す。
+// ErrUnsupported は、この OS では端末を扱えないことを表す。
+var (
+	ErrNotTerminal = errors.New("not a terminal")
+	ErrUnsupported = errors.New("terminal control is not supported on this system")
+)
+
+// Open は標準入力と標準出力がどちらも端末であることを確かめる。設定は変えない。
+func Open(in, out *os.File) (*Terminal, error)
+
+// EnterKeyMode は、入力を 1 文字ずつ、画面に写さずに読む設定に変える。
+// 切り替えの前に届いていた入力は捨てる。
+func (t *Terminal) EnterKeyMode() error
+
+// Restore は起動の前の設定に戻す。何度呼んでもよい。届いていた入力は捨てる。
+func (t *Terminal) Restore() error
+
+// Size は今の大きさを読む。
+func (t *Terminal) Size() (Size, error)
+```
+
+-   **Ctrl-C と Ctrl-Z:** シグナルを出す設定は変えないので、今と同じく `SIGINT` と `SIGTSTP` が届く。
+-   **Ctrl-D:** 1 文字ずつ読む設定では、入力の終わりではなく普通の 1 文字として届く。表示の部品はそれを捨てる（AC-16a）。
+-   **Linux:** 読み書きの部品は型が合うことだけを確かめた（`go vet` を `GOOS=linux` で amd64 と arm64 に対して実行）。動作は CI（Linux）の疑似端末のテストで確かめる。
+
+### 3.4. 問いの中継
+
+chief の `sendContext.relay`（`internal/chief/relay.go:218`）は、判定と chief の記録が 1 つの関数に入っている。これを、共有の部品 `relayQuestion` と、記録と書き手を渡す側に分ける。
+
+```go
+// relayRecorder は、答えを 1 回送る間の記録を受け持つ。
+type relayRecorder interface {
+	// begin はキーを送る直前に呼ばれる。エラーなら送らない。
+	begin(ctx context.Context, target Agent, option Option) error
+	// refused は、書き手が herdr を呼ぶ前に拒んだときに呼ばれる。
+	refused(ctx context.Context, reason string) error
+	// unknown は、キーが届いたか分からないときに呼ばれる。
+	unknown(ctx context.Context, f *checkFailure) error
+	// left は、エージェントが問いを離れたのを見たときに呼ばれる。
+	left(ctx context.Context) error
+}
+
+// relayKeyWriter は、選択肢の番号のキーだけを送る。
+type relayKeyWriter interface {
+	SendKeys(ctx context.Context, target Agent, key paneinput.RelayKey) error
+}
+```
+
+| | 共有の部品 | chief が渡すもの | staff が渡すもの |
+|---|---|---|---|
+| 受け持つこと | 送れる問いかの判定（`relayable`）、照合値、エージェントが問いで止まっていること、選択肢、キー、直前の読み直し、送った後の確かめ | `chiefRelayRecorder`（今の送信の記録と停止）、`PaneWriter` | `staffRelayRecorder`（3.6 節の作業の一覧を更新する）、`StaffPaneWriter` |
+| pane の守り | なし | chief の workspace への送信を拒む | 自分の pane と、ほかの workspace への送信を拒む |
+
+-   **chief の振る舞い:** 変えない。staff 稼働中の確かめは、共有の部品の外の `holdWorkspace`（`internal/chief/request.go:420`）に残る（AC-35）。
+-   **staff の書き手:** `StaffPaneWriter` は今、キーを送る関数を持たず、シェルの pane から来た呼び出し元を拒む（`internal/chief/staff_send.go:11-34`）。0149 の「staff は答えを送れない」という守りを型で表したものである。本タスクは AC-50 でこの方針を改めるので、キーを送る関数を足す。受け取るのは `paneinput.RelayKey` だけで、自由な文は型として渡せない。
+
+**staff の中継の手順:**
+
+1.  待ち受けの中で問いで止まったワーカーを見つけたら、画面に出す前に、待ちの記録を書く。記録を書けなければ、ツールの失敗として終わる（AC-32、H-07）。記録は、問いのない状態から問いのある状態に変わるたびに 1 つ書く。
+2.  画面を読み、中継できる問いなら、照合値を付けて表示の部品へ渡す。できない問いなら、pane と理由の種類を渡す（AC-29）。2 つ以上あれば pane の順に 1 つずつ渡し、残りの数を添える（AC-31）。
+3.  答えを待つ間も 5 秒ごとに読み直す。問いが変わったかなくなったら、表示を取り下げる（AC-26）。Herdr の読み取りが続けて 3 回失敗したら、今と同じく止める。
+4.  答えが届いたら、worktree の排他を取り、起動できる者の確かめと、staff 稼働中がこのプロセスの記録のままであることを確かめ、共有の部品で送る。排他を取れなければ送らず、その旨を示して問いを出し直す。
+5.  照合値が違えば、何も送らずに読み直した問いを出し直す（AC-26）。届いたか分からなければ、「送れたかが分からない」として止める（AC-28）。
+6.  送れた後は、読み取りの間隔 1 回分をおいてから終わりの判定に戻る。ワーカーが答えを受け取って動き出す前の状態を、終わりと読まないためである。
+
+中継できない理由の種類は、権限の確認、複数を選ぶ問い、タブのある問い、読めない画面、扱わないエージェントの 5 つを型で持つ。
+
+### 3.5. 問いの上の文
+
+画面から文を切り出す部品を、問いを読む部品とは別に置く。`Question`（`internal/chief/screen.go:71`）は変えないので、照合値、判定、記録のどれにも、上の文が入る経路はない（AC-24）。
+
+```go
+// aboveText は、問いの枠より上に見えていた行。信頼できない文なので、
+// 取り出せるのは表示の部品が使う displayRows だけにする。
+type aboveText struct {
+	state aboveState
+	lines []string
+}
+
+// aboveState のゼロ値は「読めない」。
+type aboveState int
+
+const (
+	aboveUnreadable aboveState = iota
+	aboveEmpty
+	abovePresent
+)
+```
+
+-   **範囲:** Claude Code では、問いの枠の上端の区切り線より上の行とする。OpenCode では、左の線が続く問いの枠の先頭より上の行とする。どちらの境目も、問いを読む部品が今使っている境目と同じ関数で決める。前後の空の行は除く。会話の中に見えているエージェントのロゴや人の入力も、そのまま含める。
+-   **見分け方:** 表示の部品は、折り返しでできた行を含むすべての行の先頭に、決まった印を付ける。行の先頭にはいつもツールが書いた印があるので、ワーカーの文が staff の表示や問いに見える行を作ることはできない。見出しに、信頼できない文の写しであることと、これより前の文は示していないことを書く（AC-23）。
+-   **無害化:** 文は `Sanitize` と同じ規則の表示の単位（`internal/chief/sanitize.go` の `sanitizeUnits`）に分け、改行とタブは空白にする。制御文字と双方向の制御文字は、見える文字の並びに置き換わる。
+
+### 3.6. staff が始めた作業の一覧
+
+進行の部品は、staff が始めた作業を pane ごとにプロセスの中で覚える。依頼の作業は、今ある依頼の記録（始まりがあり終わりがないこと）で分かる。
+
+| 状態 | なるとき | 解けるとき |
+|---|---|---|
+| 作業なし | 起動のとき | — |
+| 終わりを確かめられる作業 | 中継した答えのキーを送る直前 | そのワーカーが入力を待つ状態に戻り、問いで止まっておらず、バックグラウンドの実行が残っていないと読めたとき。または、その答えを含む依頼の終わりを確かめたとき |
+| 終わりを確かめられない作業 | キーか依頼の入力が届いたか分からないとき、送信の途中で止められたか一時停止したとき | 解けない（記録を残して終わる） |
+
+終わりの読み方は、依頼の終わりと同じ関数を使う。ワークフローが終わるか止まるときは、依頼の記録とこの一覧の両方を見る。「終わりを確かめられる作業」が残っていれば、その場で 1 回だけ読み直す。読めなければ残っているものとする。
+
+### 3.7. シグナルと子プロセス
+
+| 起きたこと | 振る舞い |
+|---|---|
+| 1 回目の `SIGINT`・`SIGTERM`・`SIGHUP` | 新しい入力を送るのをやめ、待ち受けと読み取りを打ち切り、後始末をして終わる |
+| 後始末の間の 2 回目 | 端末を戻し、記録に触れずにすぐ終わる。記録は残るので、解き方を示す |
+| `SIGTSTP` | 端末を戻し、元の画面へ戻ってから、自分を止める |
+| `SIGCONT` | 自分が前面なら、端末の設定をやり直し、画面とエージェントの状態を読み直して続ける。前面でなければ（`bg`）、端末に触れず、何も送らずにもう一度自分を止める |
+| `SIGWINCH` | 大きさを読み直して描き直す |
+
+-   **子プロセス:** staff が動かす `herdr`・`git`・`gh`・`ps` は、別のプロセスグループで動かす。今ある `cmdrunner.Options.ProcessGroup` を使い、staff のときだけ `Commands` が指定する。端末の Ctrl-C と Ctrl-Z は `chief` だけに届く。`chief` のほかのサブコマンドの動かし方は変えない。
+-   **送信の途中の Ctrl-C:** 動いている `herdr` の 1 回の呼び出しは、今の時間の上限（10 秒）まで続けさせる。その後の入力は送らない。途中で止めた依頼は終わりの記録を持たないので、作業が残っているものとして扱う（AC-16）。
+-   **送信の途中の Ctrl-Z:** 止まる前に「途中で一時停止した」と覚え、再開しても残りの入力を送らずに止める。
+-   **一時停止していた時間:** 待ち受けの上限には数えない。止めたのは人で、ワーカーが詰まったことを示さないためである。
+-   **後始末の時間:** 人が止めたときの後始末は、worktree の排他を待つ時間を含めて 10 秒を上限とする。ふだんの記録の書き込みは、排他を最長 3 分待つ（`internal/chief/staff.go:46`）。上限を過ぎたら、記録を残して解き方を示す（AC-14）。
+-   **後始末の守り:** staff 稼働中を解くときは、排他の中で、記録がこのプロセスの作ったもの（同じ実行の ID）であることだけを確かめる。起動できる者の確かめは条件にしない。pane が閉じられたときは pane がもう一覧になく、確かめを通らないためである。
+-   **端末の認証の問い:** 子プロセスは前面にならないので、`git fetch` が端末でパスフレーズを尋ねることはできない。時間の上限で失敗し、取得の失敗として示す。
+
+**`signalrun` との違い:** `cmd/chief` は今、すべてのサブコマンドを `signalrun.Run` で包む（`cmd/chief/main.go:111`）。`chief staff` だけをその外に出す。
+
+### 3.8. 記録
+
+| 記録 | 変更 |
+|---|---|
+| `staff-active.json` | 版を上げる。エージェントのプロセスの項目（`pgid`）をなくす。`pane` は、人に示すために残す |
+| `assign-*-start.json`・`assign-*-end.json` | 項目は変えない。書く版を上げる |
+| `staff-wait-*.json` | 項目は変えない。書く版を上げる |
+| `staff-end-*.json` | 止まった理由に 2 つの名前（4.1 節）が加わる。書く版を上げる |
+| `staff-pane.json` | 書かず、中身も読まない |
+
+**古い版の扱い（AC-57）:**
+
+-   **終わった古い依頼の記録:** 項目が同じなので、今の読み方で両方の版を読む。無視しないのは、送る前の人の入力の確かめが、同じセッションに以前送った依頼の記録を使うためである（`internal/chief/staff.go:1588` の `lastAssignmentOfSession`）。無視すると、前の staff が打ったコマンドを人の入力と読んで止まる。
+-   **終わりのない古い依頼の記録と、古い staff 稼働中の記録:** 「古い版が残した記録」という種類を返す。起動も解く操作も、何も変えずに、記録のファイルのパスと対処を示して拒む。対処は、ワーカーの pane の会話が終わっていることを確かめてから、示したファイルを人が消すことである。
+-   **版そのものを読めない記録:** 今と同じく「読めない」とする。
+-   **chief:** 古い staff 稼働中の記録を「読めない」と同じに扱い、何も送らず、行を要確認にする（AC-51）。
+-   **`staff-pane.json`:** 残っていても誰も中身を読まない。workspace を消すときに一緒に消せるように、`isRecordFile`（`internal/chief/records.go`）が知っている名前としてだけ残す。
+
+**同時に 1 つだけ動くこと:** 今の `staff-next` の排他（`internal/chief/staff_records.go:1288` の `lockStaffNext`）を、staff 稼働中を作る前から終わるまで持ち続ける。解く操作もこれを取るので、staff が動いている間（一時停止の間を含む）は拒まれる（AC-19）。排他のディレクトリの名前 `staff-next` は変えない。入れ替えの間に古い `chief` が動いても、互いに締め出せるためである。
+
+`staff-pane.json` を書かなくなると、`privatefile.Replace` を使う者がいなくなる（呼び出しは `internal/chief/staff_records.go:981` だけである）ので、この関数とそのテスト、`docs/dev/security.md` の説明を消す。
+
+### 3.9. 進み具合の表示
+
+**手順の名前と内容:** ワークフローの宣言（`internal/chief/staff_workflow.go`）に、表示する順の手順の一覧を足す。宣言の差分はこれに限る（AC-03）。
+
+```go
+// stepDisplay は、手順の 1 行に出す名前と内容。文は staff_text.go の定数を指す。
+type stepDisplay struct {
+	step    WorkflowStep
+	name    string
+	content string
+}
+```
+
+**進行から表示への口:**
+
+```go
+// staffFrontend は、進行の部品から見た表示の部品。どの関数も待たずに返る。
+type staffFrontend interface {
+	// progress は、今の進み具合の全体を置き換える。
+	progress(p staffProgressState)
+	// ask は、示す問いを置き換える。照合値が同じ問いなら、打ちかけの入力を残す。
+	ask(q staffQuestion)
+	// withdraw は、問いを消して打ちかけの入力を捨てる。
+	withdraw()
+	// answers は、人が Enter で決めた答えを返す。
+	answers() <-chan staffAnswer
+}
+
+// staffAnswer は、示した問いの照合値と、その選択肢の番号。
+type staffAnswer struct {
+	check  CheckValue
+	option int
+}
+```
+
+進行の部品は、今示している問いの照合値と違う答えを捨てる。前の問いへの答えが、次の問いに使われることはない（AC-27）。
+
+**行の状態:** 状態は進行の部品が決める。表示の部品は記号と文字に置き換えるだけである。
+
+| 状態 | なるとき |
+|---|---|
+| 未着手 | まだ一度も使っていない |
+| 処理中 | その手順の送る前の待ち、送信、終わりの待ちの間。始める前の確認と終わりの確認では、読み取りの間 |
+| 人の答え待ち | その手順の間に、ワーカーが問いで止まっている |
+| 済み | その手順の依頼が終わり、次の手順へ進んだ |
+| 飛ばした | PR がマージされたか閉じられて終わり、一度も使わなかった |
+| 止まった | その手順でワークフローが止まった |
+
+依頼が終わった後の、次の手順を決めるための読み取りは「終わりの確認」の行で示す。次の手順へ進むと決まれば、この行は未着手に戻る。
+
+**描き方:**
+
+-   **時機:** 進み具合、問い、状況、入力、大きさが変わったときと、1 秒ごとに描き直す。1 回の描き直しは 1 回の書き込みにまとめる。1 秒は、経過時間を秒で示すためであり、AC-42 の 5 秒より短い。
+-   **幅:** 文字の幅は `unitWidth`（`internal/chief/textwidth.go:19`）で数える。足りないときは、内容、送り先とモデル、経過時間、回数、手順の名前の順に省く。状態の記号と文字は最後まで残す（AC-44）。
+-   **高さ:** 問いと入力欄を先に置き、残りに一覧、その残りに問いの上の文を置く。上の文は、問いに近い行を残し、省いた行数を示す。
+-   **問いを示しきれないとき:** 問いの文とすべての選択肢（番号、ラベル、説明）と入力欄を折り返して置けなければ、答えを受け付けず、広げるかワーカーの pane で答えるよう示す（AC-30）。
+-   **読めない大きさ:** 大きさを読めないか 0 なら、80 桁 24 行として描き、答えは受け付けない。
+
+**答えの入力:**
+
+-   数字と、1 文字消すキーと Enter だけを扱う。矢印キーなど、制御文字で始まる並びは丸ごと捨てる。並びの中の数字を、打った番号と読まないためである。
+-   Enter は、今の入力に対する選択肢の名前を画面に書いた後にだけ受け付ける。番号と改行をまとめて貼り付けても、名前を見る前に答えが決まることはない（AC-25a）。
+-   問いを画面に書く前に届いた入力は捨てる（AC-27）。
+
+**状況の読み取り:** `staff_monitor.go` は、依頼の終わりを待つ間だけ、30 秒ごとに次の 3 つを並行して読む。1 つの読み取りの上限は 30 秒なので、更新の間隔は長くても 1 分ほどになる。前の読み取りが終わるまで、同じ項目の次の読み取りは始めない。読めなかった項目は、前の値を残さずに「不明」とする。
+
+| 項目 | 読み方 |
+|---|---|
+| PR の状態 | 今の `gh pr view` の読み取り（`staffPRFields`）。画面に出すのは状態だけである |
+| 未解決のスレッドの数 | 今の `ReadUnresolvedThreads`（`internal/chief/threads.go:64`） |
+| CI の状態 | `ghci.ReadPR`（`internal/ghci/ghci.go:294`）。所有者とリポジトリの名前は、始める前の確認で読んだ PR の URL から取る。`gh repo view` は呼ばない |
+
+CI の表示は `ghci` の結果から次のように決める。`passed` は成功、`failed` は失敗、`pending` で評価したスイートが 0 個なら「チェックなし」、ほかの `pending` は実行中、`unreadable` は不明とする。`ghci` は、チェックがないことを `pending` とスイートの数 0 で返す（`internal/ghci/ghci.go:916-923`）。要件 4.2 節の CI の値の境界は、`ghci` の今の確かめ（大きさの上限、値の全体の一致、使わない項目の扱い）で満たす。
+
+**終わりの表示（AC-45）:** 代替画面を閉じて端末を戻した後、最後の一覧、結果か止まった理由、対処、記録をどうしたかを、普通の出力として書く。端末が切れていれば何も書かない。
+
+**固定文（AC-46）:** 日本語の固定文は `internal/chief/staff_text.go` の 1 ファイルに置く。`cmd/chief` が使う文も、このファイルの関数から受け取る。止まった理由、起動の条件、起動できる者の拒否、中継しない理由、解く操作の拒否、行の状態の各種類から文を引く関数を持ち、種類の一覧のすべてに文があることをテストで確かめる。文の内容は、今の `.claude/commands/staff.md` の対応表を日本語にして移す。
+
+### 3.10. 確かめていない外部の振る舞い
+
+次の 3 つは、このリポジトリのサンプルからは確かめられなかった。実装の最初の段階で、人が pane を操作し、書き手が読み取りだけで結果を見る。
+
+| 振る舞い | 確かめ方 | 外れたとき |
+|---|---|---|
+| (a) シェルの pane に問いの画面の写しが出ていても、Herdr がエージェントを宣言しない | 人がシェルの pane で `internal/chief/testdata/screens/` の問いのサンプルを表示し、`herdr agent list` を読む。`chief staff` ができた後に、もう一度実物で見る | 送る直前の条件 3 で止まるので、誤って送ることはない。staff は使えないので設計に戻る |
+| (b) 番号のキーで中継した答えが、Claude Code の transcript に、人が選んだ答えと同じ形で残る | 人が Claude Code の問いに chief の中継で答え、transcript の記録の形をサンプル（`claude-answer-select.jsonl`）と比べる | 次の依頼の前に「人の入力」と読んで止まる。AC-33 を満たせないので設計に戻る |
+| (c) シェルの pane でコマンドを動かしている間、`herdr pane process-info` の前面のグループがそのコマンドのプロセスになる | 人がシェルの pane で長く動くコマンドを打ち、`process-info` と `ps` を読む | どの起動も拒まれるので設計に戻る |
+
+(b) について分かっていることは、数字のキーが両方のエージェントで Enter なしに選択肢を選ぶこと（[0088 実装計画書](../0088_chief_of_staff/03_implementation_plan.md)）と、transcript の読み取りが、示した選択肢と一致する答えを人の入力に数えないことである。手元の chief の記録には、中継の例が残っていなかった。
+
+### 3.11. chief の側の変更
+
+-   **なくなるもの:** `StaffPaneCheck` とその確かめ（`checkStaffPane`）、staff の pane を候補から除く処理、状況の表の「staff の pane のプロセス不一致」と「staff の pane のみ稼働中」、出力の `staff_pane_process`、`running_unknown` の値 `staff_pane_only`、出力の型 `StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput`（AC-52）。
+-   **残るもの:** staff 稼働中の読み取りと、その間は何も送らないこと、`staff_active` の出力、状況の表の「staff 稼働中」（AC-51）。
+-   **候補に入らない理由:** chief の送り先、リセットの候補、作業中のコマンドを読む pane は、どれも Herdr が宣言するエージェントの一覧から選ぶ。シェルの pane はこの一覧にないので、除く処理は必要ない（AC-53）。
+-   **送り先の表:** `staff` の行の読み取り（`internal/chief/routing.go` の `Staff` と `StaffRoute`）を消す。行と読み取りは同じ PR で消す。表に知らない行があると、chief は表の全体を読めないものとするためである。
+-   **プロトコル番号:** `main` の値 + 1 にする（AC-55）。
+
+### 3.12. ファイルごとの責任
+
+「更新するテスト」は、今の振る舞いを確かめているので直すか消す必要のあるテストである。
+
+**新しいファイル:**
+
+| ファイル | 責任 |
+|---|---|
+| `internal/terminal/terminal.go`・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go` | 端末の設定と大きさ |
+| `internal/chief/relay_core.go` | chief と staff が共有する中継 |
+| `internal/chief/staff_relay.go` | staff の中継の手順と `staffRelayRecorder` |
+| `internal/chief/staff_work.go` | staff が始めた作業の一覧 |
+| `internal/chief/staff_view.go`・`staff_view_input.go` | 描き直しと、答えの入力 |
+| `internal/chief/staff_text.go` | 日本語の固定文 |
+| `internal/chief/staff_monitor.go` | 表示のための状況の読み取り |
+| `internal/chief/staff_signal.go` | シグナル、一時停止、後始末の上限 |
+| `internal/chief/screen_above.go` | 問いの上の文の切り出し |
+| `cmd/chief/staff.go` | `chief staff` の引数、終了コード、部品の組み立て |
+
+**変えるか消すファイル（コードと設定）:**
+
+| ファイル | 変更 | 更新するテスト |
+|---|---|---|
+| `cmd/chief/main.go` | 古い 3 つのサブコマンドを消し、`staff` を専用の解釈へ分ける。`signalrun` の外に出す | `cmd/chief/main_test.go`、`cmd/chief/docs_test.go` |
+| `internal/chief/staff.go` | 1 つのプロセスの繰り返しに変える。`pollCaller` と、呼び出しをまたいで待ちを続ける処理を消す | `staff_test.go`、`staff_next_test.go`、`staff_integration_test.go` |
+| `internal/chief/staff_workflow.go` | 手順の表示の名前と内容、止まった理由 2 つを足す | `staff_workflow_test.go` |
+| `internal/chief/staff_ancestry.go` | 確かめを 1 つにし、前面のグループの条件を足す | `staff_ancestry_test.go` |
+| `internal/chief/staff_send.go` | 書き手にキーを送る関数を足す | `staff_send_test.go`、`construction_test.go` |
+| `internal/chief/staff_records.go`・`records.go` | 版を上げ、古い版の種類を足し、staff の pane の記録を消す | `staff_records_test.go` |
+| `internal/chief/relay.go`・`herdr.go` | 共有の部品を使う | `relay_test.go` |
+| `internal/chief/screen_claude.go`・`screen_opencode.go` | 問いの枠の境目を、上の文の切り出しと共有する | 今の画面のテスト（結果は変わらない） |
+| `internal/chief/runner.go` | staff のときに子プロセスを別のグループで動かす。`ghci` に渡す実行役を足す | `runner_test.go` |
+| `internal/chief/routing.go` | `staff` の行の読み取りを消す | `routing_test.go` |
+| `internal/chief/fixpr.go`・`output.go`・`removal.go`・`request.go`・`running.go`・`snapshot.go`・`state.go`・`table.go`・`tick.go` | staff の pane の記録に頼る処理を消す | `output_test.go`、`snapshot_test.go`、`running_test.go`、`removal_test.go`、`table_test.go`、`network_test.go` |
+| `internal/fixprroute/fixprroute.go` | PR の URL の形の確かめから、所有者とリポジトリの名前を返せるようにする | `fixprroute_test.go` |
+| `internal/privatefile/privatefile.go` | `Replace` を消す | `privatefile_test.go` |
+| `internal/chief` の `Protocol` の宣言 | `main` の値 + 1 | `cmd/chief/docs_test.go` |
+| `.claude/settings.json` | `ask` の `staff-start` と `staff-release` を消し、`deny` に `chief staff`・`staff-start`・`staff-next`・`staff-release` の呼び出しを足す（AC-13） | `cmd/chief/docs_test.go` |
+| `.claude/commands/staff.md` | 消す | `internal/devguard/skills_docs_test.go`、`internal/chief/staff_doc_test.go` |
+
+**変える文書（AC-49・AC-54・AC-58・AC-59）:**
+
+| ファイル | 変更 |
+|---|---|
+| `CLAUDE.md` | コマンドの一覧、`staff.md` に触れる箇所、画面の読み取りの例外（問いの上の文）、日本語の固定文の例外（`staff_text.go` を足し、なくなる語を消す）、「Tool Execution Safety」の `/staff` の項 |
+| `AGENTS.md` | エージェントが `chief staff` を実行しないこと |
+| `.claude/commands/_context.md`・`chief.md` | `staff` の行とその説明、プロトコル番号、`/staff` に触れる箇所 |
+| `docs/dev/chief_architecture.md` | staff のサブコマンドの契約、記録の形、なくなる出力の値 |
+| `docs/dev/guides/chief_guide.md` | 起動、答え方、止め方、解き方、止まった理由ごとの対処、入れ替えの手順、入れ直してから使うこと |
+| `docs/dev/conventions/package_reference.md` | `internal/chief` の説明と、`internal/terminal` の行 |
+| `docs/dev/conventions/dev_tools.md` | `chief staff` の契約が JSON と `--protocol` を持たないこと |
+| `docs/dev/security.md` | `Replace` の説明を消す |
+| `docs/dev/adr/0013-review-setup.md` | `/staff` という名前（編集上の訂正） |
+| `docs/translation_glossary.md` | 「staff」と「フェーズ」の行、「問いの中継」の行 |
+
+### 3.13. 方針の例外
+
+要件定義書の 5 節が定めた例外のほかに、設計で足す例外が 1 つある。
+
+-   **0149 の「staff の書き手はキーを送れない」という守り:**
+    -   元の方針: `StaffPaneWriter` はキーを送る関数を持たず、問いに答えられないことを型で表す（`internal/chief/staff_send.go:11-20`、[0149 設計書](../0149_staff_workflow/02_architecture.md)）。
+    -   例外にする理由: AC-25 と AC-50 が、人の選んだ番号のキーを staff が送ることを求めるためである。
+    -   影響するテスト: `staff_send_test.go` と `construction_test.go`。
+
+`CLAUDE.md` の「Declare, don't infer」については、`internal/terminal` と答えの入力は例外に当たらない。人が打つ 1 桁の番号は、決めた形に全体で一致したときだけ受け付ける入力の確かめであり、文の中身から動作を推し量るものではない。
+
+## 4. エラーハンドリング設計 (Error Handling Design)
+
+### 4.1. 止まった理由
+
+今の 16 種類（`internal/chief/staff_workflow.go` の `StaffStopReason`）に、次の 2 つを足す。記録に残す名前も持つ。
+
+```go
+// 今の StaffStopReason の一覧の最後（StaffStopDrift）に続ける。
+const (
+	// StaffStopHumanStopped は、人が止めた（Ctrl-C、pane を閉じた、SIGTERM など）。
+	StaffStopHumanStopped StaffStopReason = StaffStopDrift + 1 + iota
+	// StaffStopCaller は、送る直前に起動できる者の確かめを通らなかった。
+	StaffStopCaller
+)
+```
+
+### 4.2. エラーの種類
+
+```go
+// staffRefusal は、何も変えずに拒んだ理由。
+type staffRefusal struct {
+	kind   staffRefusalKind
+	detail string // 外のコマンドのエラーの文。無害化してから示す
+}
+
+// errStaffCaller は、起動できる者の確かめの拒否を包む。
+// errStaffOldRecord は、古い版が残した記録があることを表す。
+var (
+	errStaffCaller    = errors.New("the caller is not a shell pane of the workspace")
+	errStaffOldRecord = errors.New("a record of an older staff is left")
+)
+```
+
+エラーの種類は `errors.Is` と `errors.AsType` で見分ける。人に見せる文は、エラーの文からではなく種類から `staff_text.go` で引く。
+
+**文の形:** 何が起きたか、なぜか、次に何をするか、の順に書く。pane、PR、パスは値として添える。外から来た文字列は無害化する。
+
+### 4.3. 終了コード
+
+| 値 | `chief staff runpr` | `chief staff release` |
+|---|---|---|
+| `0` | PR がマージされたか閉じられて終わった | 解いた |
+| `1` | ツールの失敗 | ツールの失敗 |
+| `2` | 使い方の誤り | 使い方の誤り |
+| `3` | 拒んだ（起動できる者、端末、起動の条件、古い記録） | 拒んだ（AC-19 の各場合、起動できる者、端末、古い記録） |
+| `4` | 止まった、または人が止めた（AC-12 と 2 回目の Ctrl-C を含む） | — |
+
+`4` を返す `chief` のほかのサブコマンドはない。
+
+### 4.4. ツールの失敗とパニック
+
+記録を書けないなどのツールの失敗では、止まったときと同じく端末を戻し、staff が始めた作業を見て記録を扱い、`1` で終わる。staff が動かす並行の処理のどれかがパニックしたときも、端末を戻してから `1` で終わる。Go の既定では、パニックは終了コード `2` で終わり、使い方の誤りと見分けられず、端末も戻らないためである。このときは記録に触れない。
+
+## 5. セキュリティ考慮事項 (Security Considerations)
+
+製品の規則である `docs/dev/security.md` は N/A である（要件 4.2 節）。開発用ツールの信頼の境界を扱う。
+
+### 5.1. 守りの形
+
+-   **送れるものを型で限る:** pane へ送る関数は、`paneinput.Prompt` と `paneinput.RelayKey` だけを受け取る。書き手は起動できる者の確かめを通った値からしか作れない（`construction_test.go` の `guardedTypes`）。
+-   **送る直前に確かめ直す:** 依頼も答えも、worktree の排他の中で、起動できる者、staff 稼働中の実行の ID、送り先の状態を読み直してから送る。読めなければ送らない。
+-   **表示の値が送信に届かない:** 状況の読み取りと問いの上の文は、進行の部品へ戻る経路を持たない。
+-   **記録に文を残さない:** 待ちの記録は、今と同じく問い、答え、上の文を持たない。中継したことを新しく記録することもない。
+-   **読み取りだけのネットワーク:** staff が呼ぶのは、`git fetch origin main`、`gh pr view`、スレッドの問い合わせ、CI の問い合わせだけである（AC-47・AC-48）。
+-   **エージェントに呼ばせない:** `deny` の規則、ツールの確かめ、`CLAUDE.md` と `AGENTS.md` の規則の 3 つを重ねる。
+
+### 5.2. 脅威モデル
+
+次の図の矢印 A → B は、A から B へ入力か値が届くことを表す。赤は信頼できない者か値、緑は守りである。
+
+```mermaid
+flowchart LR
+    classDef data fill:#e6f7ff,stroke:#1f77b4,stroke-width:1px,color:#0b3d91;
+    classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
+    classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
+    classDef problem fill:#ffe6e6,stroke:#d62728,stroke-width:2px,color:#7b0000;
+
+    HUMAN["人"]
+    AGENT["エージェントの子プロセス"]
+    DIRECT["herdr で直接打つ者"]
+    SCREEN[("ワーカーの画面の文")]
+    DENY["deny の規則"]
+    CHECK["起動できる者の確かめ"]
+    CLEAN["無害化と行の印"]
+    MATCH["照合値と直前の読み直し"]
+    STAFF["staff の進行"]
+    VIEW["staff の表示"]
+    PANE["ワーカーの pane"]
+
+    HUMAN --> CHECK
+    AGENT --> DENY
+    DENY --> CHECK
+    CHECK --> STAFF
+    SCREEN --> CLEAN
+    CLEAN --> VIEW
+    VIEW --> HUMAN
+    STAFF --> MATCH
+    MATCH --> PANE
+    DIRECT --> CHECK
+    DIRECT --> PANE
+
+    class HUMAN,STAFF,VIEW,PANE process
+    class DENY,CHECK,CLEAN,MATCH enhanced
+    class AGENT,DIRECT,SCREEN problem
+
+    subgraph Legend["凡例"]
+        L1["守る対象"]
+        L2["守り"]
+        L3["信頼できない者か値"]
+    end
+    class L1 process
+    class L2 enhanced
+    class L3 problem
+```
+
+| 脅威 | 守り | 残る危険 |
+|---|---|---|
+| エージェントが `chief staff` を呼ぶ | `deny`、Herdr の宣言、祖先、前面のグループ、端末の確かめ | 前面にいないエージェントや、自分でシェルの pane の前面を取るプロセス |
+| エージェントが疑似端末（`script` など）を挟んで呼ぶ | 祖先は疑似端末をまたいでたどれる。pane の前面はエージェントのままなので条件 4 で拒む | 同上 |
+| エージェントが自分の pane の宣言を外して呼ぶ | 条件 4（エージェントが前面にいる限り拒む） | 外せるかは確かめていない |
+| `herdr` でシェルの pane へ直接打つ | なし（ツールを通らない） | 受け入れる。その者はワーカーの pane にも打てる |
+| 偽の `herdr` を `PATH` に置く | なし | 受け入れる |
+| ワーカーの文が staff の問いを装う | 無害化、すべての行の印、照合値に使わないこと | 人が文の内容を信じること |
+| 上の文が案内する番号の取り違え | 入力欄の注意、Enter の前の名前 | 名前を見ずに Enter を押すこと |
+| 古い問いへの答えが新しい問いに届く | 照合値、直前の読み直し、問いの前の入力を捨てること | 読み直しからキーが届くまでのわずかな間（chief の中継と同じ） |
+| 記録のファイルの書き換え | 今の読み方の確かめ | 同じ利用者のプロセスは書き換えられる |
+
+要件 4.2 節の残る危険の 6 つは変わらない。条件 4 は、そのうちの「宣言されないエージェントの pane」と「宣言を外した pane」の範囲を狭める。結果は [ADR-0058](../../dev/adr/0058-staff-workflow.md) の「結果」に書いた。
+
+## 6. 処理フロー詳細 (Processing Flow Details)
+
+### 6.1. 起動から終わりまで
+
+次の図の矢印は、処理の順序を表す。
+
+```mermaid
+flowchart TD
+    classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
+    classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
+    classDef problem fill:#ffe6e6,stroke:#d62728,stroke-width:2px,color:#7b0000;
+
+    A["引数の解釈"] --> B["端末と起動できる者の確かめ"]
+    B --> C["排他を取り、9 つの条件を確かめる"]
+    C --> D["staff 稼働中を作る"]
+    D --> E["次の手順を決める"]
+    E -->|"次の手順がある"| F["すべてのワーカーの入力待ちを待つ"]
+    F --> G["排他の中で確かめ直して送る"]
+    G --> H["依頼の終わりを待つ"]
+    H --> I["結果を記録する"]
+    I --> E
+    E -->|"PR が終わった"| Z["終わりの扱い"]
+    E -->|"止まる理由がある"| Z
+    B -->|"通らない"| R["何も変えずに拒む"]
+    C -->|"成り立たない"| R
+
+    class E,F,G,H,I process
+    class A,B,C,D,Z enhanced
+    class R problem
+
+    subgraph Legend["凡例"]
+        L1["規則を変えない処理"]
+        L2["足すか変える処理"]
+        L3["拒否"]
+    end
+    class L1 process
+    class L2 enhanced
+    class L3 problem
+```
+
+始める前の確認の間も、一覧を描く。拒むときは一覧を閉じ、成り立たない条件と、前の条件のために確かめなかった条件を示す（AC-01）。条件を確かめる順序と、PR の 3 つの条件をまとめて示すことは、今と同じである（`internal/chief/staff.go` の `StaffStart` と `checkPRAndWorktree`）。
+
+`awaitIdle`（`internal/chief/staff.go:1184`）は今、Herdr の失敗を `pollCaller` の中で数えている。`pollCaller` をなくすので、エージェントの一覧の読み取りの失敗を数えるように移し、続けて 3 回で止める規則を保つ（要件 4.3 節）。
+
+### 6.2. 問いの中継
+
+次の図の矢印は、処理の順序を表す。
+
+```mermaid
+flowchart TD
+    classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
+    classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
+    classDef problem fill:#ffe6e6,stroke:#d62728,stroke-width:2px,color:#7b0000;
+
+    A["ワーカーが問いで止まったのを見る"] --> B["待ちの記録を書く"]
+    B --> C{"中継できる問いか"}
+    C -->|"できない"| D["pane と理由を示す"]
+    C -->|"できる"| E["問いと上の文を示す"]
+    D --> F["5 秒ごとに読み直す"]
+    E --> F
+    F -->|"問いが変わった"| C
+    F -->|"問いがなくなった"| G["表示を消して待ち受けに戻る"]
+    E -->|"番号と Enter"| H["排他の中で確かめ直す"]
+    H -->|"一致しない"| C
+    H -->|"一致した"| I["作業の一覧に書いてからキーを送る"]
+    I -->|"問いを離れた"| G
+    I -->|"届いたか分からない"| J["記録を残して止める"]
+
+    class A,F process
+    class B,C,D,E,G,H,I enhanced
+    class J problem
+
+    subgraph Legend["凡例"]
+        L1["規則を変えない処理"]
+        L2["足すか変える処理"]
+        L3["停止"]
+    end
+    class L1 process
+    class L2 enhanced
+    class L3 problem
+```
+
+問いを待つ間は、待ち受けの上限の時計を止める。今は、呼び出しが終わることで止まっている（AC-34）。
+
+### 6.3. 終わりの扱い
+
+PR が終わったとき、止まったとき、人が止めたとき、ツールが失敗したときは、同じ手順で記録を扱う（AC-05・AC-06・AC-14・AC-15）。
+
+1.  3.6 節の一覧と依頼の記録から、作業が残っているかを決める。
+2.  残っていなければ、排他の中で実行の終わりの記録を書き、staff 稼働中を消す。先に終わりの記録を書く順序は今と同じである（`finishStaffRun`）。
+3.  残っているか、解けなかったら、記録を残し、残っている作業の pane と、`chief staff release` で解く方法を示す。
+4.  端末を戻し、最後の一覧と結果を書き、終了コードを返す。
+
+### 6.4. 一時停止と再開
+
+次の図の矢印は、状態の移り変わりを表す。
+
+```mermaid
+stateDiagram-v2
+    state "動いている" as Running
+    state "止まっている" as Suspended
+    state "後始末" as Cleanup
+    [*] --> Running
+    Running --> Suspended : Ctrl-Z（端末を戻す）
+    Suspended --> Running : fg（端末と画面を読み直す）
+    Suspended --> Suspended : bg（何もせず止まり直す）
+    Suspended --> Cleanup : 送信の途中で止まっていた
+    Running --> Cleanup : 終わり・停止・Ctrl-C・SIGTERM・SIGHUP
+    Cleanup --> [*] : 端末を戻して終わる
+    Cleanup --> [*] : 2 回目のシグナル（記録に触れない）
+```
+
+再開したときは、示していた問いを取り下げ、画面を読み直してから出し直す。止まっている間に打たれた入力は、端末の設定を切り替えるときに捨てる。
+
+### 6.5. 解く操作
+
+`chief staff release` は、起動できる者の確かめを通った後、次の順で進む。どこで止まっても記録は変わらない。
+
+1.  記録のディレクトリがないか、解くものがなければ、その旨を示して拒む。古い版の記録があれば、3.8 節の対処を示して拒む。
+2.  staff の排他を取る。取れなければ、staff がまだ動いているとして拒む。
+3.  workspace のエージェントがすべて入力を待っていることを確かめる。そうでない pane があれば示して拒む。
+4.  worktree の排他を取り、記録を読み直し、終わりのない依頼に「人が解いた」の終わりを書き、staff 稼働中を消す。
+5.  送り先のセッションが記録されていない依頼があれば、その pane の会話を確かめて空にするよう示す（AC-20）。
+
+staff の pane の記録と照合する今の処理はなくなる。確認の問いは出さない（AC-18）。
+
+## 7. テスト戦略 (Test Strategy)
+
+### 7.1. 単体テスト
+
+-   **起動できる者:** Herdr の偽の応答とプロセスの表で、エージェントのいる pane、宣言のないエージェントの子、同じグループの子、疑似端末を挟んだ子、ほかの workspace、読めない値を並べ、4 つの条件を 1 つずつ確かめる。
+-   **中継:** 今の chief の中継のテストを、共有の部品に分けた後もそのまま通す。staff の側は、照合の不一致、問いの消滅、届いたか分からない場合、排他の競合、待ちの記録が答えより前に書かれることを、偽の表示の部品で確かめる。
+-   **作業の一覧:** 終わり方の種類と作業の状態を組み合わせた表で、記録を残すか解くかを確かめる。
+-   **表示:** 大きさと状態から画面の行を作る処理を、端末から切り離して確かめる。80 桁の全角の行、狭い幅で省く順、高さが足りないときの問いの優先、問いを示しきれないときの拒否を含める。
+-   **入力:** 問いの前の入力、まとめて貼り付けた番号と改行、矢印キー、Ctrl-D、問いの入れ替わりを確かめる。
+-   **問いの上の文:** `internal/chief/testdata/screens/` のサンプルで、切り出す範囲と、文がない場合と読めない場合を確かめる。
+-   **固定文:** 種類の一覧のすべてに文があることを確かめる。
+-   **記録:** 古い版の記録について、終わったもの、終わりのないもの、staff 稼働中、壊れたものを並べる。
+
+### 7.2. 結合テスト
+
+-   **ワークフロー:** 今の `staff_integration_test.go` の筋書きを、1 回の呼び出しの形に直す。手順、送り先、上限、送る入力が変わらないことを、今の期待値で確かめる（AC-03）。
+-   **端末とシグナル:** テストが作る疑似端末の上で、自分を子プロセスとして動かし、Ctrl-C、2 回目の Ctrl-C、Ctrl-Z と再開、端末の切断、パニックの後に、設定が起動の前と同じことを見る。macOS と Linux（CI）で走らせる。疑似端末を作る部品はテスト専用とし、標準ライブラリだけで書く。
+
+### 7.3. セキュリティのテスト
+
+-   制御文字、双方向の制御文字、staff の問いに似せた行を含む画面を渡し、出力のすべての行の先頭に印があり、端末の制御文字が残らないことを確かめる。
+-   `network_test.go` の「staff は読み取りだけをする」テストに CI の読み取りを足し、ほかの `gh` の呼び出しがないことを確かめる。
+-   `construction_test.go` で、書き手と呼び出し元の型を作れる関数を限る。
+-   `.claude/settings.json` の `deny` の形は、今の設定のテストに足す。
+
+### 7.4. 人が確かめること
+
+3.10 節の 3 つと、実際の pane での 1 回の通し（起動、マージの質問の中継、終わり）は、人が行う。文書の文の変更は、PR のレビューで読んで確かめる。
+
+## 8. 実装の優先順位 (Implementation Priorities)
+
+古い `/staff` は、切り替えの PR がマージされるまで動き続ける。それより前の PR は、振る舞いを変えずに部品だけを足す。PR の境界は実装計画書で決める。
+
+1.  **前提の確かめ:** 3.10 節の (a)〜(c) を確かめる。外れたら設計に戻る。
+2.  **端末のパッケージ:** `internal/terminal` と、疑似端末のテスト。
+3.  **中継の共有:** chief の中継を共有の部品に分け、問いの上の文の切り出しを足す。chief の振る舞いは変えない。
+4.  **表示の部品:** 固定文、描き方、入力、状況の読み取り。
+5.  **切り替え:** `chief staff` を足し、記録の版を上げ、古いサブコマンド、`/staff`、送り先の表の行、staff の pane の記録を消し、許可の規則と、テストで値を確かめている文書を直す。プロトコル番号はここで上げる。送り先の表の行と読み取り、文書とプロトコル番号は、片方だけでは動かないので 1 つの PR にする。
+6.  **残りの文書:** 利用ガイド、用語集、パッケージの説明、ADR-0013 の訂正。
+
+**入れ替えの手順:** 利用者は、切り替えの PR をマージする前に、動いているワークフローを終えるか解く。マージの後に `chief` を入れ直す。入れ直すまでの古い `chief` は、送り先の表に `staff` の行がないので表を読めず、何も送らない（`internal/chief/routing.go:209-210`）。戻すときは、PR を取り消して `chief` を入れ直す。新しい版の記録が残っていれば、古い `chief` はそれを読めないものとして扱い、何も送らない。
+
+## 9. 将来の拡張性 (Future Extensibility)
+
+-   **ワークフローを足すとき:** 起動の形（`chief staff <ワークフロー> …`）、起動できる者の確かめ、表示、中継は、ワークフローの宣言から値を受け取るので作り直さない。ワークフローを選ぶ仕組みや宣言の書式は、2 つ目が必要になるまで作らない。
+-   **chief による集約（#930）:** 依頼と待ちの記録の項目は変えないので、後の段階で chief が読む形を妨げない。
+-   **途中からの再開:** 作業の一覧をプロセスの中だけに置くので、再開を作るときは、中継した答えの記録を足すかを決め直す必要がある。
+-   **関門の移動:** マージの質問を staff の手順に移すときは、`staffFrontend` の問いを、画面から読んだ問いだけでなくツールが作る問いにも使えるようにする。今はその形を用意しない。
+
+## 付録 A. 受け入れ条件と設計の対応
+
+| 受け入れ条件 | 書いた節 |
+|---|---|
+| AC-01〜AC-03 | 2.3、3.9、6.1 |
+| AC-04 | 3.1 |
+| AC-05・AC-06 | 3.6、4.1、6.3 |
+| AC-07 | 4.3 |
+| AC-08〜AC-12 | 3.1、3.2、5.2 |
+| AC-13 | 3.12、5.1 |
+| AC-14〜AC-17 | 3.6、3.7、6.3、6.4 |
+| AC-18〜AC-20 | 6.5 |
+| AC-21・AC-22 | 3.4、3.9 |
+| AC-23・AC-24 | 3.5 |
+| AC-25〜AC-28 | 3.4、3.9、6.2 |
+| AC-29〜AC-31 | 3.4、3.9 |
+| AC-32〜AC-35 | 3.4、3.10、6.2 |
+| AC-36〜AC-39 | 3.9 |
+| AC-40・AC-41 | 2.2、3.9 |
+| AC-42〜AC-46 | 3.9 |
+| AC-47〜AC-50 | 3.4、3.9、3.12、5.1 |
+| AC-51〜AC-53 | 3.8、3.11 |
+| AC-54〜AC-56 | 3.1、3.11、3.12 |
+| AC-57 | 3.8、6.5 |
+| AC-58・AC-59 | 3.12 |
