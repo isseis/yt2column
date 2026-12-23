@@ -84,6 +84,8 @@ type Event struct {
 // takes the foreground back. Unlike a real shell it leaves the terminal's
 // settings as the program left them, so a test can see them.
 type Shell struct {
+	// PID is the process ID of the shell, and of its process group.
+	PID int
 	// Program is the process ID of the program, and of its process group.
 	Program int
 
@@ -93,8 +95,8 @@ type Shell struct {
 }
 
 // StartShell starts a shell on the pseudo-terminal that runs the program Main
-// knows by name. env adds to the program's environment.
-func (p *PTY) StartShell(t *testing.T, program string, env ...string) *Shell {
+// knows by name.
+func (p *PTY) StartShell(t *testing.T, program string) *Shell {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -103,7 +105,7 @@ func (p *PTY) StartShell(t *testing.T, program string, env ...string) *Shell {
 	commandsOut, commands := pipe(t)
 	events, eventsIn := pipe(t)
 	cmd := exec.Command(exe) //nolint:gosec // the test binary itself
-	cmd.Env = append(append(os.Environ(), env...), roleVariable+"="+roleShell, programVariable+"="+program)
+	cmd.Env = append(os.Environ(), roleVariable+"="+roleShell, programVariable+"="+program)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = p.Slave, p.Slave, p.Slave
 	cmd.ExtraFiles = []*os.File{commandsOut, eventsIn}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
@@ -119,7 +121,7 @@ func (p *PTY) StartShell(t *testing.T, program string, env ...string) *Shell {
 		defer timer.Stop()
 		_ = cmd.Wait()
 	})
-	s := &Shell{commands: commands, events: events, lines: bufio.NewReader(events)}
+	s := &Shell{PID: cmd.Process.Pid, commands: commands, events: events, lines: bufio.NewReader(events)}
 	s.read(t, "%d\n", &s.Program)
 	return s
 }

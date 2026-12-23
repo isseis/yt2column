@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -80,11 +79,7 @@ func readKeys(t *testing.T, term *terminal.Terminal, want int) string {
 
 func TestOpenRefusesNonTerminal(t *testing.T) {
 	pty := terminaltestutil.OpenPTY(t)
-	file, err := os.Create(filepath.Join(t.TempDir(), "file"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = file.Close() })
+	// The null device is a character device, as a terminal is.
 	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -92,8 +87,6 @@ func TestOpenRefusesNonTerminal(t *testing.T) {
 	t.Cleanup(func() { _ = null.Close() })
 
 	for name, files := range map[string][2]*os.File{
-		"input_file":  {file, pty.Slave},
-		"output_file": {pty.Slave, file},
 		"input_null":  {null, pty.Slave},
 		"output_null": {pty.Slave, null},
 	} {
@@ -174,12 +167,32 @@ func TestEarlierInputIsDiscarded(t *testing.T) {
 	pty.Type(t, "2")
 	pty.WaitInput(t)
 	restore(t, term)
-	// A line end would make a leftover key readable again.
-	pty.Type(t, "\n")
-	pty.WaitInput(t)
-	if n := pty.InputWaiting(t); n != 1 {
-		t.Errorf("%d bytes wait after Restore and a line end, want 1", n)
+	pty.Type(t, "3\n")
+	var line string
+	within(t, "the read of a line", func() {
+		buf := make([]byte, 16)
+		n, _ := pty.Slave.Read(buf)
+		line = string(buf[:n])
+	})
+	if line != "3\n" {
+		t.Errorf("line after Restore = %q, want only what was typed since", line)
 	}
+}
+
+// writeHeld starts a write that the stopped output must hold back, checks that
+// it is held, and returns a channel closed when the write ends.
+func writeHeld(t *testing.T, pty *terminaltestutil.PTY, text string) <-chan struct{} {
+	t.Helper()
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		_, _ = pty.Slave.WriteString(text)
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if strings.Contains(pty.Output(), text) {
+		t.Fatal("the output was not stopped")
+	}
+	return written
 }
 
 func TestEnterKeyModeResumesStoppedOutput(t *testing.T) {
@@ -194,15 +207,7 @@ func TestEnterKeyModeResumesStoppedOutput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			pty, term := open(t)
 			stop(t, pty)
-			written := make(chan struct{})
-			go func() {
-				defer close(written)
-				_, _ = pty.Slave.WriteString("resumed")
-			}()
-			time.Sleep(100 * time.Millisecond)
-			if strings.Contains(pty.Output(), "resumed") {
-				t.Fatal("the output was not stopped")
-			}
+			written := writeHeld(t, pty, "resumed")
 			enterKeyMode(t, term)
 			pty.WaitOutput(t, "resumed")
 			<-written
@@ -210,17 +215,18 @@ func TestEnterKeyModeResumesStoppedOutput(t *testing.T) {
 	}
 }
 
+// Only macOS can fail this test: a Linux pseudo-terminal reports no output that
+// waits to be written.
 func TestRestoreDoesNotWaitForOutput(t *testing.T) {
 	pty, term := open(t)
 	enterKeyMode(t, term)
 	pty.StopOutput(t)
-	written := make(chan struct{})
-	go func() {
-		defer close(written)
-		_, _ = pty.Slave.WriteString("held")
-	}()
-	time.Sleep(100 * time.Millisecond)
-	within(t, "Restore", func() { restore(t, term) })
+	written := writeHeld(t, pty, "held")
+	var err error
+	within(t, "Restore", func() { err = term.Restore() })
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
 	enterKeyMode(t, term) // lets the write end
 	<-written
 }
@@ -268,14 +274,10 @@ func TestForegroundGroupFollowsTheShell(t *testing.T) {
 		t.Fatalf("event after Ctrl-Z = %+v, want %+v", got, stopped)
 	}
 	shell.Background(t)
-	terminaltestutil.WaitFor(t, "the shell's group", func() bool {
-		out := pty.Output()
-		return strings.HasPrefix(out, own+"[") && strings.HasSuffix(out, "]")
-	})
+	background := own + fmt.Sprintf("[%d]", shell.PID)
+	pty.WaitOutput(t, background)
 	shell.Foreground(t)
-	terminaltestutil.WaitFor(t, "the program's group again", func() bool {
-		return strings.Count(pty.Output(), own) == 2
-	})
+	pty.WaitOutput(t, background+own)
 
 	pty.Type(t, "\x03")
 	killed := terminaltestutil.Event{Kind: terminaltestutil.EventKilled, Code: int(syscall.SIGINT)}

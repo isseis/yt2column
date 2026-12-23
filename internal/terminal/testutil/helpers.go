@@ -58,6 +58,10 @@ func OpenPTY(t *testing.T) *PTY {
 		p.collect()
 	}()
 	t.Cleanup(func() {
+		// The shell and its program report their failures there.
+		if t.Failed() {
+			t.Logf("terminal output: %q", p.Output())
+		}
 		_ = p.Slave.Close()
 		// The read of the master ends when every user of the slave is gone.
 		select {
