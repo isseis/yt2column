@@ -1,7 +1,8 @@
 //go:build test
 
 // Package terminaltestutil makes pseudo-terminals for tests, on macOS and
-// Linux, and a small process that stands in for a shell on one of them.
+// Linux (amd64 and arm64), and a small process that stands in for a shell on
+// one of them.
 package terminaltestutil
 
 import (

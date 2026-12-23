@@ -36,11 +36,11 @@ const (
 	commandBackground = "bg"
 )
 
-// Main runs the package's tests. A copy of the test binary that StartShell
-// started becomes the shell, or the named program, instead. A test package
-// that uses StartShell calls it from TestMain. A program's result is its exit
-// code.
-func Main(m *testing.M, programs map[string]func() int) {
+// RunChild makes a copy of the test binary that StartShell started the shell,
+// or the named program, and ends the process. In any other process it returns
+// at once. A test package that uses StartShell calls it first in TestMain,
+// before any setup a copy must not repeat. A program's result is its exit code.
+func RunChild(programs map[string]func() int) {
 	switch os.Getenv(roleVariable) {
 	case roleShell:
 		os.Exit(runShell())
@@ -55,8 +55,6 @@ func Main(m *testing.M, programs map[string]func() int) {
 			os.Exit(1)
 		}
 		os.Exit(program())
-	default:
-		os.Exit(m.Run())
 	}
 }
 
@@ -94,8 +92,8 @@ type Shell struct {
 	lines    *bufio.Reader
 }
 
-// StartShell starts a shell on the pseudo-terminal that runs the program Main
-// knows by name.
+// StartShell starts a shell on the pseudo-terminal that runs the program
+// RunChild knows by name.
 func (p *PTY) StartShell(t *testing.T, program string) *Shell {
 	t.Helper()
 	exe, err := os.Executable()
@@ -199,7 +197,11 @@ func runShell() int {
 		return 1
 	}
 	_, _ = fmt.Fprintln(events, program)
-	go watchProgram(program, events)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		watchProgram(program, events)
+	}()
 	for commands.Scan() {
 		if commands.Text() == commandForeground {
 			if err := setForeground(program); err != nil {
@@ -208,7 +210,14 @@ func runShell() int {
 		}
 		_ = syscall.Kill(-program, syscall.SIGCONT)
 	}
-	_ = syscall.Kill(-program, syscall.SIGKILL)
+	// Once the program has ended, its ID may belong to another process group.
+	// Otherwise wait for its end, so nothing of the test outlives the shell.
+	select {
+	case <-ended:
+	default:
+		_ = syscall.Kill(-program, syscall.SIGKILL)
+		<-ended
+	}
 	return 0
 }
 

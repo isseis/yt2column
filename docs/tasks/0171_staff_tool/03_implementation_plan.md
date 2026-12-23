@@ -135,14 +135,14 @@
 #### ステップ 2-2：疑似端末のテスト
 
 -   **変えるファイル:** `internal/terminal/testutil/` の疑似端末の補助（共通のファイルと、macOS と Linux のファイル）、`internal/terminal/terminal_test.go`・`terminal_darwin_test.go`、`internal/pipeline/pipeline_test.go`、`docs/dev/conventions/package_reference.md`
--   [x] 疑似端末を作る補助を、標準ライブラリだけで macOS と Linux に向けて書く。ステップ 5-3 の `internal/chief` のテストも使うので、`testutil/` に置き、各ファイルの先頭を `//go:build test` にする。OS はファイル名の接尾辞で分ける。
+-   [x] 疑似端末を作る補助を、標準ライブラリだけで macOS と Linux（amd64 と arm64）に向けて書く。ステップ 5-3 の `internal/chief` のテストも使うので、`testutil/` に置き、各ファイルの先頭を `//go:build test` にする。OS はファイル名の接尾辞で分ける。
     -   開いた端末は、開いた所で `t.Cleanup` に閉じる処理を登録する。
     -   `unsafe` を使う行には、ステップ 2-1 と同じく、行ごとに理由を付けた `//nolint:gosec` を置く。
 -   [x] シェルの代わりをする小さなプロセスを、同じ補助に作る。セッションのリーダーとして疑似端末を持ち、テストの対象を別のプロセスグループに置き、前面と背面を切り替える。対象がセッションのリーダーだと、`SIGTSTP` の既定の動作で止まらず、`fg` と `bg` も再現できないためである。
 -   [x] `TestFakesCarryBuildTag` の数を合わせ、`package_reference.md` に `internal/terminal/testutil` の行を足す。
 -   [x] 次のことを確かめる: 端末でないファイルの拒否、キーを読む設定への切り替えと復元（何度呼んでも同じ）、入力がないときに戻ること、切り替えの前に届いた入力を捨てること、Ctrl-S を打っても出力が止まらないこと、すでに止まっていた出力が再開すること、Ctrl-D が 1 文字として届くこと、大きさと前面のグループの読み取り。
 -   [x] macOS の手元で走らせた結果を PR の説明に書く。
--   **完了の条件:** CI（Linux）と手元（macOS）でテストが通る。飛ばした（skip した）テストがない。`GOOS=linux` と `GOOS=darwin` の `go vet -tags test ./internal/terminal/...` が通る。
+-   **完了の条件:** CI（Linux）と手元（macOS）でテストが通る。飛ばした（skip した）テストがない。`GOOS=linux`（amd64・arm64）と `GOOS=darwin` の `go vet -tags test ./internal/terminal/...` が通る。
 
 ### PR-1 作成ポイント: external premise checks and terminal package
 
@@ -629,7 +629,7 @@ PR-8 の説明に、マージの前に動いているワークフローを終え
 
 | マイルストーン | 成果物 | 終わりの条件 |
 |---|---|---|
-| M1 前提の確かめ | PR-1 | 外部の振る舞いの (a) と (c) が設計のとおりで、(d) の扱いが決まり、端末のパッケージが macOS と Linux で動く |
+| M1 前提の確かめ | PR-1 | 外部の振る舞いの (a) と (c) が設計のとおりで、(d) の扱いが決まり、端末のパッケージが macOS と Linux（amd64 と arm64）で動く |
 | M2 部品と進行がそろう | PR-2〜PR-7 | 外部の振る舞いの (b) が設計のとおりで、今の `chief` と `/staff` の動きを変えずに、新しい進行が偽の外部コマンドの上で通しで動く |
 | M3 切り替え | PR-8 | `chief staff` が動き、古い形がなくなる。人が `chief` を入れ直した |
 | M4 撤去と実地の確かめ | PR-9 | chief が staff の pane の記録を読まない。PR-9 を `chief staff` で進めて確かめ、見つかった不具合があれば（PR-9 は `/runpr` で進めてよい）、直して確かめ直してある |

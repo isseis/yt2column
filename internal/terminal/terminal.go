@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 )
 
 // ErrNotTerminal means that a file passed in is not a terminal.
@@ -20,6 +21,9 @@ var (
 // Terminal is a terminal that remembers its settings from before the start.
 // It holds no state that changes after Open, so Restore may be called from
 // any goroutine, such as one that handles a panic.
+//
+// Each method keeps the Terminal alive until it returns: a file nobody refers
+// to anymore is closed, even while a call uses its descriptor.
 type Terminal struct {
 	in, out *os.File
 	saved   settings
@@ -54,6 +58,7 @@ func Open(in, out *os.File) (*Terminal, error) {
 // Contract: call it and Restore only in the terminal's foreground process
 // group. In a background group the OS stops the process with SIGTTOU.
 func (t *Terminal) EnterKeyMode() error {
+	defer runtime.KeepAlive(t)
 	if err := writeSettings(t.in.Fd(), keySettings(t.saved)); err != nil {
 		return fmt.Errorf("switch the terminal to single keys: %w", err)
 	}
@@ -75,6 +80,7 @@ func (t *Terminal) EnterKeyMode() error {
 // the process with SIGTTIN; when that signal is ignored, an error comes back
 // at once instead.
 func (t *Terminal) ReadKeys(p []byte) (int, error) {
+	defer runtime.KeepAlive(t)
 	n, err := readInput(t.in.Fd(), p)
 	if err != nil {
 		return 0, fmt.Errorf("read the terminal's input: %w", err)
@@ -86,6 +92,7 @@ func (t *Terminal) ReadKeys(p []byte) (int, error) {
 // number of times. Input that has arrived is discarded. It does not wait for
 // output that has not finished being written.
 func (t *Terminal) Restore() error {
+	defer runtime.KeepAlive(t)
 	if err := writeSettings(t.in.Fd(), t.saved); err != nil {
 		return fmt.Errorf("restore the terminal's settings: %w", err)
 	}
@@ -97,6 +104,7 @@ func (t *Terminal) Restore() error {
 
 // ReadSize reads the current size.
 func (t *Terminal) ReadSize() (Size, error) {
+	defer runtime.KeepAlive(t)
 	size, err := readSize(t.out.Fd())
 	if err != nil {
 		return Size{}, fmt.Errorf("read the terminal's size: %w", err)
@@ -106,6 +114,7 @@ func (t *Terminal) ReadSize() (Size, error) {
 
 // ForegroundGroup reads the ID of this terminal's foreground process group.
 func (t *Terminal) ForegroundGroup() (int, error) {
+	defer runtime.KeepAlive(t)
 	group, err := readForegroundGroup(t.in.Fd())
 	if err != nil {
 		return 0, fmt.Errorf("read the terminal's foreground process group: %w", err)

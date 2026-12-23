@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -18,7 +19,8 @@ import (
 const programShowGroup = "show-group"
 
 func TestMain(m *testing.M) {
-	terminaltestutil.Main(m, map[string]func() int{programShowGroup: showGroup})
+	terminaltestutil.RunChild(map[string]func() int{programShowGroup: showGroup})
+	os.Exit(m.Run())
 }
 
 // open makes a pseudo-terminal and opens it as both input and output.
@@ -154,6 +156,44 @@ func TestReadKeysReturnsWithoutInput(t *testing.T) {
 			t.Errorf("ReadKeys returned after %v, want a short wait", waited)
 		}
 	})
+}
+
+// The read is the last use of the terminal, so only the method itself keeps
+// the file from being collected and closed.
+func TestReadKeysKeepsFileOpen(t *testing.T) {
+	pty := terminaltestutil.OpenPTY(t)
+	t.Cleanup(runtime.GC) // closes the file, which nothing here may refer to
+	file, err := os.OpenFile(pty.Slave.Name(), os.O_RDWR|syscall.O_NOCTTY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd := int(file.Fd())
+	term, err := terminal.Open(file, file)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	enterKeyMode(t, term)
+	// The read must last until the check is over.
+	s := pty.Settings(t)
+	s.Cc[syscall.VMIN] = 1
+	s.Cc[syscall.VTIME] = 0
+	pty.SetSettings(t, s)
+
+	checked := make(chan error, 1)
+	go func() {
+		time.Sleep(50 * time.Millisecond) // lets the read start
+		runtime.GC()
+		time.Sleep(50 * time.Millisecond) // lets a finalizer close the file
+		var stat syscall.Stat_t
+		checked <- syscall.Fstat(fd, &stat)
+		pty.Type(t, "1")
+	}()
+	if _, err := term.ReadKeys(make([]byte, 1)); err != nil {
+		t.Errorf("ReadKeys: %v", err)
+	}
+	if err := <-checked; err != nil {
+		t.Errorf("the file during the read: %v", err)
+	}
 }
 
 func TestEarlierInputIsDiscarded(t *testing.T) {
