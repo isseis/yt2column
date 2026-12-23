@@ -468,8 +468,8 @@
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1484
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 7: 研究の記録
 
@@ -620,7 +620,7 @@
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
 - [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
-- [ ] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
+- [x] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
 - [ ] PR-6 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3 / 7-4 / 7-5）
 
 ---
@@ -1163,7 +1163,7 @@ Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
 - Merge-base: `ca1f5f6a5bf30902dbd09bb5d9c6e584c81c0d35`
-- Compared commit: `331027421c84ffd7c19e2cfdfb5dcf1f6b3418b1`
+- Compared commit: `6e26e937d4b567499a683c5d0152734ab03f32f5`
 
 Path diff:
 
@@ -1187,6 +1187,7 @@ File list (only for an AC that limits which files change):
 
 ````text
 docs/research/review_finding_tally/_tally/git.go
+docs/research/review_finding_tally/_tally/git_test.go
 docs/research/review_finding_tally/_tally/leaks.go
 docs/research/review_finding_tally/_tally/leaks_test.go
 docs/research/review_finding_tally/_tally/main.go
