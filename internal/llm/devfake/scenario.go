@@ -33,9 +33,9 @@ type Article int
 // The Article values.
 const (
 	ArticleStandard Article = iota // the zero value: an article the shorten step leaves alone
-	ArticleLong                    // a draft over the body limit, so the shorten step runs
+	ArticleLong                    // a draft over every tier's body limit, so the shorten step runs
 	ArticleElements                // an article holding every viewer Markdown rule the writer accepts
-	ArticleOverlong                // a draft the shorten step cannot bring under the body limit, so the article carries a length warning
+	ArticleOverlong                // a draft the shorten step cannot bring under any tier's body limit, so the article carries a length warning
 )
 
 // Failure selects the failure the fake returns at FailAt.
@@ -254,7 +254,7 @@ func NewScenario(article Article, failure Failure, failAt FailAt, delay time.Dur
 	if (failure == FailureNone) != (failAt == FailAtNone) {
 		return Scenario{}, fmt.Errorf("%w: a failure and its failing call must be given together", ErrInvalidScenario)
 	}
-	// The shorten call happens only for a draft over the body limit, which
+	// The shorten call happens only for a draft over the body limit of every tier, which
 	// only the long and the overlong articles have; any other article would
 	// never fail.
 	if failAt == FailAtShorten && article != ArticleLong && article != ArticleOverlong {

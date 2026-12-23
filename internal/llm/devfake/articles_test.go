@@ -104,9 +104,9 @@ func bodyCharCount(text string) int {
 	return utf8.RuneCountInString(body) - strings.Count(body, "\n")
 }
 
-// TestOverlongTexts checks the two texts the overlong article answers with:
-// the draft and the shortened text are both over the writer's limit of 4,000
-// characters, and the shortened text is shorter than the draft.
+// TestOverlongTexts checks that the shortened text the overlong article
+// answers with is shorter than its draft. TestArticlesPassWriter checks
+// through the writer that both are over the limit.
 func TestOverlongTexts(t *testing.T) {
 	s, err := devfake.NewScenario(devfake.ArticleOverlong, devfake.FailureNone, devfake.FailAtNone, 0)
 	if err != nil {
@@ -122,9 +122,6 @@ func TestOverlongTexts(t *testing.T) {
 		counts[i] = bodyCharCount(resp.Text)
 	}
 	draft, shortened := counts[0], counts[1]
-	if shortened <= 4000 {
-		t.Errorf("shortened text has %d characters, want more than 4000", shortened)
-	}
 	if shortened >= draft {
 		t.Errorf("shortened text has %d characters, want fewer than the draft's %d", shortened, draft)
 	}

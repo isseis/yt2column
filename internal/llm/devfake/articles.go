@@ -41,8 +41,9 @@ func draftText(article Article) (string, error) {
 }
 
 // shortenedText returns the text the shorten call answers for article. Only
-// the articles whose draft is over the body limit reach the shorten call: the
-// long one shortens under the limit, the overlong one stays over it.
+// the articles whose draft is over every tier's body limit reach the shorten
+// call: the long one shortens under every limit, the overlong one stays over
+// every limit.
 func shortenedText(article Article) (string, error) {
 	switch article {
 	case ArticleLong:
