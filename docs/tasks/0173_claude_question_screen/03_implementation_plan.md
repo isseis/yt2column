@@ -17,7 +17,7 @@
 **実装原則:**
 
 -   変えるのは `02_architecture.md` §2.1 の表の箇所と、そのテスト、サンプルの README、本計画書の記録だけである。
--   採ったサンプルが `02_architecture.md` §3 と縦線の有無のほかに違うときは、実装を止めて人に相談する。
+-   採ったサンプルが `02_architecture.md` §3 と縦線の有無のほかに違うときは、実装を止めて人に相談する。縦線のあるサンプルとないサンプルが混ざったときも、同じく相談する。
 -   エージェントは pane に入力せず、`chief` をビルドもインストールもしない。
 -   テストを書いた後、対象を壊してテストが失敗することを確かめ、結果をコミットメッセージに書く。
 
@@ -51,7 +51,7 @@
     -   [ ] 人に、§9 のとおり用意した採取用の pane の ID を聞く。Claude Code と Herdr の版を記録する。
     -   [ ] 人に渡す依頼の文を用意する。§3.6 の画面を順に出すためのもので、既存のサンプルと同じ問いの内容にする。マージの質問は、`.claude/commands/runpr.md` の step 4 の item 3 の文と選択肢にし、問いの上に、今のサンプルと同じ要約の行（`NEXT: /mkarch 0123` を含む）を出させる。
     -   [ ] 人が画面を 1 つ出すたびに、`herdr agent read <pane> --format ansi --source visible --lines 200` で読んで保存する。
-    -   [ ] 各画面を `02_architecture.md` §3 の形と比べる。縦線のほかに違いがあれば、止まって人に相談する。
+    -   [ ] 各画面を `02_architecture.md` §3 の形と比べる。縦線のほかに違いがあるか、縦線の有無がサンプルの間で混ざっていれば、止まって人に相談する。
     -   [ ] README の「置き換えたもの」の規則で値を置き換え、目でも読んで、採った人を特定できる値が残っていないことを確かめる。
     -   [ ] README に、採った日、版、採り方、各サンプルの説明を書く（AC-02）。2.1.322 の問いを指す説明（採った版、複数を選ぶ問いの `Submit` のタブ、`Type something.`）も直す。
 -   **完了条件:** 12 のサンプルと README の記録がある。
@@ -64,17 +64,18 @@
     -   [ ] `claudeScreenWants` と `screenRows` を、すべてのサンプルに合わせる。期待する値は画面から書く。
     -   [ ] `TestParseScreenRejectsNonMatching` の Claude Code の問いのケースを、AC-09 の各項目のケースに置き換える。
     -   [ ] `TestQuestionShapesNotSampled` に、Claude Code の 10 以上の番号のケースを足し、折り返したマージの質問のケースを今の形に合わせる。
-    -   [ ] `TestClaudeCursorOnChat` を、自分で書く答えの選択肢に選択の位置がある場合のテストに書き換え、名前もそれに合わせる。
+    -   [ ] `TestClaudeCursorOnChat` を、自分で書く答えに選択の位置がある画面を合わない画面と読むことのテストに書き換え、名前もそれに合わせる。
     -   [ ] `TestPickerQuestionRelayable`、`TestParseScreenOptionDescriptions`、`TestRelayRefusesOption` を今の形に合わせる。`TestNoCheckValueForUnrelayable` と `TestRelayRefusesTabbedQuestion` に、足したサンプルを加える。
     -   [ ] 壊し確認を行い、結果をコミットメッセージに書く。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
 
 #### ステップ 1-3: プロトコル番号と文書
 
--   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`
+-   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
 -   **作業内容:**
     -   [ ] `git fetch origin main` の後、`origin/main` の `Protocol` の値 + 1 に定数を上げ、2 つの定義のすべての `--protocol` とガイドの 2 章の表をそろえる（AC-14・AC-15）。
     -   [ ] ガイドの 1 章の「エージェント」の行の、Claude Code の版を分けて書く。問いの画面にはサンプルを採った版を書き、入力待ちの画面は今書いてある版のままにする（AC-16）。
+    -   [ ] `docs/dev/chief_architecture.md` の `bad_option` の行から、チャットを除く。
 -   **完了条件:** `make doc-guard` が通る。
 
 #### ステップ 1-4: 実地の確認
@@ -85,12 +86,12 @@
     -   [ ] 人に次の操作を頼んで待つ。
         1.  動いている `/chief` と `/staff` を止める。
         2.  この worktree で `make install-chief` を実行する。
-        3.  採取用の pane に、1 つを選ぶ問いを出させ、選択肢が普通の色で描かれるまで待つ。
+        3.  採取用の pane に、1 つを選ぶ問いを出させ、そのままにする。選択肢が薄い色で描かれていても待たない。
         4.  `/runplan` を実行している workspace に Claude Code の pane をもう 1 つ開き、そこで `/chief once` を実行し、選択の位置にない選択肢を選んで中継する。chief の workspace をタスクの workspace と分ける規則（chief 利用ガイドの 1 章）の、この確認のときだけの例外とする。
-    -   [ ] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。
+    -   [ ] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。中継の前の画面も読み、選択肢の描かれ方（薄い色か普通の色か）を記録する。
     -   [ ] 問いの呼び出しと答えの 2 行をサンプルとして置き、値を置き換え、README に採り方を書く。`claude-answer-select.jsonl` とのメンバーの違いも README に書く。
     -   [ ] サンプルを 2 つのテストの表に足し、人の入力を含まないと読まれることを確かめる（AC-13）。人の入力と読むときは、止まって人に相談する。
-    -   [ ] §7 の「実地の確認の記録」を埋める。
+    -   [ ] §7 の「実地の確認の記録」を埋める。この後にマージまでの間で `internal/chief/screen_claude.go`、`internal/chief/screen.go`、`internal/chief/relay.go`、`internal/chief/paneinput/` の処理が変わったときは、人が chief を入れ直して中継からやり直し、記録を書き直す。
 -   **完了条件:** 記録とサンプルがあり、テストが通る。
 
 #### ステップ 1-5: グリーンゲートと記録
@@ -113,9 +114,9 @@
 
 本タスクは 1 つのフェーズ（ステップ 1-1〜1-5）で、実装は 1 本の PR で行う。
 
-**実装モデル要件**: low
+**実装モデル要件**: standard+high-review
 
-**判定理由**: 新しい設計の判断、パネルの条件、競合する手法、2 つ以上の Conditional checks、孤立した高リスクのステップのいずれにも当たらないため。
+**判定理由**: ステップ 1-2 が、ほかの pane へキーを送るかを決める読み取りを置き換える、孤立した高リスクのステップに当たる。軽いモデルでは、サンプルにない画面を拒む条件を落としたり、期待する値を読み取りの出力に合わせて書いたりする誤りが起きやすい。
 
 **自動送信**: hold
 
@@ -128,7 +129,7 @@
 ## 5. リスク管理 (Risk Management)
 
 -   **採取の時点の版で、画面の形がまた変わっている:** ステップ 1-1 で設計の形と比べ、違えば止まって相談する。
--   **問いが出た直後のキーが受け取られない:** 2.1.357 は、問いを出した直後の短い間、選択肢をすべて薄い色で描く。この間に送ったキーは受け付けられない可能性があるが、確かめていない。chief は、キーを送った後も pane が問いの画面のままなら、中継の失敗として示し、その workspace への送信を止める。もう一度中継するには、人が停止を解く必要がある。実地の確認では、選択肢が普通の色になってから中継する。それでも起きたら、記録して人に相談する。
+-   **選択肢が薄い色の間のキーが受け取られない:** 2.1.357 は、選択肢をすべて薄い色で描くことがある。本書の作成時には 4 分ほど続いた。人が別の pane にいることと関わる可能性があるが、条件は分かっていない。その間に送ったキーが受け付けられるかも確かめていない。chief は、キーを送った後も pane が問いの画面のままなら、中継の失敗として示し、その workspace への送信を止める。もう一度中継するには、人が停止を解く必要がある。実地の確認は、人が chief の pane にいる普段の状態のまま行い、描かれ方を記録する。キーが受け取られなければ、人に相談する。
 -   **ブランチの chief が入っている間、`main` の定義の `/chief` が使えない:** 番号が違うので拒まれる。人は、実地の確認の間だけほかの `/chief` と `/staff` を止める。マージまで `main` の chief を使うときは、`main` から入れ直す。
 
 ## 6. 実装チェックリスト (Implementation Checklist)
@@ -172,6 +173,7 @@
 | chief を入れたコミット | |
 | Claude Code と Herdr の版 | |
 | 初めの選択の位置と、選んだ選択肢 | |
+| 中継の前の選択肢の描かれ方（薄い色か普通の色か） | |
 | chief が示した結果 | |
 | transcript の答え | |
 
