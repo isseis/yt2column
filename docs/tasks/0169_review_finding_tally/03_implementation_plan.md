@@ -293,8 +293,8 @@
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1466
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: 群と比較
 
@@ -616,7 +616,7 @@
 各 PR で、1.2 の `_tally` のゲートが通ること（`/runplan` が `_tally/` を変えるすべてのコミットの前に走らせる）、PR の説明に、作成ポイントのレビュー観点とゲートの 4 つのコマンドを書いたこと（PR を作成した後に `_tally/` か研究の記録の `README.md` を変えたときに、マージの前に走らせるため）、7.2 のファイルの一覧の記録を書いたことを確かめる。
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
+- [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
 - [ ] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
@@ -797,15 +797,31 @@ Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
 - Merge-base: `20fcfd8a92329e05db2e50a3f9c9bcf2c1bfaf5e`
-- Compared commit: `fbdfabf008b27f9e0672188207225944d6792537`
+- Compared commit: `0625278c8ce911309e3c6961a198797ce10d6253`
 
 Path diff:
 
 ````text
 diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
-index f9ac55551fa6fc8564edd012cfa40c59cea0b319..32e47f65275fbfb99d726129936c2627b42c75ed 100644
+index f9ac55551fa6fc8564edd012cfa40c59cea0b319..db9543068e5903e90eed75b5186ce99aa279fd10 100644
 --- a/docs/tasks/0169_review_finding_tally/02_architecture.md
 +++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -4,11 +4,11 @@
+
+ | Item | Value |
+ |---|---|
+-| Status | `approved` |
++| Status | `draft` |
+ | Created | 2026-12-20 |
+-| Review date | 2026-12-22 |
+-| Reviewer | isseis |
+-| Comments | - |
++| Review date | - |
++| Reviewer | - |
++| Comments | 決定の変更で draft に戻した：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした |
+
+ ## 1. 設計の全体像 (Design Overview)
+
 @@ -130,11 +130,20 @@ classDiagram
  -   **プログラムが照合し出力する決まった文字列を ASCII にする（3.3 節、3.4 節）:** CLAUDE.md の「Go Idioms」は、Go の文字列のリテラルを英語にすると定める。`_tally` は、その例外（ガードテスト、`_checks/` のスクリプト、`internal/planmarker` など）のどれにも当たらない。そのため、表の見出しと決まった値、出力の見出しと決まった語は ASCII の英語にする。根拠と要旨の列は人とエージェントが書く自由な文なので、日本語で書く。計画書の日本語の語の照合は、例外を持つ `internal/planmarker` に任せる。
      -   **研究の記録の言語との関係:** CLAUDE.md の「Document language」と要件 F-007 は、`docs/research/` の記録を日本語とする。`results/` の見出しと表の決まった値が英語になるので、`README.md` に、各値と要件の日本語の語（AC-27 の「漏れ」「漏れでない」など）の対応表を置き、結果の考察は日本語で書く。2 つの規則の間の選択なので、この PR のレビューで人に確かめる。
@@ -828,6 +844,15 @@ index f9ac55551fa6fc8564edd012cfa40c59cea0b319..32e47f65275fbfb99d726129936c2627
  ## 2. システム構成 (System Structure)
 
  ### 2.1. 全体の構成
+@@ -421,7 +430,7 @@ type FindingID string
+
+ ### 3.4. 出力の形
+
+-`run` は、コミットする結果と作業の一覧を、別のディレクトリに書く。どちらも、まだないか、空か、`run` が書くファイル（下の表の名前）と `run` の一時ファイル（名前が決まった接頭辞 `.tally-tmp-` で始まるふつうのファイル）だけを持つディレクトリを指定する。ほかのファイルやディレクトリがあれば止まる。前に止まった `run` が残した一時ファイルは、書き始める前に消す。前の結果は、新しい結果をすべて書いた後に置き換える。書くファイルは件数・番号・識別子・パス・記録の行の欄の値・表の決まった値と、入力を識別する値（リポジトリの名前、時刻、ファイルの中身から計算したダイジェスト）だけを持つ（AC-35）。見出しと決まった語は ASCII の英語にする（1.3 節）。
++`run` は、コミットする結果と作業の一覧を、別のディレクトリに書く。どちらも、まだないか、空か、`run` が書くファイル（下の表の名前）と `run` の一時ファイル（名前が決まった接頭辞 `.tally-tmp-` で始まるふつうのファイル）だけを持つディレクトリを指定する。ほかのファイルやディレクトリがあれば止まる。2 つのディレクトリが同じか、一方が他方の中にあるときも止まる。作業の一覧が結果と一緒にコミットされるのを防ぎ、次の `run` が、中にあるディレクトリを「ほかのディレクトリ」として拒むのを避けるためである。前に止まった `run` が残した一時ファイルは、書き始める前に消す。前の結果は、新しい結果をすべて書いた後に置き換える。書くファイルは件数・番号・識別子・パス・記録の行の欄の値・表の決まった値と、入力を識別する値（リポジトリの名前、時刻、ファイルの中身から計算したダイジェスト）だけを持つ（AC-35）。見出しと決まった語は ASCII の英語にする（1.3 節）。
+
+ | ディレクトリ | ファイル | 中身 |
+ |---|---|---|
 @@ -596,14 +605,14 @@ flowchart TD
      -   run の行と、理由が `no-target` の not run の行のモデル ID を、照合の型と比べる。照合の型は、`--context-commit` の `_context.md` を `internal/harnessmapping.Parse` で読み、役割 `cross-check` と `cross-check-light` の、`Launch` が `none` でない行から、`Harness` を問わずに集める。
      -   同じコミットの指摘の行に、その記録の役割を付ける。
@@ -853,32 +878,36 @@ index f9ac55551fa6fc8564edd012cfa40c59cea0b319..32e47f65275fbfb99d726129936c2627
  )
 
  // StopError carries the stopping rule and the values that may be shown.
-@@ -874,8 +884,8 @@ type StopError struct {
+@@ -874,8 +884,9 @@ type StopError struct {
  	Rule       error  // one of the sentinel errors above
  	PR         int    // 0 when no PR applies
  	Collection string // AC-03: the collection whose count differs
 -	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code
 -	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the store file
-+	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found; ErrOutInWorktree, ErrOutWrite: the flag of the directory
++	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
++	Flag       string // the flag of run that gave the file or directory at fault
 +	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
  	Lines      []int  // AC-22, AC-29: the offending row numbers
  }
  ```
-@@ -883,7 +893,7 @@ type StopError struct {
+@@ -883,8 +894,8 @@ type StopError struct {
  ### 5.2. 止まるときの出力
 
  -   **終了コード:** 成功は `0`、止まったときは `1`、使い方の誤り（フラグ）は `2` とする。
 --   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先のファイルの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
+--   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消す。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
 +-   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先と結果のファイルの名前、`run` が読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパス、原因の `run` のフラグの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
- -   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消す。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
++-   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消し、自分が作った `--out` と `--work` のディレクトリが空なら消す。前からあったディレクトリと、中身のあるディレクトリは消さない。空のディレクトリを残すと、それを中に持つディレクトリを次の `run` が拒むからである（3.4 節）。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
 
  ## 6. テスト戦略 (Test Strategy)
-@@ -1042,3 +1052,5 @@ PR の分け方は実装計画書で決める。
+
+@@ -1042,3 +1053,6 @@ PR の分け方は実装計画書で決める。
  - 2026-12-21 承認（isseis、#1453）
  - 2026-12-22 draft への戻し：一覧にある作業ツリーがそのパスにないときも `fetch` が止まることにし、検査が見分けない場合を 4.1 に書いた（#1460）
  - 2026-12-22 承認（isseis、#1460）
 +- 2026-12-23 セッション中の再承認：`CodeRabbit local review:` の行で、始めの語が対応の結果の語なら次の語を場所の語とし、前後の括弧と句読点を除く（isseis、#未記入）
 +- 2026-12-23 セッション中の再承認：`run` が止まるときに示す値に、読み書きに失敗したか受け入れないファイルとディレクトリのパスと、原因のフラグの名前を足す（isseis、#未記入）
++- 2026-12-23 draft への戻し：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした（#1466）
 ````
 
 File list (only for an AC that limits which files change):
