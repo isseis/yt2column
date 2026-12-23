@@ -66,8 +66,9 @@ type tableFile struct {
 // readTable reads the only table of a file, whose header is columns. The text
 // before the header is skipped; every line after it must be a row.
 //
-// Contract: no line ends in white space and the last one ends in a line feed,
-// because a commit hook would change such a file, and its digest with it. The
+// Contract: no line ends in white space or CR and the last one ends in a line
+// feed, so that a table keeps its digest: a commit hook would remove the white
+// space and add the line feed, and a checkout may be set to write CRLF. The
 // lines that break this, or are no row, are in bad.
 func readTable(flag, path string, data []byte, columns []string) (*tableFile, error) {
 	file := &tableFile{flag: flag, path: path}
