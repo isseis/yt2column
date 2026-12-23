@@ -203,8 +203,8 @@
 
 -   **変更対象ファイル:** `docs/tasks/0170_variable_body_limit/04_evaluation.md`、ADR-0002（「食い違い」）、本計画書（記録）。生成のテンプレートを変えたときは、版を書いた `prompts/README.md`・`docs/dev/production_profile.md`・ADR-0004
 -   **作業内容:**
-    -   [ ] 評価したコミットと今の `HEAD` の間で、`go list -deps ./cmd/yt2column` が挙げるこのリポジトリのパッケージ（`prompts` を含む）と `go.mod` の差分を確かめ、結果を評価記録に書く。記事の生成に影響する変更があれば、評価をやり直すか、そのまま採るかを人に尋ねる。
-    -   [ ] `prompt_compare` を実行し、出力と比べた 2 つのコミット ID を、PR-1 の記録と分けて 7.1 に、実行の記録を 7.2 に書く。PR-1 のマージの後に生成のテンプレートが変わっていれば、版を `v9` に進める（設計書 §1.2）。
+    -   [x] 評価したコミットと今の `HEAD` の間で、`go list -deps ./cmd/yt2column` が挙げるこのリポジトリのパッケージ（`prompts` を含む）と `go.mod` の差分を確かめ、結果を評価記録に書く。記事の生成に影響する変更があれば、評価をやり直すか、そのまま採るかを人に尋ねる。
+    -   [x] `prompt_compare` を実行し、出力と比べた 2 つのコミット ID を、PR-1 の記録と分けて 7.1 に、実行の記録を 7.2 に書く。PR-1 のマージの後に生成のテンプレートが変わっていれば、版を `v9` に進める（設計書 §1.2）。
     -   [ ] AC-17 の 3 つの場合に当たるかどうかを示して、評価記録の承認を人に求め、答えと日付を評価記録に書く。採らないという答えなら、1.2 のとおり止める。
     -   [ ] ADR-0002 の「食い違い」を、まだ合っていない文書だけを挙げる形に直す。ADR-0004 の「食い違い」は、挙げている `production_profile.md` の品質の目標をステップ 4-1 で直すまで残るので、ここでは変えない。
     -   [ ] この後に上のパッケージか `go.mod` が変わったときは、差分の確認、人への問い、`prompt_compare` の実行をやり直す。やり直す時期は、`/runplan` が PR の作成の前に行うレビューの修正で変わったときは PR の作成の前、PR の作成の後の修正で変わったときはマージの前とする。マージの前の分は、マージを決める人か、その人が指示したエージェントが行い、記録をコミットする。評価したコミットの ID、比べる対象、この手順を PR の説明に書く。
@@ -374,6 +374,18 @@ full: system 20501 bytes, user 2374 bytes
 PASS: the prompts match
 ```
 
+**PR-2 の比較（AC-05）**
+
+-   変更前のコミット（PR-1 の merge-base）: `c6d83e28176f360939eaab19fe4ec35de7a2c34a`
+-   比べたコミット: `55d8b230173f202240f76afb6fe08d61f1d297ac`
+
+```text
+full: system 20501 bytes, user 2374 bytes
+no channel or description: system 20501 bytes, user 2356 bytes
+14000 characters: system 20501 bytes, user 16335 bytes
+PASS: the prompts match
+```
+
 ### 7.2. 一時スクリプトの記録
 
 **`_checks/prompt_compare/main.go`**
@@ -393,7 +405,7 @@ PASS: the prompts match
     | `system_prompt_equal` | `prompts/system.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
     | `user_prompt_equal` | `prompts/user.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
 
--   **実行の記録:** PR-1 の作成の前の実行は、`7e2147a6831b415b7b914f8d3a213e811efca1b5` の内容で一致した。壊し確認の後の変更は、コメントと文書だけで、スクリプトは変えていない。出力と 2 つのコミット ID は 7.1 の表の下にある。
+-   **実行の記録:** PR-1 の作成の前の実行は、`7e2147a6831b415b7b914f8d3a213e811efca1b5` の内容で一致した。壊し確認の後の変更は、コメントと文書だけで、スクリプトは変えていない。出力と 2 つのコミット ID は 7.1 の表の下にある。PR-2 の作成の前の実行は、`55d8b230173f202240f76afb6fe08d61f1d297ac` の内容で一致した。
 
 **`_checks/transcript_tier/`**（`run.sh` と `tier_test.go`）
 
@@ -417,6 +429,7 @@ PASS: the prompts match
     |---|---|---|
     | `qjAz-VOAdz4` | 6000 | 通った（16,332 字、上限 6000） |
     | `CNJ_Ieyf2Mo` | 8000 | 通った（27,607 字、上限 8000） |
+    | `5DbGpfqGCa4`（追加の評価。`eb9af0898` の内容） | 8000 | 通った（31,757 字、上限 8000） |
 
 ## 8. 成功基準 (Success Criteria)
 
