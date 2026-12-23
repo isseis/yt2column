@@ -8,7 +8,7 @@
 - Commit that split the cross-check roles: b962a4d2bad4e086060f381e4d1d548f258c46d1
 - Tally code commit: ff82b1f26d735adc140d9d941f3c3ffed69f0dcf
 - Tally code changes after the commit: none
-- judgments.md: sha256 bedae2692b7d285d1453ed2e4b0d64016f4cfb881f6cf01375af797ef5854dbc
+- judgments.md: sha256 a9313dfc1be1df453735ec95963e7e0bdae562cb31228ceaf0d100d33186e855
 - leaks.md: sha256 3fa4e61cfd30b4d26bcec6a5d1c92b081ec83ea0add48ca12caf8f90f688a434
 
 ## Findings by source
@@ -59,9 +59,9 @@ no location counts the findings known only from a high-review count too.
 | merge-check | 0 | 0 | 2 | 0 | 0 |
 | high-review | 0 | 30 | 216 | 0 | 0 |
 | relay | 0 | 0 | 0 | 0 | 260 |
-| pr-review (coderabbitai) | 0 | 0 | 0 | 0 | 243 |
-| pr-review (sourcery-ai) | 0 | 0 | 0 | 0 | 61 |
-| human | 0 | 0 | 0 | 0 | 7 |
+| pr-review (coderabbitai) | 0 | 28 | 215 | 0 | 0 |
+| pr-review (sourcery-ai) | 0 | 15 | 46 | 0 | 0 |
+| human | 0 | 0 | 6 | 0 | 1 |
 
 high-review counts the findings of the done records; its kept findings are among them. The severity of a finding whose record line has none is the one of the judgment table.
 
@@ -70,16 +70,16 @@ high-review counts the findings of the done records; its kept findings are among
 | source | a-provisional | a | b | c | pending | n/a |
 |---|---|---|---|---|---|---|
 | self-review | no-record | no-record | no-record | no-record | no-record | no-record |
-| local-cli | 254 | 0 | 0 | 0 | 35 | 0 |
-| cross-check | 546 | 0 | 0 | 0 | 586 | 0 |
-| cross-check (after creation) | 21 | 0 | 0 | 0 | 24 | 0 |
-| merge-gate | 141 | 0 | 0 | 0 | 167 | 0 |
-| merge-check | 0 | 0 | 0 | 0 | 2 | 0 |
+| local-cli | 254 | 35 | 0 | 0 | 0 | 0 |
+| cross-check | 546 | 489 | 54 | 43 | 0 | 0 |
+| cross-check (after creation) | 21 | 20 | 1 | 3 | 0 | 0 |
+| merge-gate | 141 | 139 | 15 | 13 | 0 | 0 |
+| merge-check | 0 | 0 | 2 | 0 | 0 | 0 |
 | high-review | 2 | 0 | 0 | 0 | 0 | 244 |
 | relay | 0 | 0 | 0 | 0 | 0 | 260 |
-| pr-review (coderabbitai) | 0 | 0 | 0 | 0 | 243 | 0 |
-| pr-review (sourcery-ai) | 0 | 0 | 0 | 0 | 61 | 0 |
-| human | 0 | 0 | 0 | 0 | 7 | 0 |
+| pr-review (coderabbitai) | 0 | 233 | 3 | 7 | 0 | 0 |
+| pr-review (sourcery-ai) | 0 | 53 | 5 | 3 | 0 | 0 |
+| human | 0 | 7 | 0 | 0 | 0 | 0 |
 
 a: a mismatch within the PR's own changes. b: a conflict with a document of another task or a decision record. c: an effect on something outside the changes.
 
@@ -92,13 +92,13 @@ n/a counts the findings known only from a count.
 | source | b | c |
 |---|---|---|
 | cross-check (after creation) | 0 | 0 |
-| merge-gate | 0 | 0 |
+| merge-gate | 1 | 0 |
 | merge-check | 0 | 0 |
-| pr-review (coderabbitai) | 0 | 0 |
+| pr-review (coderabbitai) | 0 | 1 |
 | pr-review (sourcery-ai) | 0 | 0 |
 | human | 0 | 0 |
 | leak table | 0 | 0 |
-| total | 0 | 0 |
+| total | 1 | 1 |
 
 The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR, and may repeat a finding counted in another row. A row of the leak table without a severity is not counted. Apart from such repeats, the counts are lower bounds: the severity of a review thread is known only from the judgment table.
 
@@ -109,13 +109,13 @@ The findings of kind b or c, major or critical, made after the PR was created, o
 | self-review | no-record | no-record | no-record | no-record |
 | local-cli | 0 | 0 | 289 | 0 |
 | cross-check | 0 | 0 | 1132 | 0 |
-| cross-check (after creation) | 0 | 7 | 38 | 0 |
-| merge-gate | 0 | 128 | 180 | 0 |
+| cross-check (after creation) | 1 | 0 | 44 | 0 |
+| merge-gate | 37 | 0 | 271 | 0 |
 | merge-check | 0 | 0 | 2 | 0 |
 | high-review | 0 | 0 | 2 | 244 |
 | relay | 0 | 0 | 0 | 260 |
-| pr-review (coderabbitai) | 0 | 79 | 164 | 0 |
-| pr-review (sourcery-ai) | 0 | 28 | 33 | 0 |
+| pr-review (coderabbitai) | 30 | 0 | 213 | 0 |
+| pr-review (sourcery-ai) | 7 | 0 | 54 | 0 |
 | human | 0 | 0 | 7 | 0 |
 
 unjudged: no earlier finding is judged the same problem, and a candidate has no judgment. not found earlier includes the findings without a candidate, and so every finding made before the PR was created: those have no order among them.
@@ -149,19 +149,19 @@ not completed counts the PRs among the requested ones on which no requested revi
 
 | group | kind | reviewer | completed PRs | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | fixed per PR | fixed and not found earlier | fixed and not found earlier per PR | fixed and unjudged | automatic findings | findings of not completed PRs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| heavy-run | task-docs | coderabbitai | 37 | 82 | 5 | 0 | no-record | no-record | 0 | 87 | 0 | 2.22 | 63 | 1.70 | 19 | 3 | 0 |
-| heavy-run | task-docs | sourcery-ai | 5 | 49 | 0 | 0 | no-record | no-record | 0 | 49 | 0 | 9.80 | 27 | 5.40 | 22 | 0 | 0 |
+| heavy-run | task-docs | coderabbitai | 37 | 82 | 5 | 0 | no-record | no-record | 0 | 87 | 0 | 2.22 | 77 | 2.08 | 0 | 3 | 0 |
+| heavy-run | task-docs | sourcery-ai | 5 | 49 | 0 | 0 | no-record | no-record | 0 | 49 | 0 | 9.80 | 43 | 8.60 | 0 | 0 | 0 |
 | heavy-run | plan | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | heavy-run | plan | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | heavy-run | implementation | coderabbitai | 1 | 0 | 2 | 0 | no-record | no-record | 0 | 2 | 0 | 0.00 | 0 | 0.00 | 0 | 0 | 0 |
 | heavy-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | heavy-run | other | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | heavy-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
-| light-run | task-docs | coderabbitai | 1 | 1 | 2 | 0 | no-record | no-record | 0 | 3 | 0 | 1.00 | 0 | 0.00 | 1 | 0 | 0 |
+| light-run | task-docs | coderabbitai | 1 | 1 | 2 | 0 | no-record | no-record | 0 | 3 | 0 | 1.00 | 0 | 0.00 | 0 | 0 | 0 |
 | light-run | task-docs | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
-| light-run | plan | coderabbitai | 8 | 10 | 0 | 0 | no-record | no-record | 0 | 10 | 0 | 1.25 | 8 | 1.00 | 2 | 0 | 0 |
-| light-run | plan | sourcery-ai | 2 | 12 | 0 | 0 | no-record | no-record | 0 | 12 | 0 | 6.00 | 6 | 3.00 | 6 | 0 | 0 |
-| light-run | implementation | coderabbitai | 49 | 84 | 23 | 0 | no-record | no-record | 0 | 107 | 0 | 1.71 | 53 | 1.08 | 31 | 0 | 0 |
+| light-run | plan | coderabbitai | 8 | 10 | 0 | 0 | no-record | no-record | 0 | 10 | 0 | 1.25 | 10 | 1.25 | 0 | 0 | 0 |
+| light-run | plan | sourcery-ai | 2 | 12 | 0 | 0 | no-record | no-record | 0 | 12 | 0 | 6.00 | 11 | 5.50 | 0 | 0 | 0 |
+| light-run | implementation | coderabbitai | 49 | 84 | 23 | 0 | no-record | no-record | 0 | 107 | 0 | 1.71 | 74 | 1.51 | 0 | 0 | 0 |
 | light-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | light-run | other | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | light-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
@@ -175,9 +175,9 @@ not completed counts the PRs among the requested ones on which no requested revi
 | unknown-role-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | task-docs | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | task-docs | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
-| no-run | plan | coderabbitai | 1 | 2 | 0 | 0 | no-record | no-record | 0 | 2 | 0 | 2.00 | 0 | 0.00 | 2 | 0 | 0 |
+| no-run | plan | coderabbitai | 1 | 2 | 0 | 0 | no-record | no-record | 0 | 2 | 0 | 2.00 | 0 | 0.00 | 0 | 0 | 0 |
 | no-run | plan | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
-| no-run | implementation | coderabbitai | 7 | 26 | 1 | 0 | no-record | no-record | 0 | 27 | 0 | 3.71 | 18 | 2.57 | 8 | 0 | 0 |
+| no-run | implementation | coderabbitai | 7 | 26 | 1 | 0 | no-record | no-record | 0 | 27 | 0 | 3.71 | 23 | 3.29 | 0 | 0 | 0 |
 | no-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | other | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
 | no-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | - | 0 | 0 | 0 |
@@ -210,7 +210,7 @@ The side is that of the leaked PR, from the role of its cross-check before it wa
 | trace | checked | unchecked |
 |---|---|---|
 | fix-pr | 0 | 19 |
-| b-finding | 0 | 0 |
+| b-finding | 0 | 45 |
 
 checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. Findings of one PR that point to the same leaked PR give one candidate. A pair of PRs both traces give is counted once for each.
 
