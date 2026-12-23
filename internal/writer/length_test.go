@@ -30,7 +30,13 @@ func TestBodyCharLimits(t *testing.T) {
 		if n := len(tier.sections); n != 3 && n != 4 {
 			t.Fatalf("tier %d has %d section guides, want 3 or 4", i+1, n)
 		}
+		if tier.maxAnswerChars <= 0 {
+			t.Errorf("tier %d: maxAnswerChars = %d, want positive", i+1, tier.maxAnswerChars)
+		}
 		for j, guide := range tier.sections {
+			if guide.minChars >= guide.maxChars {
+				t.Errorf("tier %d, %d sections: guide %d to %d does not ascend", i+1, guide.count, guide.minChars, guide.maxChars)
+			}
 			if j > 0 && guide.count != tier.sections[j-1].count+1 {
 				t.Errorf("tier %d: section counts do not rise by one at %d", i+1, guide.count)
 			}
