@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 対応する要件定義書: [01_requirements.md](01_requirements.md)。設計への引き継ぎ: [design_handoff.md](design_handoff.md)。
@@ -1138,3 +1138,7 @@ staff の pane の記録と照合する今の処理はなくなる。確認の�
 | AC-54〜AC-56 | 3.1、3.11、3.12 |
 | AC-57 | 3.8、6.5 |
 | AC-58・AC-59 | 3.12 |
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1468）
