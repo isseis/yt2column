@@ -19,7 +19,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # The reader may tidy the cache it reads, so it reads a copy.
-cp -Rp "$1" "$work/cache"
+# Copy the contents, so that a symbolic link given as the directory is followed.
+mkdir -m 700 "$work/cache"
+cp -Rp "$1/." "$work/cache/"
 printf '{"Replace":{"%s/internal/writer/zz_transcript_tier_test.go":"%s/tier_test.go"}}\n' \
 	"$root" "$here" >"$work/overlay.json"
 
