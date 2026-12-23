@@ -383,7 +383,7 @@ PASS: the prompts match
 **PR-2 の比較（AC-05）**
 
 -   変更前のコミット（PR-1 の merge-base）: `c6d83e28176f360939eaab19fe4ec35de7a2c34a`
--   比べたコミット: `55d8b230173f202240f76afb6fe08d61f1d297ac`
+-   比べたコミット: `00c7caa3b425a0a4b535cf58befa2ae9f43127f9`
 
 ```text
 full: system 20501 bytes, user 2374 bytes
@@ -411,7 +411,7 @@ PASS: the prompts match
     | `system_prompt_equal` | `prompts/system.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
     | `user_prompt_equal` | `prompts/user.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
 
--   **実行の記録:** PR-1 の作成の前の実行は、`7e2147a6831b415b7b914f8d3a213e811efca1b5` の内容で一致した。壊し確認の後の変更は、コメントと文書だけで、スクリプトは変えていない。出力と 2 つのコミット ID は 7.1 の表の下にある。PR-2 の作成の前の実行は、`55d8b230173f202240f76afb6fe08d61f1d297ac` の内容で一致した。
+-   **実行の記録:** PR-1 の作成の前の実行は、`7e2147a6831b415b7b914f8d3a213e811efca1b5` の内容で一致した。壊し確認の後の変更は、コメントと文書だけで、スクリプトは変えていない。出力と 2 つのコミット ID は 7.1 の表の下にある。PR-2 の作成の前の実行は、`00c7caa3b425a0a4b535cf58befa2ae9f43127f9` の内容で一致した。
 
 **`_checks/transcript_tier/`**（`run.sh` と `tier_test.go`）
 
