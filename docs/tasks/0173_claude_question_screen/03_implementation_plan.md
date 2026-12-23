@@ -160,7 +160,7 @@
 | AC-06 | マージの質問の読み取り | `test` | `screen_test.go::TestParseScreenSamples` | 1-2 |
 | AC-07 | 折り返した問いの文 | `test` | `screen_test.go::TestParseScreenSamples`、`screen_test.go::TestQuestionShapesNotSampled` | 1-2 |
 | AC-08 | 折り返した選択肢と説明のない選択肢 | `test` | `screen_test.go::TestParseScreenSamples`、`screen_test.go::TestParseScreenOptionDescriptions` | 1-2 |
-| AC-09 | サンプルにない形を拒む | `test` | `screen_test.go::TestParseScreenRejectsNonMatching`、`screen_test.go::TestQuestionShapesNotSampled` | 1-2 |
+| AC-09 | サンプルにない形を拒む | `test` | `screen_test.go::TestParseScreenRejectsNonMatching`、`screen_test.go::TestQuestionShapesNotSampled`、`screen_test.go::TestClaudeCursorOnFreeText` | 1-2 |
 | AC-10 | サンプルと期待する読み取りの差分の範囲 | `test`, `diff` | `screen_test.go::TestParseScreenSamples`。差分の範囲は `docs/tasks/0173_claude_question_screen/_checks/screen_samples_diff.sh` で確かめ、出力と 2 つのコミット ID を下の「AC-10 の `diff` 検証の結果」に残す | 1-2, 1-5 |
 | AC-11 | 番号のキーの送信と、送らない場合 | `test` | `relay_test.go::TestRelaySendsChosenOption`、`relay_test.go::TestRelayRefusesOption`、`relay_test.go::TestRelayRefusesTabbedQuestion` | 1-2 |
 | AC-12 | 本物の問いへの中継 | `test`, `manual` | 選んだ選択肢が答えになった証拠は下の記録に残し、PR のレビューで読む。`transcript_test.go::TestAnswerIsHumanInput`（中継した答えのサンプルの場合）は、答えの行の形だけを確かめる | 1-4 |

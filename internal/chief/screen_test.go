@@ -537,6 +537,7 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 		{"claude over-indented description", parseClaudeScreen, cq, "       A yellow fruit", "        A yellow fruit"},
 		{"claude option after the free-text option", parseClaudeScreen, cq, "4. Type something else", "4. Type something else\r\n    5. Type something else"},
 		{"claude tab name with a stray space", parseClaudeScreen, tq, "Fruit   Drink", "Fruit    Drink"},
+		{"claude tab with an empty name", parseClaudeScreen, tq, "Fruit   Drink", "Fruit      Drink"},
 		{"claude permission without proceed line", parseClaudeScreen, "claude-permission.ansi", " Do you want to proceed?", " Proceed?"},
 		{"claude permission with an unindented warning", parseClaudeScreen, "claude-permission-warning.ansi", " Contains brace", "Contains brace"},
 		{"claude permission with a wrapped label left of its column", parseClaudeScreen, "claude-permission-wrapped.ansi", "      /Users/user", "     /Users/user"},
@@ -569,7 +570,8 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 		})
 	}
 
-	// The question shapes of Claude Code 2.1.322, which are no longer read.
+	// The question screens of Claude Code 2.1.322 stay unread as a whole; more
+	// than one check rejects each, so these test no single check.
 	rule := strings.Repeat("─", 80)
 	old := map[string][]string{
 		"2.1.322 single": {
@@ -810,9 +812,6 @@ func TestQuestionShapesNotSampled(t *testing.T) {
 	if got := parseClaudeScreen(onlyFreeText); got.Kind != ScreenQuestion {
 		t.Fatalf("one option and the free-text option read as kind %v", got.Kind)
 	}
-	if got := parseClaudeScreen(claudeHead + "    1. Type something else" + claudeTail); got.Kind != ScreenUnmatched {
-		t.Errorf("a question with only the free-text option read as kind %v", got.Kind)
-	}
 
 	merge := plainSample(t, "claude-merge-question.ansi")
 	if got := parseClaudeScreen(merge); got.Question == nil || !got.Question.Merge {
@@ -833,7 +832,8 @@ func TestQuestionShapesNotSampled(t *testing.T) {
 		"at a blank":            "  │ " + strings.Replace(mergeText, "（第 1 回", "（第\r\n  │ 1 回", 1),
 		"followed by more text": "  │ " + mergeText + "\r\n  │ 補足の説明",
 		"after other text":      "  │ 補足の説明\r\n  │ " + mergeText,
-		"wrapped and followed":  "  │ " + head + "要約と\r\n  │ 詳細" + tail + "\r\n  │ 補足の説明",
+		// Only the check of a one-line question can reject this one.
+		"spaced differently": "  " + strings.Replace(mergeText, "PR #", "PR  #", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			wrapped := strings.Replace(merge, "\r\n"+line+"\r\n", "\r\n"+lines+"\r\n", 1)
