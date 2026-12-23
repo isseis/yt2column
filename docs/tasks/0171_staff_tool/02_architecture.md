@@ -197,8 +197,8 @@ flowchart TB
     SEND --> HERDR
 
     class STATE data
-    class GHCI,HERDR process
-    class MAIN,SEND,ENGINE,SIGNAL,SCREEN,FLOW,CALLER,VIEW,MONITOR,RELAY,CHIEFRELAY,RECORDS enhanced
+    class HERDR process
+    class MAIN,SEND,GHCI,ENGINE,SIGNAL,SCREEN,FLOW,CALLER,VIEW,MONITOR,RELAY,CHIEFRELAY,RECORDS enhanced
     class TERM newpkg
     class OLD problem
 
@@ -345,7 +345,7 @@ type staffCaller struct {
 
 ### 3.3. 端末のパッケージ
 
-`internal/terminal` は、端末の設定、大きさ、前面のプロセスグループの読み取りだけを扱う。`unsafe` を使うのはこのパッケージだけにする。OS ごとの違いはビルドの条件で分け、macOS と Linux 以外では「対応していない」というエラーを返す。
+`internal/terminal` は、端末の設定、キー入力の読み取り、大きさと前面のプロセスグループの読み取りだけを扱う。`unsafe` を使うのはこのパッケージだけにする。OS ごとの違いはビルドの条件で分け、macOS と Linux 以外では「対応していない」というエラーを返す。
 
 ```go
 // Terminal は、起動の前の設定を覚えた端末。
@@ -371,6 +371,10 @@ func Open(in, out *os.File) (*Terminal, error)
 // 切り替えの前に届いていた入力は捨てる。
 func (t *Terminal) EnterKeyMode() error
 
+// ReadKeys は届いている入力を読む。入力がなければ、短い時間で 0 を返す。
+// 呼び出しの間には、端末の読み取りは残らない。
+func (t *Terminal) ReadKeys(p []byte) (int, error)
+
 // Restore は起動の前の設定に戻す。何度呼んでもよい。届いていた入力は捨てる。
 // 書き終わっていない出力を待たない。
 func (t *Terminal) Restore() error
@@ -383,6 +387,7 @@ func (t *Terminal) ForegroundGroup() (int, error)
 ```
 
 -   **Ctrl-C・Ctrl-Z・Ctrl-\:** シグナルを出す設定は変えないので、`SIGINT`・`SIGTSTP`・`SIGQUIT` が届く。
+-   **読み取りを止める方法:** 表示の部品は `ReadKeys` を繰り返し呼び、一時停止の前には次の呼び出しをやめる（3.7 節）。標準ライブラリの読み取りの期限（`SetReadDeadline`）は端末に使えないので、一定の時間で読み取りを戻す端末の設定（`VMIN` と `VTIME`）を使う。macOS の疑似端末で、入力がないときに決めた時間で戻り、入力があればすぐ戻ることを確かめた。
 -   **Ctrl-D:** 1 文字ずつ読む設定では、入力の終わりではなく普通の 1 文字として届く。表示の部品はそれを捨てる（AC-16a）。
 -   **Linux:** 読み書きの部品は型が合うことだけを確かめた（`go vet` を `GOOS=linux` で amd64 と arm64 に対して実行）。動作は CI（Linux）の疑似端末のテストで確かめる。
 
@@ -472,7 +477,7 @@ const (
 | 状態 | なるとき | 解けるとき |
 |---|---|---|
 | 作業なし | 起動のとき | — |
-| 終わりを確かめられる作業 | 中継した答えのキーを送る直前 | そのワーカーが入力を待つ状態に戻り、問いで止まっておらず、バックグラウンドの実行が残っていないと読めたとき。または、その答えを含む依頼の終わりを確かめたとき |
+| 終わりを確かめられる作業 | 中継した答えのキーを送る直前 | そのワーカーが入力を待つ状態に戻り、問いで止まっておらず、バックグラウンドの実行が残っていないと読めたとき。または、その pane へ送った依頼の終わりを、答えを送った後に確かめたとき。ほかの pane の依頼の終わりでは解けない |
 | 終わりを確かめられない作業 | キーか依頼の入力が届いたか分からないとき、送信の途中で止められたか一時停止したとき | 解けない（記録を残して終わる） |
 
 答えのキーを送ってから読み取りの間隔 1 回分（5 秒）がたつまでは、終わったと判断しない。ワーカーが動き出す前の状態を、終わりと読まないためである。この間に止められたら、作業が残っているものとする。
@@ -604,7 +609,7 @@ type staffEnding struct {
 	refusal   *staffRefusal   // 拒んだときの理由（4.2 節）
 	remedy    staffRemedy     // 止まった理由だけでは決まらない対処の種類
 	detail    string          // 無害化してから示す
-	released  bool            // staff 稼働中を解いたか
+	record    staffRecordFate // staff 稼働中を作っていない・解いた・残した
 	remaining []PaneID        // 作業が残っている pane
 }
 
@@ -658,7 +663,9 @@ type staffAnswer struct {
 | 未解決のスレッドの数 | 今の `ReadUnresolvedThreads`（`internal/chief/threads.go:64`） |
 | CI の状態 | `ghci.ReadPR`（`internal/ghci/ghci.go:294`）。所有者とリポジトリの名前は、始める前の確認で読んだ PR の URL から取る。`gh repo view` は呼ばない |
 
-CI の表示は `ghci` の結果から次のように決める。`passed` は成功、`failed` は失敗、`pending` で評価したスイートが 0 個なら「チェックなし」、ほかの `pending` は実行中、`unreadable` は不明とする。`ghci` は、チェックがないことを `pending` とスイートの数 0 で返す（`internal/ghci/ghci.go:916-923`）。要件 4.2 節の CI の値の境界は、`ghci` の今の確かめ（大きさの上限、値の全体の一致、使わない項目の扱い）で満たす。
+CI の表示は `ghci` の結果から次のように決める。`passed` は成功、`failed` は失敗、`pending` で評価したスイートが 0 個なら「チェックなし」、ほかの `pending` は実行中、`unreadable` は不明とする。`ghci` は、チェックがないことを `pending` とスイートの数 0 で返す（`internal/ghci/ghci.go:916-923`）。
+
+要件 4.2 節の CI の値の境界のうち、大きさの上限と使わない項目の扱いは、`ghci` の今の確かめで満たす。値の確かめは足りない。`ghci` は、`COMPLETED` でない `status` をすべて `pending`、`SUCCESS` と `SKIPPED` でない `conclusion` をすべて `failed` とするので、知らない値も実行中か失敗になる。そこで `ghci.Result` に、GitHub が定めた値にない `status` か `conclusion` があったことを示す項目を足し、staff はそのとき「不明」と示す。`State` の決め方は変えないので、`mergepr` と `fixprguard` の判定は変わらない。
 
 **終わりの表示（AC-45）:** 代替画面を閉じて端末を戻した後、最後の進み具合の一覧、結果か止まった理由、対処、記録をどうしたかを、普通の出力として書く。端末が切れていれば何も書かない。
 
@@ -720,7 +727,7 @@ CI の表示は `ghci` の結果から次のように決める。`passed` は成
 | `internal/chief/routing.go` | `staff` の行の読み取りを消す | `routing_test.go` |
 | `internal/chief/fixpr.go`・`output.go`・`removal.go`・`request.go`・`running.go`・`snapshot.go`・`state.go`・`table.go`・`tick.go` | staff の pane の記録に頼る処理を消す | `autosend_test.go`、`conflict_test.go`、`conflict_manual_test.go`、`detail_test.go`、`fixpr_test.go`、`maintask_test.go`、`network_test.go`、`output_test.go`、`removal_test.go`、`reset_test.go`、`resetoffer_test.go`、`running_test.go`、`send_test.go`、`snapshot_test.go`、`table_test.go` |
 | `internal/fixprroute/fixprroute.go` | PR の URL の形の確かめから、所有者とリポジトリの名前を返せるようにする | `fixprroute_test.go` |
-| `internal/ghci/ghci.go` | パッケージの説明に、使う者として chief を足す | なし |
+| `internal/ghci/ghci.go` | 結果に、知らない値があったことを示す項目を足す。パッケージの説明に、使う者として chief を足す | `ghci_test.go`（今の `State` の期待値は変わらない） |
 | `internal/privatefile/privatefile.go` | `Replace` を消す | `privatefile_test.go` |
 | `internal/chief` の `Protocol` の宣言 | `main` の値 + 1 | `cmd/chief/docs_test.go` |
 | `.claude/settings.json` | `ask` の `staff-start` と `staff-release` を消し、`deny` に `chief staff`・`staff-start`・`staff-next`・`staff-release` の呼び出しを足す（AC-13） | `cmd/chief/docs_test.go` |
@@ -908,6 +915,7 @@ flowchart TD
     H -->|"止まる・人が止めた"| Z
     B -->|"通らない"| R["何も変えずに拒む"]
     C -->|"成り立たない"| R
+    C -->|"人が止めた・ツールが失敗した"| Z
 
     class E,F,G,H,I process
     class A,B,C,D,Z enhanced
@@ -972,6 +980,8 @@ flowchart TD
 ### 6.3. 終わりの扱い
 
 PR が終わったとき、止まったとき、人が止めたとき、ツールが失敗したときは、同じ手順で記録を扱う（AC-05・AC-06・AC-14・AC-15）。
+
+staff 稼働中を作る前（始める前の確認の間）に止められたか失敗したときは、解くものも残る作業もないので、1〜3 を行わず 4 へ進む。記録は何も変えていないことを示し、`chief staff release` は案内しない。
 
 1.  3.6 節のとおり、作業が残っているかを決める。
 2.  残っていなければ、worktree の排他の中で実行の終わりの記録を書き、staff 稼働中を消す。先に終わりの記録を書く順序は今と同じである（`finishStaffRun`）。
