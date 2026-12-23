@@ -7,6 +7,7 @@
 本番の構成の 3 つの工程のいずれかで、次のどれかが変わったときに測り直す。
 
 - テンプレート。
+- 字幕の字数の区分の表（`prompts/README.md` の「字数の区分」）。長さの指示がこの表にあるためである。
 - effort（`internal/config/config.go` の `defaultClaudeEffort` の変更を含む）。
 - モデル。
 
@@ -55,7 +56,7 @@
 
 1. `internal/llm/claude/request.go` の定数 `defaultMaxOutputTokens`。
 2. `internal/llm/provider/provider_test.go` の、`TestClaudeDefaultMaxTokensFitsBudget` が値と照らし合わせる測定値（`largestObservedOutputTokens`・`slowestRateTokens`・`slowestRateDuration`）と、その出どころを書いたコメント。
-3. 根拠の記録: この変更を行うタスクのアーキテクチャ設計書（`02_architecture.md`）。
+3. 根拠の記録: この変更を行うタスクのアーキテクチャ設計書（`02_architecture.md`）または評価記録。
 4. 下の「現在の記録」が、その記録を指すように直す。
 5. [generation.md の「設定」](generation.md#設定)にある、`max` と既定の effort についての注記（新しい測定で記述の内容が変わる場合）。
 
