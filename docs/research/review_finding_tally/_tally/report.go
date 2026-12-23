@@ -27,11 +27,13 @@ const (
 // inputs identify what a run read. Every file run writes starts with them, so
 // files of two different runs can be told apart.
 type inputs struct {
-	Record        fetchRecord
-	ContextCommit string
-	Code          codeState
-	Judgments     string // SHA-256 of the judgment table
-	Leaks         string // SHA-256 of the leak table
+	Record          fetchRecord
+	PopulationStart time.Time // of the comparison
+	ContextCommit   string
+	SwitchCommit    string // the commit that split the cross-check into two roles
+	Code            codeState
+	Judgments       string // SHA-256 of the judgment table
+	Leaks           string // SHA-256 of the leak table
 }
 
 // fileDigest returns the SHA-256 of the content of the file flag gave.
@@ -57,7 +59,9 @@ func (in inputs) lines() string {
 		{"Repository", in.Record.Repo},
 		{"Fetched PRs merged after", utc(in.Record.Since)},
 		{"Fetched at", utc(in.Record.FetchedAt)},
+		{"Compared PRs merged after", utc(in.PopulationStart)},
 		{"_context.md commit", in.ContextCommit},
+		{"Commit that split the cross-check roles", in.SwitchCommit},
 		{"Tally code commit", code},
 		{"Tally code changes after the commit", changes},
 		{"judgments.md", "sha256 " + in.Judgments},
@@ -76,11 +80,15 @@ type prTally struct {
 	Unexpected        bool
 	UnexpectedThreads int
 	Records           prRecords // with the findings of the threads added
+	// Kind, Group, and AfterSwitch are set for a PR of the population only.
+	Kind        PRKind
+	Group       Group
+	AfterSwitch bool // merged after the cross-check was split into two roles
 }
 
 // tallyPRs reads the records and threads of every PR of the store, in the
 // order of the PR numbers.
-func tallyPRs(ctx context.Context, git gitClient, roles roleReader, s store) ([]prTally, error) {
+func tallyPRs(ctx context.Context, git gitClient, in inputs, roles roleReader, s store) ([]prTally, error) {
 	var tallies []prTally
 	for _, pr := range slices.SortedFunc(slices.Values(s.PRs), func(a, b prItem) int { return cmp.Compare(a.Number, b.Number) }) {
 		m := s.Files[pr.Number].Material
@@ -97,7 +105,17 @@ func tallyPRs(ctx context.Context, git gitClient, roles roleReader, s store) ([]
 			return nil, err
 		}
 		records.Findings = append(records.Findings, threads...)
-		tallies = append(tallies, prTally{Number: pr.Number, UnexpectedThreads: unexpected, Records: records})
+		tally := prTally{Number: pr.Number, UnexpectedThreads: unexpected, Records: records}
+		if tally.Kind, err = prKind(ctx, git, s.Record.Repo, in.PopulationStart, pr, m.Files); err != nil {
+			return nil, err
+		}
+		if tally.Kind != PRKindOutside {
+			tally.Group = groupOf(records.Runs)
+			if tally.AfterSwitch, err = afterSwitch(ctx, git, in.SwitchCommit, pr.MergeCommit); err != nil {
+				return nil, atPR(err, pr.Number)
+			}
+		}
+		tallies = append(tallies, tally)
 	}
 	return tallies, nil
 }

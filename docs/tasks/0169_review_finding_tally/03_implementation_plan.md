@@ -300,13 +300,13 @@
 
 #### ステップ 3-1: 母集団・PR の種類・群
 
--   **変更するファイル:** `_tally/prs.go`・`_tally/prs_test.go`・`_tally/main.go`・`_tally/report.go`・`_tally/test_helpers.go`・`_tally/testdata/plans/`
--   [ ] 設計書 4.6 の母集団と PR の種類を書く。タイトルのスコープとタスクのディレクトリは `tasknaming.ParseNumber` と `tasknaming.ParseTaskDir` で読む。タスクの PR の判定、足したタスク文書、Plan PR（`refs/tally/pull/<番号>` の木で `git grep` で絞り、`planmarker.FindCreatedURLMatches` で照合する）、止まるとき（`ErrPlanPR`）を含む。
--   [ ] 0131 の切り替え（`b962a4d2b` の子孫で、それ自身でないこと）と、`b962a4d2b` がないときに止まることを書く。
--   [ ] 設計書 4.7 の群を書く。
--   [ ] `run --since` の既定（`2026-11-26T07:16:49Z`）と形の検査（`fetch --since` と同じ）と、取得の記録の開始の時刻より前のときに `ErrSinceBeforeFetch` で止まることを `prs.go` に書く（要件書 AC-18）。入力の行に、母集団の開始の時刻と 0131 の切り替えのコミットを足す。
--   [ ] 1.2 の「テストの前提をそろえる部品」に、0131 の切り替えのコミットと PR の先頭の ref（`refs/tally/pull/<番号>`）を足す。計画書の見本は `testdata/plans/` から写す。
--   [ ] テストを足す。
+-   **変更するファイル:** `_tally/prs.go`・`_tally/prs_test.go`・`_tally/main.go`・`_tally/git.go`・`_tally/store.go`・`_tally/report.go`・`_tally/test_helpers.go`・`_tally/testdata/plans/`
+-   [x] 設計書 4.6 の母集団と PR の種類を書く。タイトルのスコープとタスクのディレクトリは `tasknaming.ParseNumber` と `tasknaming.ParseTaskDir` で読む。タスクの PR の判定、足したタスク文書、Plan PR（`refs/tally/pull/<番号>` の木で `git grep` で絞り、`planmarker.FindCreatedURLMatches` で照合する）、止まるとき（`ErrPlanPR`）を含む。
+-   [x] 0131 の切り替え（`b962a4d2b` の子孫で、それ自身でないこと）と、`b962a4d2b` がないときに止まることを書く。
+-   [x] 設計書 4.7 の群を書く。
+-   [x] `run --since` の既定（`2026-11-26T07:16:49Z`）と形の検査（`fetch --since` と同じ）と、取得の記録の開始の時刻より前のときに `ErrSinceBeforeFetch` で止まることを `prs.go` に書く（要件書 AC-18）。入力の行に、母集団の開始の時刻と 0131 の切り替えのコミットを足す。
+-   [x] 1.2 の「テストの前提をそろえる部品」に、0131 の切り替えのコミットと PR の先頭の ref（`refs/tally/pull/<番号>`）を足す。計画書の見本は `testdata/plans/` から写す。
+-   [x] テストを足す。
     -   `TestPRKind`: 設計書 4.6 の図の各分岐（想定外、母集団の外、スコープのないタイトル、タスク文書、計画、実装、その他）。
     -   `TestPlanPR`: URL 全体の一致（`.../pull/41` が `.../pull/410` の行に当たらないこと）、2 行に当たると止まること、決まった形でない計画書で止まること、URL を含まない計画書を読まないこと。
     -   `TestSwitch0131`: 切り替えのコミット自身を切り替えの後に入れないこと、子孫を入れること、切り替えのコミットがリポジトリにないと止まること（1.2 の差し替えられる値を使う）。
