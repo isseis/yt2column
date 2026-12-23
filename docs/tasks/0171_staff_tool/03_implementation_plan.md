@@ -178,10 +178,10 @@
 #### ステップ 3-2：chief の中継を共有の部品に分ける
 
 -   **変えるファイル:** `internal/chief/relay_core.go`、`relay.go`、`send.go`、`relay_test.go`、`send_test.go`
--   [ ] 設計 3.4 の `relayQuestion`・`relayKeyWriter`・`relayOutcome`・`relayResult` を `relay_core.go` に作り、判定、照合、キー入力、送った後の確かめを移す。
--   [ ] `chiefSendRecorder` に終わりの記録の文を項目として足し、中継の終わりの記録に `relaySentDetail` が今と同じく残るようにする。
--   [ ] `relay.go` には、要求の読み取り、chief の排他、chief の記録と出力への置き換えだけを残す。staff 稼働中の確かめは `holdWorkspace` に残す。
--   [ ] 共有の部品だけを呼ぶテストを足し、`relayOutcome` の 4 つの結果を確かめる。
+-   [x] 設計 3.4 の `relayQuestion`・`relayKeyWriter`・`relayOutcome`・`relayResult` を `relay_core.go` に作り、判定、照合、キー入力、送った後の確かめを移す。
+-   [x] `chiefSendRecorder` に終わりの記録の文を項目として足し、中継の終わりの記録に `relaySentDetail` が今と同じく残るようにする。
+-   [x] `relay.go` には、要求の読み取り、chief の排他、chief の記録と出力への置き換えだけを残す。staff 稼働中の確かめは `holdWorkspace` に残す。
+-   [x] 共有の部品だけを呼ぶテストを足し、`relayOutcome` の 4 つの結果を確かめる。
 -   **完了の条件:** 今の `TestRelay*`・`TestCheckValueChanges`・`TestNoCheckValueForUnrelayable` が、期待する値を変えずに通る。
 
 ### PR-2 作成ポイント: text above a question and shared relay core
