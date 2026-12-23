@@ -23,7 +23,7 @@ const bodyMark = "BODY-MARK"
 
 // newFullFixture has PR 3, whose material uses every kind of source, with a
 // requested review that completed and an automatic one, PR 2 of another author,
-// PR 1 without records, which adds a plan, PR 4 with reviews that did not run
+// PR 1 without records, which adds a plan and has two threads, PR 4 with reviews that did not run
 // or not complete and with more kept or fixed findings than its records judged,
 // and PR 5, of the group and kind of PR 3, whose requested review found nothing.
 func newFullFixture(t *testing.T) *fixture {
@@ -88,7 +88,14 @@ func newFullFixture(t *testing.T) *fixture {
 		thread("T4", "a.go", false, coderabbit, actor{Login: "stranger", Kind: "User"}),
 		thread("T5", "a.go", false, sourcery),
 		thread("T6", "a.go", true, coderabbit, owner),
+		thread("T8", "a.go", true, coderabbit, owner),
+		thread("T9", "a.go", true, coderabbit, owner),
 	}
+	m.Threads[6].Line = 9
+	// T1 was found earlier, T5 was not, T8 has no candidate, and T9 is unjudged.
+	first, second := recordFindingID(3, m.Commits[0].OID, 4), recordFindingID(3, m.Commits[0].OID, 5)
+	f.judge(earlierRow("3:tT1", first, VerdictSame), earlierRow("3:tT5", first, VerdictDifferent), earlierRow("3:tT5", second, VerdictDifferent),
+		kindRow("3:tT1", JudgedA, SeverityMinor), kindRow("3:tT5", JudgedC, SeverityCritical), kindRow("1:tT10", JudgedB, SeverityMajor), kindRow("1:tT11", JudgedC, SeverityMajor), kindRow(first, JudgedC, SeverityMinor))
 	// T6 is fixed too, but of an automatic review before the request.
 	early := review(coderabbit, at(10, 3))
 	early.ID = "R0"
@@ -97,6 +104,8 @@ func newFullFixture(t *testing.T) *fixture {
 	f.addPR(2, actor{Login: "stranger", Kind: "User"})
 	m = f.addPR(1, owner)
 	m.Files = []changedFile{{Path: "docs/tasks/0001_a_task/" + planFile, ChangeType: "ADDED"}}
+	m.Threads = []threadItem{thread("T10", m.Files[0].Path, false, owner), thread("T11", m.Files[0].Path, false, coderabbit)}
+	m.Reviews = []reviewItem{review(coderabbit, at(10, 5))}
 	m = f.addPR(5, owner)
 	f.addCommit(m, at(9, 0), lines(heavy), nil)
 	m.Commits[0].CheckRuns = []checkRun{finished("Finished")}
@@ -127,7 +136,7 @@ func TestRunEndToEnd(t *testing.T) {
 	if after := repoState(t, f.repo); after != before {
 		t.Errorf("the repository changed from %q to %q", before, after)
 	}
-	names := map[string][]string{f.out: {perPRFile, summaryFile}, f.work: {unreadableFile}}
+	names := map[string][]string{f.out: {perPRFile, summaryFile}, f.work: {candidatesFile, toJudgeFile, unreadableFile}}
 	for dir, want := range names {
 		if got := fileNames(t, dir); !slices.Equal(got, want) {
 			t.Errorf("%s holds %q, want %q", dir, got, want)
@@ -173,13 +182,17 @@ func TestRunDeterministic(t *testing.T) {
 		t.Errorf("a change of a test file changed the output:\n%s", got)
 	}
 
+	judged, err := os.ReadFile(f.judgments)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// The main checkout has a changed and an untracked file from here on.
 	seen := []string{clean}
 	for _, edit := range []struct{ path, content string }{
 		{filepath.Join(code, "main.go"), "package main // 1\n"},
 		{filepath.Join(code, "main.go"), "package main // 2\n"},
 		{filepath.Join(code, "extra.go"), "package main\n"},
-		{f.judgments, "judgment 2\n"},
+		{f.judgments, "text\n\n" + string(judged)}, // the same rows, so only the digest tells
 		{f.leaks, "leak 2\n"},
 	} {
 		f.write(edit.path, edit.content)
@@ -237,7 +250,7 @@ func TestRunOutputDir(t *testing.T) {
 	}
 
 	// A new run would now give another result.
-	f.write(f.judgments, "judgment 2\n")
+	f.judge()
 	for _, path := range leftover {
 		f.write(path, "")
 	}
@@ -291,7 +304,7 @@ func TestRunOutputDir(t *testing.T) {
 	}
 	failAt(stepTemp, unreadableFile) // the last one written
 	stops("writing a temporary file", ErrOutWrite, "--work", filepath.Join(f.work, unreadableFile))
-	if want := []string{perPRFile, summaryFile, unreadableFile}; !slices.Equal(names(), want) || f.results() != first {
+	if want := []string{perPRFile, summaryFile, candidatesFile, toJudgeFile, unreadableFile}; !slices.Equal(names(), want) || f.results() != first {
 		t.Errorf("a run that failed before the renames left %q:\n%s", names(), f.results())
 	}
 	failAt(stepRename, summaryFile) // the first one renamed
@@ -302,24 +315,24 @@ func TestRunOutputDir(t *testing.T) {
 	failAt(stepRename, unreadableFile)
 	r = f.run(f.repo)
 	stop, ok := errors.AsType[*StopError](r.err)
-	if !ok || stop.Rule != ErrOutWrite || stop.Cause == "" || stop.Flag != "--work" || len(names()) != 3 {
+	if !ok || stop.Rule != ErrOutWrite || stop.Cause == "" || stop.Flag != "--work" || len(names()) != 5 {
 		t.Errorf("a failed rename: %v, files %q", r.err, names())
 	}
 	f.beforeWrite = nil
 	// The failed run already replaced two files, so only a new input shows that
-	// the next run writes all three.
-	f.write(f.judgments, "judgment 3\n")
-	digest, err := fileDigest("--judgments", f.judgments)
-	if err != nil {
+	// the next run writes all of them.
+	f.write(f.judgments, "text\n\n"+table(judgmentColumns, nil))
+	var digest string
+	if _, err := readInput("--judgments", f.judgments, &digest); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(f.results(), digest) {
 		t.Fatal("a failed run already wrote the digest of the new judgments")
 	}
-	if r := f.run(f.repo); r.code != exitOK || len(names()) != 3 {
+	if r := f.run(f.repo); r.code != exitOK || len(names()) != 5 {
 		t.Errorf("a run after a failed one: exit %d, stderr %q, files %q", r.code, r.stderr, names())
 	}
-	for _, path := range []string{filepath.Join(f.out, summaryFile), filepath.Join(f.out, perPRFile), filepath.Join(f.work, unreadableFile)} {
+	for _, path := range []string{filepath.Join(f.out, summaryFile), filepath.Join(f.out, perPRFile), filepath.Join(f.work, candidatesFile), filepath.Join(f.work, toJudgeFile), filepath.Join(f.work, unreadableFile)} {
 		if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), digest) {
 			t.Errorf("a run after a failed one did not rewrite %s: %v", path, err)
 		}

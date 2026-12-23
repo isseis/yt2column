@@ -356,30 +356,30 @@
 #### ステップ 4-1: 指摘の識別子・段階の順・候補
 
 -   **変更するファイル:** `_tally/candidates.go`・`_tally/candidates_test.go`・`_tally/report.go`
--   [ ] 設計書 3.1 の指摘の識別子を作る。1 つの PR の中で 12 桁が同じコミットが 2 つあるときは `ErrAmbiguousID` で止まる。
--   [ ] 設計書 4.5 の時刻、段階、候補、場所の形のそろえ方、候補を出さない指摘とその理由を書く。想定外のスレッドは、指摘の識別子の集まりにも候補にも入れない（要件書 AC-06）。
--   [ ] 作業の一覧の `candidates.md` を書く（設計書 3.4）。
--   [ ] テストを足す。
+-   [x] 設計書 3.1 の指摘の識別子を作る。1 つの PR の中で 12 桁が同じコミットが 2 つあるときは `ErrAmbiguousID` で止まる。
+-   [x] 設計書 4.5 の時刻、段階、候補、場所の形のそろえ方、候補を出さない指摘とその理由を書く。想定外のスレッドは、指摘の識別子の集まりにも候補にも入れない（要件書 AC-06）。
+-   [x] 作業の一覧の `candidates.md` を書く（設計書 3.4）。
+-   [x] テストを足す。
     -   `TestFindingID`: 記録の行とスレッドの識別子の形、走らせ直しても同じ値になること、12 桁が同じコミットで止まること。12 桁が同じコミットは本物の git では作れないので、識別子を作る関数に作ったコミット ID を渡して確かめる。
-    -   `TestCandidates`: 行の重なり、行のない場所、場所のない指摘の理由（`no-path`・`unreadable`・`not-in-range`）、件数の記録が候補を出さず候補にもならないこと、前の段階の中で順を付けないこと、後の段階で時刻が同じ指摘を前に並べないこと、スレッドの `line` が空のときに `originalLine` を使うこと、想定外のスレッドが候補に出ないこと、`candidates.md` の行が要件書 AC-19 の欄（識別子、PR 番号、発見元、場所と、候補の識別子、発見元、場所）を持つこと。
+    -   `TestCandidates`: 行の重なり、行のない場所、場所のない指摘の理由（`no-path`・`unreadable`・`not-in-range`）、件数の記録が候補を出さず候補にもならないこと、前の段階の中で順を付けないこと、後の段階で時刻が同じ指摘を前に並べないこと、スレッドの `line` が空のときに `originalLine` を使うこと、想定外のスレッドが候補に出ないこと。`candidates.md` の行が要件書 AC-19 の欄（識別子、PR 番号、発見元、場所と、候補の識別子、発見元、場所）を持つことは、`TestRunEndToEnd` の期待の出力で確かめる。
 -   **完了の条件:** 上のテストが通る。
 
 #### ステップ 4-2: 判断の表の読み取りと検査
 
 -   **変更するファイル:** `_tally/tables.go`・`_tally/tables_test.go`・`docs/research/review_finding_tally/judgments.md`
--   [ ] 設計書 3.3 の判断の表の形と、「止まる行」のすべての規則を書く。すべての行を検査した後に、ファイルの名前と行番号をまとめて示して `ErrBadTableRow` で止まる。
--   [ ] `judgments.md` を、表の前の説明と見出しの行だけを持つ形で作る。説明は日本語で、列の意味は設計書 3.3 を参照する。
--   [ ] 2 つの表に共通の行の検査（行末の空白と CR、最後の改行の欠け、見出しの行の数）は 1 つの部品にし、`TestTableLines` で 1 回だけ確かめる。表の入力はテストの中で一時ディレクトリに作る（1.2）。
--   [ ] テスト `TestJudgmentsTable` を足す。設計書 6.1 の「表の検査」の行のうち判断の表に固有のもの（列の数、決まった値、識別子、重複、材料にない識別子、想定外のスレッドと PR の指摘、PR の違う `earlier`、同じ時刻の `earlier`、前の段階の `finding`、F-005 の `finding` の種類）。合わない行を数えずに止まり、すべての行番号を示すこと。
+-   [x] 設計書 3.3 の判断の表の形と、「止まる行」のすべての規則を書く。すべての行を検査した後に、ファイルの名前と行番号をまとめて示して `ErrBadTableRow` で止まる。
+-   [x] `judgments.md` を、表の前の説明と見出しの行だけを持つ形で作る。説明は日本語で、列の意味は設計書 3.3 を参照する。
+-   [x] 2 つの表に共通の行の検査（行末の空白と CR、最後の改行の欠け、見出しの行の数）は 1 つの部品にし、`TestTableLines` で 1 回だけ確かめる。表の入力はテストの中で作る（1.2）。`TestTableLines` は読み取る関数に文字列で渡し、`TestJudgmentsTable` は一時ディレクトリの表で `run` を走らせる。
+-   [x] テスト `TestJudgmentsTable` を足す。設計書 6.1 の「表の検査」の行のうち判断の表に固有のもの（列の数、決まった値、識別子、重複、材料にない識別子、想定外のスレッドと PR の指摘、PR の違う `earlier`、同じ時刻の `earlier`、前の段階の `finding`、F-005 の `finding` の種類）。合わない行を数えずに止まり、すべての行番号を示すこと。
 -   **完了の条件:** `TestTableLines` と `TestJudgmentsTable` が通る。
 
 #### ステップ 4-3: それより前の段階の判断の集計
 
 -   **変更するファイル:** `_tally/candidates.go`・`_tally/report.go` と、それぞれのテスト
--   [ ] 要件書 AC-21 の規則で、指摘を「見つかっていた」「未判断」「見つかっていなかった」に分け、発見元ごとの件数を `summary.md` に足す（設計書 4.5 の「判断の読み取り」）。
--   [ ] ステップ 3-3 の比較の節に、AC-16 の「それより前の段階で見つかっていた」と「未判断」を除いた「直した」の件数と、「未判断」の件数を足す。
--   [ ] 作業の一覧の `pending.md` に、判断の表に行のない候補を書く。
--   [ ] テストを足す。
+-   [x] 要件書 AC-21 の規則で、指摘を「見つかっていた」「未判断」「見つかっていなかった」に分け、発見元ごとの件数を `summary.md` に足す（設計書 4.5 の「判断の読み取り」）。
+-   [x] ステップ 3-3 の比較の節に、AC-16 の「それより前の段階で見つかっていた」と「未判断」を除いた「直した」の件数と、「未判断」の件数を足す。
+-   [x] 作業の一覧の `pending.md` に、判断の表に行のない候補を書く。
+-   [x] テストを足す。
     -   `TestEarlierVerdicts`: 候補に出なかった指摘への「同じ問題」の行、行のない候補が残る指摘、すべて「別の問題」の指摘、候補のない指摘。
     -   `TestRunEndToEnd` に、判断の節と比較の節の除いた件数の期待を足す。
 -   **完了の条件:** 上のテストが通る。
@@ -388,15 +388,16 @@
 
 #### ステップ 5-1: 指摘の種類と、判断の表の重大度
 
--   **変更するファイル:** `_tally/kinds.go`・`_tally/kinds_test.go`・`_tally/severity.go`・`_tally/report.go`
--   [ ] 設計書 4.9 の種類の判定（件数の記録、表の種類、判断待ち、(a) 仮）と、エージェントが判断する指摘の条件を書く。
--   [ ] `severity.go` に、判断の表の F-005 の行の `severity` から読む出どころを足す。記録の行が重大度を持つ指摘には使わない（設計書 4.8）。
--   [ ] AC-24 の件数のうち、後の段階の指摘の分を書く（設計書 4.9 の「AC-24」）。漏れの表の分は、ステップ 6-3 で足す。
--   [ ] `summary.md` に、発見元ごとの種類の件数と重大度の件数と AC-24 の件数を足し、作業の一覧の `pending.md` に判断待ちの指摘を足す。
--   [ ] テストを足す。
+-   **変更するファイル:** `_tally/kinds.go`・`_tally/kinds_test.go`・`_tally/severity.go`・`_tally/report.go`・`_tally/prs.go`・`_tally/records.go` と、それぞれのテスト
+-   [x] PR の種類、群、「0131 の切り替えの後」を、期間のすべてのタスクの PR について求め、母集団に入るかを別の項目にする（設計書 1.4・4.6）。群の比較の節だけが母集団で絞る。
+-   [x] 設計書 4.9 の種類の判定（件数の記録、表の種類、判断待ち、(a) 仮）と、エージェントが判断する指摘の条件を書く。
+-   [x] `severity.go` に、判断の表の F-005 の行の `severity` から読む出どころを足す。記録の行が重大度を持つ指摘には使わない（設計書 4.8）。
+-   [x] AC-24 の件数のうち、後の段階の指摘の分を書く（設計書 4.9 の「AC-24」）。漏れの表の分は、ステップ 6-3 で足す。
+-   [x] `summary.md` に、発見元ごとの種類の件数と重大度の件数と AC-24 の件数を足し、作業の一覧の `pending.md` に判断待ちの指摘を足す。
+-   [x] テストを足す。
     -   `TestKinds`: 設計書 4.9 の図の各分岐。エージェントが判断する指摘の各条件（基準、パスなし、変更したファイルにないパス、スレッド）。判断の表に行のある、エージェントが判断しない指摘が表の種類を採ること。
     -   `TestSeverityFromTable`: 記録の行が重大度を持つ指摘で表の `severity` を使わないこと、表の行がないか空のときに「対象外」になること。
-    -   `TestAC24Later`: 0131 の切り替えの後の軽い側の PR に限ること、(b)(c) で `major` 以上に限ること、前の段階の指摘と `kept` を数えないこと。
+    -   `TestAC24Later`: 0131 の切り替えの後の軽い側の PR に限ること、(b)(c) で `major` 以上に限ること、前の段階の指摘と `kept` を数えないこと、`run --since` を切り替えより後にずらしても件数が変わらないこと。
     -   `TestRunEndToEnd` に、種類の節の期待を足す。
 -   **完了の条件:** 上のテストが通る。
 
@@ -414,10 +415,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1476
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 6: 漏れ
 
@@ -618,7 +619,7 @@
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
-- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
+- [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
 - [ ] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
 - [ ] PR-6 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3 / 7-4 / 7-5）
 
@@ -650,7 +651,7 @@
 | AC-16 | test | `threads_test.go::TestThreadAttribution`、`candidates_test.go::TestEarlierVerdicts`、`report_test.go::TestRunEndToEnd`（比較の節の件数と除いた件数） |
 | AC-17 | manual | 研究の記録の比較の節を読む |
 | AC-18 | test | `prs_test.go::TestRunSince` |
-| AC-19 | test | `candidates_test.go::TestFindingID`、`candidates_test.go::TestCandidates` |
+| AC-19 | test | `candidates_test.go::TestFindingID`、`candidates_test.go::TestCandidates`、`report_test.go::TestRunEndToEnd`（`candidates.md` の欄と候補なしの理由） |
 | AC-20 | test・manual | `tables_test.go::TestJudgmentsTable`。根拠を自分の言葉で書いたことは、AC-35 の manual で読む |
 | AC-21 | test | `candidates_test.go::TestEarlierVerdicts` |
 | AC-22 | test | `tables_test.go::TestJudgmentsTable`、`tables_test.go::TestTableLines` |
@@ -1026,6 +1027,135 @@ PR-4:
 Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
+- Merge-base: `daa1118614da58108cde3e88098b2619fac1884c`
+- Compared commit: `e52a295ae55bac747b34f1556c55bd5ed97f6768`
+
+Path diff:
+
+````text
+diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
+index 342718d9ded45fcb143163e69b69ddbde778546d..1e0415ab53bbccb390532c38105ca7c4f97b6185 100644
+--- a/docs/tasks/0169_review_finding_tally/02_architecture.md
++++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -146,6 +146,10 @@ classDiagram
+ -   **指摘の PR レビューが保存先にないとき:** スレッドの最初のコメントが属する PR レビューか、その提出の時刻が保存先にないとき、`run` は `ErrBadStore` で PR の番号を示して止まる（4.4 節）。
+     -   **理由:** 提出の時刻がないと、その指摘が依頼したレビューのものか自動の PR レビューのものかを決められない。止まらずに件数を分けて示す案では、比較の数からその指摘が抜ける。止まれば、欠けた材料で数が静かにずれることはなく、取得し直せば直る。
+     -   **ADR:** なし（この研究のスクリプトの細部で、後のタスクもほかのコンポーネントも縛らない）。
++-   **`run --since` が狭める範囲:** `run --since` は、群の比較（F-003）の母集団だけを狭める。PR の種類、群、「0131 の切り替えの後」は、期間のすべてのタスクの PR について求め、母集団に入るかは別の項目として持つ（4.6 節）。
++    -   **理由:** 3.3 節の「期間と母集団」は `run --since` を群の比較だけに使うと定めるが、前の 4.6 節は、母集団の外の PR の種類と群を求めなかった。そのままでは、`run --since` を #1235 のマージより後にずらすと、AC-24 の件数が減り、漏れた PR の側（AC-28）が「どちらでもない」に変わる。`fetch --since` と `run --since` がどちらも既定の時刻のときは、期間と母集団の開始が同じなので、どちらの決め方でも数は同じである。`fetch --since` をそれより前にしたときは、その間にマージされたタスクの PR の側が AC-28 の件数に入る点が変わる。
++    -   **受け入れる代償:** `run --since` より前にマージされた PR でも、種類を決める計画書が読めなければ `run` が止まる。
++    -   **ADR:** なし（この研究の数え方の細部で、後のタスクもほかのコンポーネントも縛らない）。
+
+ ## 2. システム構成 (System Structure)
+
+@@ -685,10 +689,8 @@ flowchart TD
+
+     A(["保存先の PR"]) --> X{"想定外の PR?<br>(AC-06)"}
+     X -->|"はい"| XU["想定外の PR"]
+-    X -->|"いいえ"| M{"マージの日時が<br>母集団の開始より後?"}
+-    M -->|"いいえ"| OUTP["母集団の外"]
+-    M -->|"はい"| T{"タイトルのスコープが<br>4 桁の数字?"}
+-    T -->|"いいえ"| OUTP
++    X -->|"いいえ"| T{"タイトルのスコープが<br>4 桁の数字?"}
++    T -->|"いいえ"| NT["タスクの PR でない"]
+     T -->|"はい"| D1{"そのタスクの 01 か 02 を<br>足した?"}
+     D1 -->|"はい"| K1["タスク文書"]
+     D1 -->|"いいえ"| D3{"そのタスクの 03 を<br>足した?"}
+@@ -696,13 +698,19 @@ flowchart TD
+     D3 -->|"いいえ"| PP{"Plan PR?<br>(_context.md の定義)"}
+     PP -->|"はい"| K3["実装"]
+     PP -->|"いいえ"| K4["その他"]
++    K1 --> M{"マージの日時が<br>母集団の開始より後?"}
++    K2 --> M
++    K3 --> M
++    K4 --> M
++    M -->|"いいえ"| OUTP["母集団の外<br>（種類は持つ）"]
++    M -->|"はい"| INP["母集団"]
+
+-    class XU,OUTP process
+-    class K1,K2,K3,K4 newpkg
++    class XU,NT,OUTP process
++    class K1,K2,K3,K4,INP newpkg
+
+     subgraph Legend["Legend"]
+         L1["母集団に入らない"]
+-        L2["母集団の PR の種類"]
++        L2["PR の種類と母集団"]
+     end
+     class L1 process
+     class L2 newpkg
+@@ -710,6 +718,7 @@ flowchart TD
+
+ 矢印は判定の順を表す。
+
++-   **種類と母集団を分ける:** PR の種類、群（4.7 節）、「0131 の切り替えの後」は、期間のすべてのタスクの PR について求める。母集団に入るかは別の項目とし、群の比較（F-003）だけがそれで絞る。`run --since` をずらしても、AC-24 と AC-28 の件数は変わらない。
+ -   **タスクの PR:** タイトルが `_context.md` の「Accepted prefix」の形で、スコープが 4 桁の数字の PR とする。スコープのない PR と、スコープが数字でない PR は、母集団に入れない（要件 F-003）。
+ -   **足した:** 変更したファイルの一覧で、変更の種類が `ADDED` であること。`docs/tasks/<番号>_<名前>/` の `01_requirements.md`、`02_architecture.md`、`03_implementation_plan.md` を見る。簡易な進め方の 3 文書の PR は 01 を足すので、タスク文書になる。
+ -   **Plan PR:** `_context.md` の「Plan PR」の定義による。PR の head の木で、どれかのタスクの `03_implementation_plan.md` の `PR を作成した` の行が、その PR の URL 全体を持つことである。計画書を足す PR（PR の種類の「計画」）とは別のもので、計画書の進み具合にその PR の作成が記録された PR、つまり実装の PR を指す。
+@@ -718,7 +727,7 @@ flowchart TD
+     -   **読む計画書:** まず、head の木の `docs/tasks/*/03_implementation_plan.md` のうち URL を文字どおりに含むファイルを `git grep` で絞る（`internal/fixprroute` と同じ絞り方）。絞ったファイルだけを `internal/planmarker.FindCreatedURLMatches` で照合する。この関数は、コードブロックの外の `PR を作成した` の行だけを読み、`.../pull/41` が `.../pull/410` の行に当たらないように URL 全体で比べる。URL を含まない計画書は読まないので、決まった形でない古い計画書で止まることはない。
+     -   **止まるとき:** 当たる行が 2 行以上あるとき（2 つのタスクの計画書に分かれる場合を含む）、絞った計画書が決まった形でないとき（`ErrPlanForm`）、`git grep` が失敗したとき（終了コードが 1 より大きいとき）は、PR の番号を示して止まる。推測で種類を決めないためである。
+ -   **0131 の切り替えの後（AC-24）:** squash コミットが `b962a4d2b`（#1235 の squash コミット）の子孫で、かつ `b962a4d2b` そのものでない PR とする。要件は「#1235 のマージより後」と定めるので、#1235 は含めない。`b962a4d2b` がリポジトリにないときは止まる。
+--   **軽い側の PR（AC-24）:** PR の種類が計画か実装の PR とする。
++-   **軽い側の PR（AC-24）:** PR の種類が計画か実装の PR とする。母集団に入るかは問わない。
+
+ ### 4.7. 群（F-003）
+
+@@ -787,7 +796,7 @@ flowchart TD
+     -   足しただけの範囲、新しいファイル、バイナリのファイルは、前の行がないか行を読めないので、理由を付けて「候補なし」とする。
+ -   **(2) (b) と判断した指摘（AC-26）:** 判断の表の F-005 の行で種類が `b` の指摘ごとに、その指摘の PR の squash コミットの親から first-parent の履歴をさかのぼり、`conflict` のパスを変えた、期間内の PR の squash コミットのうち最も新しいものを候補とする。見つからないときは「候補なし（期間内の PR がそのパスを変えていない）」、`conflict` が空のときは「候補なし（衝突した文書のパスがない）」とする。
+ -   **集計（AC-28）:**
+-    -   漏れの表の `leak` の行を、漏れた PR の側、見つけた経路、種類ごとに数える。漏れた PR の側は群で決める。重い側の run の記録がある群は重い側、軽い側の run の記録がある群は軽い側、ほかの群と母集団の外の PR は「どちらでもない」とする。
++    -   漏れの表の `leak` の行を、漏れた PR の側、見つけた経路、種類ごとに数える。漏れた PR の側は群で決める。重い側の run の記録がある群は重い側、軽い側の run の記録がある群は軽い側、ほかの群の PR、タスクの PR でない PR、期間の外の PR は「どちらでもない」とする。期間のタスクの PR は、母集団の外でも群で決める。
+     -   `not-leak` の行は、確かめた候補として別に数える。
+     -   候補は、その候補の漏れた PR の番号と見つけた PR の番号に、漏れの表の `leaked_pr` と `ref` が一致する行があれば、確かめた候補とする。ない候補は「未確認の候補」として数える。
+
+@@ -887,7 +896,7 @@ type StopError struct {
+ 	Rule       error  // one of the sentinel errors above
+ 	PR         int    // 0 when no PR applies
+ 	Collection string // AC-03: the collection whose count differs
+-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review
++	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review; ErrBadTableRow: that the header or the line below it is missing
+ 	Flag       string // the flag of run that gave the file or directory at fault
+ 	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
+ 	Lines      []int  // AC-22, AC-29: the offending row numbers
+@@ -1061,3 +1070,4 @@ PR の分け方は実装計画書で決める。
+ - 2026-12-23 draft への戻し：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした（#1466）
+ - 2026-12-23 承認（isseis、#1466）
+ - 2026-12-23 セッション中の再承認：スレッドの属する PR レビューか提出の時刻が保存先にないとき、`run` は止まることにした（isseis、#1472）
++- 2026-12-23 セッション中の再承認：`run --since` は群の比較の母集団だけを狭め、PR の種類・群・0131 の切り替えの後は期間のすべてのタスクの PR について求めることにした（isseis、#未記入）
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+docs/research/review_finding_tally/_tally/candidates.go
+docs/research/review_finding_tally/_tally/candidates_test.go
+docs/research/review_finding_tally/_tally/kinds.go
+docs/research/review_finding_tally/_tally/kinds_test.go
+docs/research/review_finding_tally/_tally/main.go
+docs/research/review_finding_tally/_tally/prs.go
+docs/research/review_finding_tally/_tally/prs_test.go
+docs/research/review_finding_tally/_tally/records.go
+docs/research/review_finding_tally/_tally/records_test.go
+docs/research/review_finding_tally/_tally/report.go
+docs/research/review_finding_tally/_tally/report_test.go
+docs/research/review_finding_tally/_tally/severity.go
+docs/research/review_finding_tally/_tally/severity_test.go
+docs/research/review_finding_tally/_tally/tables.go
+docs/research/review_finding_tally/_tally/tables_test.go
+docs/research/review_finding_tally/_tally/test_helpers.go
+docs/research/review_finding_tally/_tally/testdata/expected_candidates.md
+docs/research/review_finding_tally/_tally/testdata/expected_pending.md
+docs/research/review_finding_tally/_tally/testdata/expected_per_pr.md
+docs/research/review_finding_tally/_tally/testdata/expected_summary.md
+docs/research/review_finding_tally/_tally/testdata/expected_unreadable.md
+docs/research/review_finding_tally/_tally/threads.go
+docs/research/review_finding_tally/_tally/threads_test.go
+docs/research/review_finding_tally/judgments.md
+docs/tasks/0169_review_finding_tally/02_architecture.md
+docs/tasks/0169_review_finding_tally/03_implementation_plan.md
+````
 
 PR-5:
 
@@ -1058,3 +1188,4 @@ Diff record (AC-34):
 ## 変更履歴
 
 - 2026-12-22 承認（isseis、#1457）
+- 2026-12-23 セッション中の再承認：02_architecture.md の決定の変更に伴い、PR の種類・群・0131 の切り替えの後を母集団と分ける作業をステップ 5-1 に足す（isseis、#1476）

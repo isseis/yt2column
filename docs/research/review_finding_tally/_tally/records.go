@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/isseis/yt2column/internal/harnessmapping"
 	"github.com/isseis/yt2column/internal/modelpattern"
@@ -91,14 +92,21 @@ type ReviewRun struct {
 
 // Finding is one finding: a record line or a review thread.
 type Finding struct {
+	PR            int
+	ID            FindingID
+	Stage         Stage
+	At            time.Time // of the record's commit, or of the thread's creation
 	Source        Source
 	Reviewer      Reviewer
 	Attribution   Attribution
 	Role          Role
 	AfterCreation bool // of a cross-check record made after the PR was created
 	Location      Location
+	Criterion     string // of a cross-check or merge check line
 	Handling      Handling
-	Severity      Severity
+	Severity      Severity // of the record line, or else of the judgment table
+	Kind          Kind
+	Earlier       EarlierState // set by judgeFindings
 }
 
 // CountRecord holds findings that a source only counted.
@@ -189,7 +197,7 @@ var recordForms = []linePrefix{
 		form(`checkpoint|handoff`, nil),
 	}},
 	{[]string{"Cross-check finding:", "Fable finding:"}, SourceCrossCheck, []lineForm{
-		form(`<location> criterion=(?:trust-boundary|prior-docs|external-claim|undecided-choice|exclusion-error|resolution|main-reference|unreadable)`+
+		form(`<location> criterion=(trust-boundary|prior-docs|external-claim|undecided-choice|exclusion-error|resolution|main-reference|unreadable)`+
 			` kind=(?:command|agent-config|task-doc|adr|go-test|go|extension-test|extension|script|doc|other|unreadable)`+
 			` severity=<severity> local=(?:same|n/a|none) handling=<handling><notes>`, readFinding(SourceCrossCheck)),
 	}},
@@ -200,7 +208,7 @@ var recordForms = []linePrefix{
 		form(`not run <merge> \((?:unavailable|timeout|wrong-model|not-opus|unreadable|agent-cannot-call)(?:; <cost>)?\)`, readRun(SourceMergeCheck, RunStateNotRun)),
 	}},
 	{[]string{"Merge check finding:"}, SourceMergeCheck, []lineForm{
-		form(`<location> criterion=(?:resolution|main-reference|exclusion-error|unreadable)`+
+		form(`<location> criterion=(resolution|main-reference|exclusion-error|unreadable)`+
 			` severity=<severity> handling=<handling><notes>`, readFinding(SourceMergeCheck)),
 	}},
 	{[]string{"Merge check scope:"}, SourceMergeCheck, []lineForm{form(`.+`, nil)}},
@@ -267,11 +275,12 @@ func readRun(source Source, state RunState) func([]string) (record, bool) {
 	}
 }
 
-// readFinding reads a finding line: its location, severity, and handling.
+// readFinding reads a finding line: its location, criterion, severity, and
+// handling.
 func readFinding(source Source) func([]string) (record, bool) {
 	return func(m []string) (record, bool) {
 		location, ok := parseLocation(m[1])
-		return record{finding: &Finding{Source: source, Location: location, Severity: Severity(m[2]), Handling: Handling(m[3])}}, ok
+		return record{finding: &Finding{Source: source, Location: location, Criterion: m[2], Severity: Severity(m[3]), Handling: Handling(m[4])}}, ok
 	}
 }
 
@@ -417,15 +426,13 @@ const commitIDLen = 12
 
 // readRecords reads the record lines of the commits of an expected PR.
 func readRecords(roles roleReader, pr prItem, m prMaterial) (prRecords, error) {
-	changed := map[string]struct{}{}
-	for _, f := range m.Files {
-		changed[f.Path] = struct{}{}
-	}
+	changed := changedPaths(m.Files)
 	var all prRecords
 	done, reviewed := map[Severity]int{}, false
 	for _, c := range m.Commits {
-		records, unreadable := readMessage(c)
-		source, afterCreation := crossCheckSource(records, c.CommittedAt.After(pr.CreatedAt))
+		records, unreadable := readMessage(pr.Number, c)
+		late := c.CommittedAt.After(pr.CreatedAt)
+		source, afterCreation := crossCheckSource(records, late)
 		for _, l := range unreadable {
 			if l.Source == SourceCrossCheck {
 				l.Source, l.AfterCreation = source, afterCreation
@@ -441,6 +448,7 @@ func readRecords(roles roleReader, pr prItem, m prMaterial) (prRecords, error) {
 			if _, ok := changed[f.Location.Path]; f.Source == SourceLocalCLI && !ok {
 				f.Location = Location{Reason: reasonUnreadable}
 			}
+			f.Stage = recordStage(f.Source, late)
 			all.Findings = append(all.Findings, f)
 		}
 		for _, r := range records {
@@ -471,14 +479,17 @@ func firstLine(text string) string {
 	return strings.TrimSuffix(line, "\r")
 }
 
-// readMessage reads the record lines of one commit message.
-func readMessage(c commitItem) (records []record, unreadable []recordLine) {
+// readMessage reads the record lines of the message of a commit of PR number.
+func readMessage(number int, c commitItem) (records []record, unreadable []recordLine) {
 	line := 0
 	for text := range strings.SplitSeq(c.Message, "\n") {
 		line++
 		r, source, isRecord, ok := parseRecordLine(text)
 		switch {
 		case ok:
+			if r.finding != nil {
+				r.finding.PR, r.finding.ID, r.finding.At = number, recordFindingID(number, c.OID, line), c.CommittedAt
+			}
 			records = append(records, r)
 		case isRecord:
 			unreadable = append(unreadable, recordLine{Commit: c.OID[:commitIDLen], Line: line, Source: source})

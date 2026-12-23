@@ -12,8 +12,8 @@ const (
 	SeverityNone       Severity = ""
 )
 
-// severityCounts counts the severities that record lines give, each finding
-// once. A kept finding of a high-model review is already in the count of its
+// severityCounts counts the severities that record lines and the judgment table
+// give, each finding once. A kept finding of a high-model review is already in the count of its
 // done record, so it is not counted again. A relay review's findings have none.
 func severityCounts(findings []Finding, counts []CountRecord) map[Severity]int {
 	total := map[Severity]int{}

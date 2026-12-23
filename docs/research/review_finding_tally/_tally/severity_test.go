@@ -31,3 +31,21 @@ func TestSeverityFromRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestSeverityFromTable(t *testing.T) {
+	tallies := []prTally{{Records: prRecords{Findings: []Finding{
+		{ID: "record", Source: SourceMergeCheck, Severity: SeverityMinor},
+		{ID: "unreadable record", Source: SourceMergeCheck, Severity: SeverityUnreadable},
+		{ID: "judged", Source: SourceHuman},
+		{ID: "judged without a severity", Source: SourceHuman},
+		{ID: "not judged", Source: SourceHuman},
+	}}}}
+	major := kindJudgment{Kind: JudgedA, Severity: SeverityMajor}
+	judgeFindings(tallies, judgments{kinds: map[FindingID]kindJudgment{
+		"record": major, "unreadable record": major, "judged": major, "judged without a severity": {Kind: JudgedA},
+	}})
+	want := map[Severity]int{SeverityMinor: 1, SeverityUnreadable: 1, SeverityMajor: 1, SeverityNone: 2}
+	if got := severityCounts(tallies[0].Records.Findings, nil); !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

@@ -63,7 +63,7 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // the collection the rule stopped at
-	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review
+	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review; ErrBadTableRow: that the header or the line below it is missing
 	Flag       string // the flag of run that gave the file or directory at fault
 	File       string // the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // the offending row numbers of a table file
@@ -235,7 +235,7 @@ const contextFile = ".claude/commands/_context.md"
 func runCommand(ctx context.Context, env environment, args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	data := fs.String("data", "", "directory fetch stored the material in")
-	judgments := fs.String("judgments", "", "judgment table file")
+	judgmentsFile := fs.String("judgments", "", "judgment table file")
 	leaks := fs.String("leaks", "", "leak table file")
 	contextCommit := fs.String("context-commit", defaultContextCommit, "commit to read _context.md from")
 	since := fs.String("since", defaultSince, "compare the PRs merged after this RFC 3339 time")
@@ -265,10 +265,11 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 			return err
 		}
 		in := inputs{Record: s.Record, PopulationStart: start, SwitchCommit: env.switchCommit, Code: code}
-		if in.Judgments, err = fileDigest("--judgments", *judgments); err != nil {
+		judgmentTable, err := readInput("--judgments", *judgmentsFile, &in.Judgments)
+		if err != nil {
 			return err
 		}
-		if in.Leaks, err = fileDigest("--leaks", *leaks); err != nil {
+		if _, err := readInput("--leaks", *leaks, &in.Leaks); err != nil {
 			return err
 		}
 		if in.ContextCommit, err = git.resolveCommit(ctx, *contextCommit); err != nil {
@@ -295,7 +296,12 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 		if err != nil {
 			return err
 		}
-		return writeResults(ctx, git, env.beforeWrite, *out, *work, renderReport(in, tallies))
+		judged, err := readJudgments("--judgments", *judgmentsFile, judgmentTable, findingsByID(tallies))
+		if err != nil {
+			return err
+		}
+		judgeFindings(tallies, judged)
+		return writeResults(ctx, git, env.beforeWrite, *out, *work, renderReport(in, tallies, judged))
 	})
 }
 

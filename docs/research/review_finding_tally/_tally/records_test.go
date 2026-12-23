@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -45,6 +46,17 @@ func readMessages(t *testing.T, messages ...string) prRecords {
 		t.Fatal(err)
 	}
 	return records
+}
+
+// read returns the findings without what tells them apart from each other,
+// which TestFindingID and TestCandidates check.
+func read(findings []Finding) []Finding {
+	findings = slices.Clone(findings)
+	for i := range findings {
+		f := &findings[i]
+		f.PR, f.ID, f.Stage, f.At = 0, "", 0, time.Time{}
+	}
+	return findings
 }
 
 func TestRecordForms(t *testing.T) {
@@ -84,11 +96,11 @@ func TestRecordForms(t *testing.T) {
 		"Implementation model: " + testRange + " claude-opus-5-5": {noRecord: true},
 		"  Cross-check review: checkpoint":                        {noRecord: true},
 		"See the Cross-check review: checkpoint line":             {noRecord: true},
-		"Cross-check finding: a/b.go:3-5 criterion=prior-docs kind=go severity=major local=none handling=fixed":                          finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMajor, Handling: HandlingFixed}),
-		"Fable finding: a/b.go:3-5 criterion=exclusion-error kind=go severity=minor local=n/a handling=rejected (no reason): text = b":   finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMinor, Handling: HandlingRejected}),
+		"Cross-check finding: a/b.go:3-5 criterion=prior-docs kind=go severity=major local=none handling=fixed":                          finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMajor, Criterion: "prior-docs", Handling: HandlingFixed}),
+		"Fable finding: a/b.go:3-5 criterion=exclusion-error kind=go severity=minor local=n/a handling=rejected (no reason): text = b":   finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMinor, Criterion: "exclusion-error", Handling: HandlingRejected}),
 		"Merge check: run " + merge + " (model claude-opus-5-5; fixed 0, rejected 0, deferred 0, unclear 0, invalid 0; 12s, tokens 500)": run(SourceMergeCheck, RunStateRan, RoleNone),
 		"Merge check: not run " + merge + " (not-opus)":                                                 run(SourceMergeCheck, RunStateNotRun, RoleNone),
-		"Merge check finding: a/b.go:3-5 criterion=resolution severity=critical handling=unclear: text": finding(Finding{Source: SourceMergeCheck, Location: ab, Severity: SeverityCritical, Handling: HandlingUnclear}),
+		"Merge check finding: a/b.go:3-5 criterion=resolution severity=critical handling=unclear: text": finding(Finding{Source: SourceMergeCheck, Location: ab, Severity: SeverityCritical, Criterion: "resolution", Handling: HandlingUnclear}),
 		"High review: done " + testRange + " (critical 0, major 2, minor 5)":                            {run: &ReviewRun{Source: SourceHighReview, State: RunStateRan}, counted: true},
 		"Opus review: done " + testRange + " (critical 0, major 2, minor 5)":                            {run: &ReviewRun{Source: SourceHighReview, State: RunStateRan}, counted: true},
 		"High review: kept a/b.go:42 (major; rejected by human) the retry count is bounded": {
@@ -104,7 +116,7 @@ func TestRecordForms(t *testing.T) {
 		"Local CLI review: not run " + testRange + " (after the second attempt, reviewed by coderabbit)": run(SourceLocalCLI, RunStateNotRun, RoleNone),
 
 		"Merge check: not run " + merge + " (timeout; 1800s, tokens unknown)":                                       run(SourceMergeCheck, RunStateNotRun, RoleNone),
-		"Cross-check finding: a/b.go:3-5 criterion=main-reference kind=go severity=major local=none handling=fixed": finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMajor, Handling: HandlingFixed}),
+		"Cross-check finding: a/b.go:3-5 criterion=main-reference kind=go severity=major local=none handling=fixed": finding(Finding{Source: SourceCrossCheck, Role: RoleUnknown, Location: ab, Severity: SeverityMajor, Criterion: "main-reference", Handling: HandlingFixed}),
 		"High review: kept a/b.go:42-43 (major; rejected by human)":                                                 {unreadable: true},
 		testRun + "\r":                                                                                          {unreadable: true},
 		"CodeRabbit local review: rejected\r":                                                                   {unreadable: true},
@@ -141,7 +153,7 @@ func TestRecordForms(t *testing.T) {
 		if tc.unreadable {
 			unreadable = []recordLine{{Commit: testOID[:12], Line: 3, Source: source}}
 		}
-		if !reflect.DeepEqual(r.Runs, runs) || !reflect.DeepEqual(r.Findings, findings) || !reflect.DeepEqual(r.Unreadable, unreadable) || (len(r.Counts) > 0) != tc.counted {
+		if !reflect.DeepEqual(r.Runs, runs) || !reflect.DeepEqual(read(r.Findings), findings) || !reflect.DeepEqual(r.Unreadable, unreadable) || (len(r.Counts) > 0) != tc.counted {
 			t.Errorf("%q: got %+v", line, r)
 		}
 	}
@@ -253,9 +265,9 @@ func TestRecordSource(t *testing.T) {
 		"runs of two roles":      {[]string{finding + testRun + "\n" + heavy}, Finding{Source: SourceCrossCheck, Role: RoleUnknown}},
 		"not-run record besides": {[]string{finding + testRun + "\nCross-check review: not run " + testRange + " (timeout)"}, Finding{Source: SourceCrossCheck, Role: RoleLight}},
 	} {
-		tc.want.Location, tc.want.Severity, tc.want.Handling = Location{Path: "a/b.go"}, SeverityMajor, HandlingFixed
+		tc.want.Location, tc.want.Criterion, tc.want.Severity, tc.want.Handling = Location{Path: "a/b.go"}, "prior-docs", SeverityMajor, HandlingFixed
 		r := readMessages(t, tc.messages...)
-		if got := r.Findings; len(got) != 1 || got[0] != tc.want {
+		if got := read(r.Findings); len(got) != 1 || got[0] != tc.want {
 			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
 		}
 		if got := r.Unreadable; len(got) != 1 || got[0].Source != tc.want.Source || got[0].AfterCreation != tc.want.AfterCreation {
