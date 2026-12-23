@@ -773,10 +773,10 @@ Diff record (AC-54):
 
 | 項目 | 日付と版 | 見えたこと | 結果 |
 |---|---|---|---|
-| (a) シェルの pane の問いの写し | | | |
-| (b) 中継した答えの transcript の形 | | | |
-| (c) 背面のグループの `herdr` | | | |
-| (d) pane を閉じたときの後始末の時間 | | | |
+| (a) シェルの pane の問いの写し | 2026-12-23。Herdr 0.9.1、macOS | シェルの pane に `claude-merge-question.ansi` と `opencode-question-single.ansi` を 1 つずつ表示し、それぞれ 15 秒後に `herdr agent list` を読んだ。どちらでも、その pane は一覧になかった | 当たり |
+| (b) 中継した答えの transcript の形 | 2026-12-23。Herdr 0.9.1、macOS、Claude Code 2.1.355 | chief の中継ではまだ確かめていない（`/chief` を確かめる pane と同じ workspace で動かしたため、対象に入らなかった）。(c) で人が `herdr agent send-keys` で送った番号のキーの答えは、`toolUseResult` の項目、空の `annotations`、選択肢と一致する答え、`origin` がないこと、`permissionDecision` がサンプルと同じだった。行の項目には、サンプルにない `serverClassifierContext` と `toolResultParts` が加わっていた | 未確認（chief の中継） |
+| (c) 背面のグループの `herdr` | 2026-12-23。Herdr 0.9.1、macOS | `herdr agent list`、`agent prompt`、`agent send-keys` を、zsh の背面のジョブとして標準入力を端末から切り離して動かした。3 つとも止まらずに終了コード 0 で終わり、試しの pane に問いが出て、番号の選択肢が選ばれた | 当たり |
+| (d) pane を閉じたときの後始末の時間 | 2026-12-23。Herdr 0.9.1、macOS | 最初の `SIGHUP` を 0 秒として、6 ミリ秒までに `SIGHUP` が計 3 回、0.26 秒に `SIGTERM` が届いた。0.1 秒ごとの書き込みは 0.44 秒が最後で、自分で終わった記録はなく、プロセスは残っていなかった。0.5 秒ほどで強制終了されたと読める。1 回だけの測定である | 外れ（必要なのは 10 秒以上） |
 
 ### 実地の確かめの記録
 
