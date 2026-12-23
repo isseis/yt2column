@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -805,3 +805,7 @@ Diff record (AC-54):
 -   本書の承認の後、PR-1 から順に `/runplan 0171` で実装する。PR-1 の最初の確かめには、人の pane の操作が必要である。
 -   PR-8 と PR-9 のマージの後は、人が `chief` を `main` から入れ直す（`make install-chief`）。
 -   タスクの後は、chief への報告（#930）の作業に進む。
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1473）
