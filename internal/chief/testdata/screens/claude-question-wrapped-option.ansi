@@ -1,0 +1,81 @@
+
+[0m[38;5;8m⏺ [0mDeclined to answer Claude's questions:
+[0m[38;5;8m  ⎿  · Which fruit do you prefer? (Apple / Banana / Cherry)[0m
+
+[0m[38;5;8m[48;5;7m❯ [0m[38;5;0m[48;5;7mNext sample. Use AskUserQuestion once with exactly one question that has [0m[48;5;7m           [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mmultiSelect true: question 'Which colors do you like?', header 'Colors', options [0m[48;5;7m   [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m'Red' (Warm), 'Green' (Calm), 'Blue' (Cool). No other tools.[0m[48;5;7m                        [0m
+
+[0m[38;5;8m⏺[0m Declined to answer Claude's questions:
+[0m[38;5;8m  ⎿  · Which colors do you like? (Red / Green / Blue)[0m
+
+[0m[38;5;8m[48;5;7m❯ [0m[38;5;0m[48;5;7mNext sample. Use AskUserQuestion once with exactly two single-select questions in [0m[48;5;7m  [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mthe same call: (1) question 'Which fruit?', header 'Fruit', options 'Apple' (Red), [0m[48;5;7m [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m'Banana' (Yellow); (2) question 'Which drink?', header 'Drink', options 'Tea' [0m[48;5;7m      [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m(Hot), 'Juice' (Cold), 'Water' (Plain). No other tools.[0m[48;5;7m                             [0m
+
+[0m[38;5;8m⏺[0m Declined to answer Claude's questions:
+[0m[38;5;8m  ⎿  · Which fruit? (Apple / Banana)[0m
+     [0m[38;5;8m· Which drink? (Tea / Juice / Water)[0m
+
+[0m[38;5;8m[48;5;7m❯ [0m[38;5;0m[48;5;7mNext sample. First print exactly these lines as your reply text:[0m[48;5;7m                    [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mPR #123 → main ／ CI: 成功[0m[48;5;7m                                                          [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m  件名: docs(0123): add the sample (#123)[0m[48;5;7m                                           [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m  PRE_MERGE: なし[0m[48;5;7m                                                                   [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m  未レビューの変更: なし[0m[48;5;7m                                                            [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m  NEXT: /mkarch 0123[0m[48;5;7m                                                                [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m  自由記述: メッセージの修正[0m[48;5;7m                                                        [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m  詳細: /tmp/runpr.Ab12Cd/merge-1.md[0m[48;5;7m                                                [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mThen use AskUserQuestion once with exactly one single-select question: question 'PR[0m[48;5;7m [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m#123 をどうしますか（第 1 回。要約と詳細ファイルを確認のうえ）', header 'マージ', [0m[48;5;7m  [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mand these options in order: label 'マージ' description [0m[48;5;7m                             [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m'要約の件名と詳細ファイルの本文でマージする'; label 'マージしない' description [0m[48;5;7m     [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m'何もせずに止まる'. No other tools.[0m[48;5;7m                                                 [0m
+
+[0m[38;5;0m⏺[0m PR #123 → main ／ CI: 成功
+    件名: docs(0123): add the sample (#123)
+    PRE_MERGE: なし
+    未レビューの変更: なし
+    NEXT: /mkarch 0123
+    自由記述: メッセージの修正
+    詳細: /tmp/runpr.Ab12Cd/merge-1.md
+
+[0m[38;5;8m⏺[0m Declined to answer Claude's questions:
+[0m[38;5;8m  ⎿  · PR #123 をどうしますか（第 1 回。要約と詳細ファイルを確認のうえ） (マージ / [0m
+     [0m[38;5;8mマージしない)[0m
+
+[0m[38;5;8m[48;5;7m❯ [0m[38;5;0m[48;5;7mNext sample. Use AskUserQuestion once with exactly one single-select question: [0m[48;5;7m     [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mquestion 'Which fruit do you prefer for the long afternoon picnic that we are [0m[48;5;7m      [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mplanning to hold in the park next week, considering that it should be easy to [0m[48;5;7m      [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mcarry, easy to share among several people, and not too messy to eat outdoors in [0m[48;5;7m    [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mwarm weather?', header 'Fruit', options 'Apple' (A red fruit), 'Banana' (A yellow [0m[48;5;7m  [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mfruit). No other tools.[0m[48;5;7m                                                             [0m
+
+[0m[38;5;8m⏺[0m Declined to answer Claude's questions:
+[0m[38;5;8m  ⎿  · Which fruit do you prefer for the long afternoon picnic that we are planning to[0m
+     [0m[38;5;8mhold in the park next week, considering that it should be easy to carry, easy to[0m
+     [0m[38;5;8mshare among several people, and not too messy to eat outdoors in warm weather? [0m
+     [0m[38;5;8m(Apple / Banana)[0m
+
+[0m[38;5;8m[48;5;7m❯ [0m[38;5;0m[48;5;7mNext sample. Use AskUserQuestion once with exactly one single-select question: [0m[48;5;7m     [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mquestion 'Which plan do you prefer?', header 'Plan', options with label 'Bring a [0m[48;5;7m   [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mlarge basket of assorted seasonal fruit that everyone attending the picnic can [0m[48;5;7m     [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mshare together while sitting on the grass in the afternoon sun' and description [0m[48;5;7m    [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7m'This choice needs a sturdy basket, a few knives, several napkins, and somebody who[0m[48;5;7m [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mis willing to carry all of it from the station to the far side of the park and [0m[48;5;7m     [0m
+[0m[48;5;7m  [0m[38;5;0m[48;5;7mback again'; and label 'Buy snacks' description 'Simple'. No other tools.[0m[48;5;7m           [0m
+
+──────────────────────────────────────────────────────────────────────────────────────
+  [0m[1mAsk[0m[38;5;8m · [0mPlan
+
+  Which plan do you prefer?
+  [0m[38;5;4m❯[0m [0m[38;5;8m1.[0m [0m[38;5;8mBring a large basket of assorted seasonal fruit that everyone attending the [0m
+       [0m[38;5;8mpicnic can share together while sitting on the grass in the afternoon sun[0m
+       [0m[38;5;8mThis choice needs a sturdy basket, a few knives, several napkins, and [0m
+       [0m[38;5;8msomebody who is willing to carry all of it from the station to the far side [0m
+       [0m[38;5;8mof the park and back again[0m
+    [0m[38;5;8m2. Buy snacks[0m
+       [0m[38;5;8mSimple[0m
+    [0m[38;5;8m3. Type something else[0m
+
+  [0m[38;5;8m↑/↓ to navigate · enter to select · esc to cancel[0m

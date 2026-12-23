@@ -66,7 +66,7 @@ var (
 	claudeFruitSingle = wantScreen{
 		kind: ScreenQuestion, question: QuestionSingle, relay: RelayAllowed,
 		text:      "Which fruit do you prefer?",
-		labels:    append(append([]string{}, fruitLabels...), "Type something.", "Chat about this"),
+		labels:    append(append([]string{}, fruitLabels...), claudeFreeTextLabel),
 		relayable: fruitLabels,
 		cursor:    1,
 	}
@@ -77,8 +77,9 @@ var (
 		relayable: fruitLabels,
 		cursor:    1,
 	}
-	mergeText   = "PR #123 をどうしますか（第 1 回。要約と詳細ファイルを確認のうえ）"
-	mergeLabels = []string{"マージ", "マージしない"}
+	claudeFreeTextLabel = "Type something else"
+	mergeText           = "PR #123 をどうしますか（第 1 回。要約と詳細ファイルを確認のうえ）"
+	mergeLabels         = []string{"マージ", "マージしない"}
 )
 
 // claudeScreenWants and openCodeScreenWants give the reading each screen
@@ -97,24 +98,58 @@ var claudeScreenWants = map[string]wantScreen{
 	"claude-question-single-cursor.ansi": withCursor(claudeFruitSingle, 3),
 	"claude-question-multi.ansi": {
 		kind: ScreenQuestion, question: QuestionMulti, relay: RelayBlockMulti,
-		text: "Which colors do you like?", tabs: []string{"Colors"},
-		labels: []string{"Red", "Green", "Blue", "[ ] Type something", "Chat about this"},
+		text:   "Which colors do you like?",
+		labels: []string{"Red", "Green", "Blue", "[ ] Type something else"},
 	},
 	"claude-question-tabs.ansi": {
 		kind: ScreenQuestion, question: QuestionTabs, relay: RelayBlockTabs,
 		text: "Which fruit?", tabs: []string{"Fruit", "Drink"},
-		labels: []string{"Apple", "Banana", "Type something.", "Chat about this"},
+		labels: []string{"Apple", "Banana", claudeFreeTextLabel},
 	},
 	"claude-question-tabs-second.ansi": {
 		kind: ScreenQuestion, question: QuestionTabs, relay: RelayBlockTabs,
 		text: "Which drink?", tabs: []string{"Fruit", "Drink"},
-		labels: []string{"Tea", "Juice", "Water", "Type something.", "Chat about this"},
+		labels: []string{"Tea", "Juice", "Water", claudeFreeTextLabel},
 	},
 	"claude-question-tabs-review.ansi": {
 		kind: ScreenQuestion, question: QuestionTabs, relay: RelayBlockTabs,
-		text:   "Review your answers\n ● Which fruit?\n   → Banana\n ● Which drink?\n   → Water\nReady to submit your answers?",
+		text:   "Fruit:  Banana\nDrink:  Water",
 		tabs:   []string{"Fruit", "Drink"},
 		labels: []string{"Submit answers", "Cancel"},
+	},
+	"claude-question-tabs-back.ansi": {
+		kind: ScreenQuestion, question: QuestionTabs, relay: RelayBlockTabs,
+		text: "Which fruit?", tabs: []string{"Fruit", "Drink"},
+		labels: []string{"Apple", "Banana ✔", claudeFreeTextLabel},
+	},
+	"claude-question-wrapped-text.ansi": {
+		kind: ScreenQuestion, question: QuestionSingle, relay: RelayAllowed,
+		text: "Which fruit do you prefer for the long afternoon picnic that we are planning to\n" +
+			"hold in the park next week, considering that it should be easy to carry, easy to\n" +
+			"share among several people, and not too messy to eat outdoors in warm weather?",
+		labels:    []string{"Apple", "Banana", claudeFreeTextLabel},
+		relayable: []string{"Apple", "Banana"},
+		cursor:    1,
+	},
+	"claude-question-wrapped-option.ansi": {
+		kind: ScreenQuestion, question: QuestionSingle, relay: RelayAllowed,
+		text:      "Which plan do you prefer?",
+		labels:    []string{wrappedOptionLabel, "Buy snacks", claudeFreeTextLabel},
+		relayable: []string{wrappedOptionLabel, "Buy snacks"},
+		cursor:    1,
+	},
+	"claude-question-no-description.ansi": {
+		kind: ScreenQuestion, question: QuestionSingle, relay: RelayAllowed,
+		text:      "Which fruit do you prefer?",
+		labels:    append(append([]string{}, fruitLabels...), claudeFreeTextLabel),
+		relayable: fruitLabels,
+		cursor:    1,
+	},
+	"claude-permission-current.ansi": {
+		kind: ScreenQuestion, question: QuestionPermission, relay: RelayBlockPermission,
+		text: "Bash command\nCreate the empty file /tmp/chief-sample-permission-check\n\n" + strings.Repeat("╌", 86) +
+			"\ntouch /tmp/chief-sample-permission-check\n" + strings.Repeat("╌", 86) + "\n\nDo you want to proceed?",
+		labels: []string{"Yes", "Yes, and always allow access to /tmp from this project", "Yes, and switch to auto mode · auto mode handles these prompts for you", "No"},
 	},
 	"claude-permission.ansi": {
 		kind: ScreenQuestion, question: QuestionPermission, relay: RelayBlockPermission,
@@ -158,7 +193,7 @@ var claudeScreenWants = map[string]wantScreen{
 	"claude-merge-question.ansi": {
 		kind: ScreenQuestion, question: QuestionSingle, relay: RelayAllowed, merge: true,
 		text:      mergeText,
-		labels:    append(append([]string{}, mergeLabels...), "Type something.", "Chat about this"),
+		labels:    append(append([]string{}, mergeLabels...), claudeFreeTextLabel),
 		relayable: mergeLabels,
 		cursor:    1,
 	},
@@ -209,6 +244,11 @@ var openCodeScreenWants = map[string]wantScreen{
 	},
 }
 
+// wrappedOptionLabel is the first line of the wrapped option name in
+// claude-question-wrapped-option.ansi; the rest of the name reads as its
+// description.
+const wrappedOptionLabel = "Bring a large basket of assorted seasonal fruit that everyone attending the"
+
 // withCursor returns want with the selection on option n.
 func withCursor(want wantScreen, n int) wantScreen {
 	want.cursor = n
@@ -251,7 +291,7 @@ func TestPickerQuestionRelayable(t *testing.T) {
 
 	claudeWant := claudeFruitSingle
 	claudeWant.text = text
-	claudeWant.labels = append(append([]string{}, pickerLabels...), "Type something.", "Chat about this")
+	claudeWant.labels = append(append([]string{}, pickerLabels...), claudeFreeTextLabel)
 	claudeWant.relayable = pickerLabels
 
 	openCodeWant := openCodeFruitSingle
@@ -396,35 +436,46 @@ func TestOpenCodeCursorSkipsQuestionText(t *testing.T) {
 	}
 }
 
-// TestClaudeCursorOnChat moves Claude Code's cursor mark from option 1 to the
-// chat option below the widget's rule: the cursor reads as that option.
-func TestClaudeCursorOnChat(t *testing.T) {
+// TestClaudeCursorOnFreeText moves Claude Code's cursor mark from option 1 to
+// the free-text option: a number a relay sends might then be typed as the
+// answer, so the screen matches no shape.
+func TestClaudeCursorOnFreeText(t *testing.T) {
 	t.Parallel()
 	base := plainSample(t, "claude-question-single.ansi")
 	if q := parseClaudeScreen(base).Question; q == nil || q.Cursor != 1 {
 		t.Fatalf("the plain sample reads as %+v, want the cursor on 1", q)
 	}
-	edits := [][2]string{{"❯ 1. Apple", "  1. Apple"}, {"  5. Chat about this", "❯ 5. Chat about this"}}
+	edits := [][2]string{{"❯ 1. Apple", "  1. Apple"}, {"    4. Type something else", "  ❯ 4. Type something else"}}
 	for _, e := range edits {
 		if strings.Count(base, e[0]) != 1 {
 			t.Fatalf("the sample does not hold %q once", e[0])
 		}
 		base = strings.Replace(base, e[0], e[1], 1)
 	}
-	got := parseClaudeScreen(base)
-	if got.Question == nil || got.Question.Kind != QuestionSingle || got.Question.Cursor != 5 {
-		t.Errorf("question = %+v, want a single-select question with the cursor on 5", got.Question)
+	if got := parseClaudeScreen(base); got.Kind != ScreenUnmatched {
+		t.Errorf("read as kind %v, question %+v", got.Kind, got.Question)
 	}
 }
 
 func TestParseScreenOptionDescriptions(t *testing.T) {
 	t.Parallel()
+	fruitDesc := []string{"A red fruit", "A yellow fruit", "A small red fruit", ""}
 	for _, c := range []struct {
 		name  string
 		parse func(string) Screen
+		want  []string
 	}{
-		{"claude-question-single.ansi", parseClaudeScreen},
-		{"opencode-question-single.ansi", parseOpenCodeScreen},
+		{"claude-question-single.ansi", parseClaudeScreen, fruitDesc},
+		{"opencode-question-single.ansi", parseOpenCodeScreen, fruitDesc},
+		// The rest of a wrapped name reads as the option's description.
+		{"claude-question-wrapped-option.ansi", parseClaudeScreen, []string{
+			"picnic can share together while sitting on the grass in the afternoon sun\n" +
+				"This choice needs a sturdy basket, a few knives, several napkins, and\n" +
+				"somebody who is willing to carry all of it from the station to the far side\n" +
+				"of the park and back again",
+			"Simple", "",
+		}},
+		{"claude-question-no-description.ansi", parseClaudeScreen, []string{"", "", "", ""}},
 	} {
 		got := c.parse(readScreenSample(t, c.name))
 		if got.Question == nil {
@@ -434,8 +485,8 @@ func TestParseScreenOptionDescriptions(t *testing.T) {
 		for _, o := range got.Question.Options {
 			desc = append(desc, o.Description)
 		}
-		if want := []string{"A red fruit", "A yellow fruit", "A small red fruit"}; !reflect.DeepEqual(desc[:3], want) {
-			t.Errorf("%s: descriptions = %q, want %q", c.name, desc, want)
+		if !reflect.DeepEqual(desc, c.want) {
+			t.Errorf("%s: descriptions = %q, want %q", c.name, desc, c.want)
 		}
 	}
 }
@@ -452,22 +503,33 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 		old, new string
 	}
 	const cq, oq = "claude-question-single.ansi", "opencode-question-single.ansi"
+	const wt, mq, tq = "claude-question-wrapped-text.ansi", "claude-question-multi.ansi", "claude-question-tabs.ansi"
 	cases := []mutation{
-		{"claude option number gap", parseClaudeScreen, cq, "  2. Banana", "  3. Banana"},
-		{"claude two cursors", parseClaudeScreen, cq, "  2. Banana", "❯ 2. Banana"},
-		{"claude no free-text option", parseClaudeScreen, cq, "  4. Type something.", "  4. Durian"},
-		{"claude unknown line in options", parseClaudeScreen, cq, "     A yellow fruit", "    A yellow fruit"},
-		{"claude no question text", parseClaudeScreen, cq, "Which fruit do you prefer?\r\n", ""},
-		{"claude no header", parseClaudeScreen, cq, " ☐ Fruit", "Fruit"},
-		{"claude unknown footer", parseClaudeScreen, cq, "Esc to cancel", "Esc to quit"},
-		{"claude chat number", parseClaudeScreen, cq, "  5. Chat about this", "  6. Chat about this"},
-		{"claude chat label", parseClaudeScreen, cq, "  5. Chat about this", "  5. Chat about that"},
-		{"claude multi-select with two tabs", parseClaudeScreen, "claude-question-multi.ansi", "☐ Colors  ✔ Submit", "☐ Colors  ☐ More  ✔ Submit"},
+		{"claude option number gap", parseClaudeScreen, cq, "    2. Banana", "    3. Banana"},
+		{"claude two cursors", parseClaudeScreen, cq, "    2. Banana", "  ❯ 2. Banana"},
+		{"claude no cursor", parseClaudeScreen, cq, "❯ 1. Apple", "  1. Apple"},
+		{"claude no free-text option", parseClaudeScreen, cq, "4. Type something else", "4. Durian"},
+		{"claude old free-text label", parseClaudeScreen, cq, "Type something else", "Type something."},
+		{"claude description under the free-text option", parseClaudeScreen, cq, "Type something else\r\n", "Type something else\r\n       more\r\n"},
+		{"claude unknown line in options", parseClaudeScreen, cq, "       A yellow fruit", "      A yellow fruit"},
+		{"claude no question text", parseClaudeScreen, cq, "  Which fruit do you prefer?\r\n", ""},
+		{"claude no header", parseClaudeScreen, cq, "  Ask · Fruit", "  Fruit"},
+		{"claude no blank line under the header", parseClaudeScreen, cq, "  Ask · Fruit\r\n\r\n", "  Ask · Fruit\r\n  extra\r\n"},
+		{"claude no blank line above the footer", parseClaudeScreen, cq, "\r\n\r\n  ↑/↓", "\r\n  extra\r\n  ↑/↓"},
+		{"claude unknown footer", parseClaudeScreen, cq, "esc to cancel", "esc to quit"},
+		{"claude bar before a one-line question", parseClaudeScreen, cq, "  Which fruit", "  │ Which fruit"},
+		{"claude two question lines without a bar", parseClaudeScreen, cq, "  Which fruit do you prefer?", "  Which fruit\r\n  do you prefer?"},
+		{"claude one line of a wrapped question without its bar", parseClaudeScreen, wt, "  │ hold in", "  hold in"},
+		{"claude multi-select with a tab header", parseClaudeScreen, mq, "  Ask · Colors", "  Ask  Colors   Fruit   Submit"},
+		{"claude multi-select without submit", parseClaudeScreen, mq, "       Submit", "       Send"},
+		{"claude tabbed question with a single header", parseClaudeScreen, tq, "  Ask  Fruit   Drink   Submit", "  Ask · Fruit"},
+		{"claude tabbed question with one tab", parseClaudeScreen, tq, "  Ask  Fruit   Drink   Submit", "  Ask  Fruit   Submit"},
+		{"claude tab bar without submit", parseClaudeScreen, tq, "   Submit", "   Send"},
+		{"claude review without cancel", parseClaudeScreen, "claude-question-tabs-review.ansi", "2. Cancel", "2. Stop"},
 		{"claude permission without proceed line", parseClaudeScreen, "claude-permission.ansi", " Do you want to proceed?", " Proceed?"},
 		{"claude permission with an unindented warning", parseClaudeScreen, "claude-permission-warning.ansi", " Contains brace", "Contains brace"},
 		{"claude permission with a wrapped label left of its column", parseClaudeScreen, "claude-permission-wrapped.ansi", "      /Users/user", "     /Users/user"},
 		{"claude permission with a wrapped label right of its column", parseClaudeScreen, "claude-permission-wrapped.ansi", "      /Users/user", "       /Users/user"},
-		{"claude tab bar without submit", parseClaudeScreen, "claude-question-tabs.ansi", "✔ Submit", "✔ Send"},
 		{"claude prompt with a line after the status line", parseClaudeScreen, "claude-idle.ansi", "auto mode on", "auto mode on\nunexpected"},
 		{"opencode option number gap", parseOpenCodeScreen, oq, "2. Banana", "3. Banana"},
 		{"opencode no free-text option", parseOpenCodeScreen, oq, "4. Type your own answer", "4. Durian"},
@@ -492,6 +554,34 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 			broken := strings.Replace(base, c.old, c.new, 1)
 			if got := c.parse(broken); got.Kind != ScreenUnmatched {
 				t.Errorf("broken screen read as kind %v", got.Kind)
+			}
+		})
+	}
+
+	// The question shapes of Claude Code 2.1.322, which are no longer read.
+	rule := strings.Repeat("─", 80)
+	old := map[string][]string{
+		"2.1.322 single": {
+			rule, " ☐ Fruit", "Which fruit?", "❯ 1. Apple", "     Red", "  2. Type something.", rule,
+			"  3. Chat about this", "", "Enter to select · ↑/↓ to navigate · Esc to cancel",
+		},
+		"2.1.322 multi-select": {
+			rule, "←  ☐ Colors  ✔ Submit  →", "Which colors?", "❯ 1. [ ] Red", "         Warm",
+			"  2. [ ] Type something", "     Submit", rule, "  3. Chat about this", "", "Enter to select · ↑/↓ to navigate · Esc to cancel",
+		},
+		"2.1.322 tabbed": {
+			rule, "←  ☐ Fruit  ☐ Drink  ✔ Submit  →", "Which fruit?", "❯ 1. Apple", "     Red", "  2. Type something.",
+			rule, "  3. Chat about this", "", "Enter to select · Tab/Arrow keys to navigate · Esc to cancel",
+		},
+		"2.1.322 review": {
+			rule, "←  ☒ Fruit  ☒ Drink  ✔ Submit  →", "Review your answers", "Ready to submit your answers?", "",
+			"❯ 1. Submit answers", "  2. Cancel",
+		},
+	}
+	for name, lines := range old {
+		t.Run(name, func(t *testing.T) {
+			if got := parseClaudeScreen(strings.Join(lines, "\r\n")); got.Kind != ScreenUnmatched {
+				t.Errorf("read as kind %v", got.Kind)
 			}
 		})
 	}
@@ -680,25 +770,56 @@ func TestQuestionShapesNotSampled(t *testing.T) {
 		t.Errorf("an option numbered 10 read as kind %v", got.Kind)
 	}
 
-	merge := plainSample(t, "claude-merge-question.ansi")
-	// Wrap the question line itself, the last place the text appears (the
-	// echoed prompt above it holds the same words).
-	cut := strings.LastIndex(merge, "要約と詳細ファイルを確認のうえ）")
-	if cut < 0 {
-		t.Fatal("the sample does not hold the merge question")
+	claude := plainSample(t, "claude-question-single.ansi")
+	claudeHead, claudeRest, ok1 := strings.Cut(claude, "  ❯ 1. Apple")
+	_, claudeTail, ok2 := strings.Cut(claudeRest, "4. Type something else")
+	if !ok1 || !ok2 {
+		t.Fatal("the sample does not hold its options")
 	}
-	wrapped := merge[:cut] + "要約と詳細\r\n" + merge[cut+len("要約と詳細"):]
+	claudeWith := func(n int) string {
+		var options strings.Builder
+		for k := 1; k <= n; k++ {
+			mark := "  "
+			if k == 1 {
+				mark = "❯ "
+			}
+			fmt.Fprintf(&options, "  %s%d. Option %d\r\n", mark, k, k)
+		}
+		fmt.Fprintf(&options, "    %d. Type something else", n+1)
+		return claudeHead + options.String() + claudeTail
+	}
+	if got := parseClaudeScreen(claudeWith(8)); got.Kind != ScreenQuestion {
+		t.Fatalf("options numbered up to 9 read as kind %v", got.Kind)
+	}
+	if got := parseClaudeScreen(claudeWith(9)); got.Kind != ScreenUnmatched {
+		t.Errorf("an option numbered 10 read as kind %v", got.Kind)
+	}
+
+	merge := plainSample(t, "claude-merge-question.ansi")
 	if got := parseClaudeScreen(merge); got.Question == nil || !got.Question.Merge {
 		t.Fatal("the sample does not hold the merge question")
 	}
-	if got := parseClaudeScreen(wrapped); got.Kind != ScreenUnmatched {
-		t.Errorf("a merge question wrapped inside a word read as kind %v", got.Kind)
+	// The question line, which the echoed prompt above it also holds.
+	line := "  " + mergeText
+	if strings.Count(merge, "\r\n"+line+"\r\n") != 1 {
+		t.Fatalf("the sample does not hold the line %q once", line)
 	}
-	// A terminal also wraps at a blank, which the reader then drops.
-	atSpace := strings.LastIndex(merge, "（第 1 回")
-	wrappedAtSpace := merge[:atSpace] + "（第\r\n   1 回" + merge[atSpace+len("（第 1 回"):]
-	if got := parseClaudeScreen(wrappedAtSpace); got.Kind != ScreenUnmatched {
-		t.Errorf("a merge question wrapped at a blank read as kind %v", got.Kind)
+	head, tail, ok := strings.Cut(mergeText, "要約と詳細")
+	if !ok {
+		t.Fatal("the merge question does not hold the text to wrap at")
+	}
+	for name, lines := range map[string]string{
+		// Wrapped inside a word, and at a blank, which the terminal drops.
+		"inside a word":         "  │ " + head + "要約と詳細\r\n  │ " + tail,
+		"at a blank":            "  │ " + strings.Replace(mergeText, "（第 1 回", "（第\r\n  │ 1 回", 1),
+		"followed by more text": "  │ " + mergeText + "\r\n  │ 補足の説明",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wrapped := strings.Replace(merge, "\r\n"+line+"\r\n", "\r\n"+lines+"\r\n", 1)
+			if got := parseClaudeScreen(wrapped); got.Kind != ScreenUnmatched {
+				t.Errorf("read as kind %v", got.Kind)
+			}
+		})
 	}
 }
 

@@ -103,7 +103,9 @@ var screenRows = map[string]map[string][]string{
 	"question shapes": {
 		"claude": {
 			"claude-question-single.ansi", "claude-question-single-cursor.ansi", "claude-question-multi.ansi",
-			"claude-question-tabs.ansi", "claude-question-tabs-second.ansi", "claude-question-tabs-review.ansi", "claude-permission.ansi", "claude-permission-warning.ansi", "claude-permission-wrapped.ansi",
+			"claude-question-tabs.ansi", "claude-question-tabs-second.ansi", "claude-question-tabs-review.ansi", "claude-question-tabs-back.ansi",
+			"claude-question-wrapped-text.ansi", "claude-question-wrapped-option.ansi", "claude-question-no-description.ansi",
+			"claude-permission-current.ansi", "claude-permission.ansi", "claude-permission-warning.ansi", "claude-permission-wrapped.ansi",
 		},
 		"opencode": {
 			"opencode-question-single.ansi", "opencode-question-single-cursor.ansi", "opencode-question-multi.ansi",
