@@ -63,6 +63,10 @@
 -   **(b) の確かめの時期:** ステップ 1-1 の (b) を、PR-6 の最初（ステップ 5-4）に移した。PR-6 は、[#1477](https://github.com/isseis/yt2column/issues/1477) の修正が `main` に入り、人が `chief` を入れ直した後に始める。
     -   理由、採らなかった案、失うもの: 設計の「実装の際に決めたこと（2026-12-23）」に書いた。
     -   ADR: なし。確かめの時期はタスクの中で閉じるためである。
+-   **端末のパッケージの細部（人に尋ねていない。PR のレビューで確かめる）:**
+    -   キーを読む間は、設計 3.3 の設定に加えて `IEXTEN` も切る。macOS では、残すと Ctrl-O で出力が捨てられ、Ctrl-V が次のキーを隠すためである。
+    -   Linux で対応するのは amd64 と arm64 だけとし、ほかでは `ErrUnsupported` を返す。端末の設定の番号が CPU の種類によって違い、CI と設計の確かめがこの 2 つだけのためである。
+    -   ADR: なし。タスクの中で閉じるためである。
 
 ### 1.4. 既存コード調査結果
 
@@ -117,7 +121,7 @@
 -   [x] PR-1 の `/runplan` の最初に、設計 3.10 の (a)、(c)、(d) を確かめる。(b) はステップ 5-4 で確かめる（1.3）。pane への入力と pane を閉じる操作は人が行い、実装する者は手順を示して、`herdr agent list` などの読み取りと transcript の読み取りだけを行う。
 -   [x] (c) の 2 つの送信は、作業をしていない試しの pane へ人が送る。
 -   [x] 結果（日付、Herdr と Claude Code の版、見えた値、当たったか外れたか）を記録に書く。(d) は、最初のシグナルから強制終了までの時間を測り、後始末の上限の 10 秒（設計 3.7）以上あれば当たりとする。問いの文や会話の中身は書かない。
--   [x] 1 つでも外れたら、コードを書かずに止めて人に報告する。(a)〜(c) は設計に、(d) は要件に戻る。
+-   [x] 1 つでも外れたら、コードを書かずに止めて人に報告する。(a) と (c) は設計に、(d) は要件に戻る。
 -   **完了の条件:** (a) と (c) が設計の前提どおりだったことが記録にある。(d) は外れたので、結果と、改めた扱い（1.3）が記録にある。
 
 ### フェーズ 2: 端末のパッケージ
@@ -228,6 +232,7 @@
 
 -   **変えるファイル:** `internal/chief/staff_view_input.go`・`staff_view_input_test.go`、`staff_view.go`
 -   [ ] 描き直しの繰り返し（代替画面、1 秒ごと、1 回の書き込み）と、終わりの表示を作る。時計と書き込み先は渡せるようにする。
+-   [ ] キーの読み取りの繰り返しは、`ReadKeys` が待たずに 0 か失敗を返しても、CPU を使い続けないように間を置く。端末が切れた後と、背面での読み取りでは、すぐに戻るためである。
 -   [ ] 設計 3.9 の「答えの入力」のとおり、キーの解釈と、答えを受け付ける条件を作る。
 -   [ ] 次の入力を確かめる: 問いの前の入力、まとめて貼り付けた番号と改行、矢印キー、Ctrl-D、`1,3`、選択肢にない番号、自由に書く選択肢の番号、問いの入れ替わり、同じ問いの描き直し、答えを受け付けない間の入力。
 -   [ ] 終わったとき、止まったとき、拒んだとき、失敗したときのそれぞれで、`finish` が代替画面を閉じた後に、最後の一覧、理由、対処、記録の扱いを普通の出力に残すことを確かめる。
@@ -341,15 +346,14 @@
 
 #### ステップ 5-4：起動できる者の確かめ
 
+-   **変えるファイル:** `internal/chief/staff_ancestry.go`・`staff_ancestry_test.go`、`records.go`（`Env`）、`staff_text.go`・`staff_text_test.go`、`construction_test.go`、本書（7 章の「外部の振る舞いの記録」）
 -   [ ] PR-6 の `/runplan` の最初に、コードを書く前に、設計 3.10 の (b) を確かめて「外部の振る舞いの記録」に書く。#1477 の修正が `main` に入っていないか、人が `chief` を入れ直していなければ、始めずに止める。外れたら、止めて人に報告し、設計に戻る。
-
--   **変えるファイル:** `internal/chief/staff_ancestry.go`・`staff_ancestry_test.go`、`records.go`（`Env`）、`staff_text.go`・`staff_text_test.go`、`construction_test.go`
 -   [ ] 設計 3.2 の 4 つの条件を見る関数を、今の 3 つの確かめの隣に足す。`staffCaller` には workspace の項目を足し、`guardedTypes` の作り手にこの関数を加える。今の 3 つの確かめと項目は、ステップ 5-10 で消すまで変えない。
 -   [ ] `Env` にツール自身のプロセス ID を足す。
 -   [ ] 拒む種類（エージェントのいる pane、前面でないこと）と、その文を足す。
 -   [ ] 条件ごとに、その条件だけが成り立たない入力で拒むことを確かめる。宣言のないエージェントの子、同じグループの子、疑似端末を挟んだ子、ほかの workspace、読めない値を含める。
 -   [ ] 送る直前の確かめが、1 回の読み取りの失敗でも通らないことを確かめる。
--   **完了の条件:** `staff_ancestry_test.go` の、今の 3 つの確かめに関わるテスト（`TestIdentifyStaffCaller`・`TestStaffNextRefusesOtherPane`・`TestCheckStaffReleaseCaller`・`TestAncestryUnreadable`・`TestHerdrReadRefusalMark`・`TestAncestryRefusalNames`）が見ている拒否の条件のそれぞれに、対応する新しいテストか、その条件がなくなる理由がある。対応を PR の説明に書く。
+-   **完了の条件:** 設計 3.10 の (b) が当たりだったことが記録にある。`staff_ancestry_test.go` の、今の 3 つの確かめに関わるテスト（`TestIdentifyStaffCaller`・`TestStaffNextRefusesOtherPane`・`TestCheckStaffReleaseCaller`・`TestAncestryUnreadable`・`TestHerdrReadRefusalMark`・`TestAncestryRefusalNames`）が見ている拒否の条件のそれぞれに、対応する新しいテストか、その条件がなくなる理由がある。対応を PR の説明に書く。
 
 #### ステップ 5-5：送信の途中で止める口
 
@@ -377,7 +381,7 @@
 
 **推奨タイトル**: `feat(0171): 起動できる者の新しい確かめと、staff の中継の部品を足す`
 
-**レビュー観点**: エージェントの子から呼ばれたときに通る組み合わせが残っていないこと / 途中で止めたときに、同じ入力をもう一度送る経路がないこと / chief の送信の動きが変わっていないこと
+**レビュー観点**: 外部の振る舞いの (b) の記録があること / エージェントの子から呼ばれたときに通る組み合わせが残っていないこと / 途中で止めたときに、同じ入力をもう一度送る経路がないこと / chief の送信の動きが変わっていないこと
 
 **実装モデル要件**: high
 
@@ -785,7 +789,7 @@ Diff record (AC-54):
 | 項目 | 日付と版 | 見えたこと | 結果 |
 |---|---|---|---|
 | (a) シェルの pane の問いの写し | 2026-12-23。Herdr 0.9.1、macOS | シェルの pane に `claude-merge-question.ansi` と `opencode-question-single.ansi` を 1 つずつ表示し、それぞれ 15 秒後に `herdr agent list` を読んだ。どちらでも、その pane は一覧になかった | 当たり |
-| (b) 中継した答えの transcript の形 | 2026-12-23。Herdr 0.9.1、macOS、Claude Code 2.1.355 | chief の中継では確かめられていない。`/chief` を別の workspace で動かしても、Claude Code 2.1.356 の問いの画面が、chief の読める形（2.1.322 のサンプル）と違い、「どの形にも合わない」と読まれたためである。見出し、字下げ、自由に書く選択肢の名前、末尾の案内が違い、「Chat about this」がない。(c) で人が `herdr agent send-keys` で送った番号のキーの答えは、`toolUseResult` の項目、空の `annotations`、選択肢と一致する答え、`origin` がないこと、`permissionDecision` がサンプルと同じだった。行の項目には、サンプルにない `serverClassifierContext` と `toolResultParts` が加わっていた | 未確認（chief の中継）。#1477 の修正の後、ステップ 5-4 で確かめる |
+| (b) 中継した答えの transcript の形 | 2026-12-23。Herdr 0.9.1、macOS、Claude Code 2.1.355（番号のキーの答え）と 2.1.356（問いの画面） | chief の中継では確かめられていない。`/chief` を別の workspace で動かしても、Claude Code 2.1.356 の問いの画面が、chief の読める形（2.1.322 のサンプル）と違い、「どの形にも合わない」と読まれたためである。見出し、字下げ、自由に書く選択肢の名前、末尾の案内が違い、「Chat about this」がない。(c) で人が `herdr agent send-keys` で送った番号のキーの答えは、`toolUseResult` の項目、空の `annotations`、選択肢と一致する答え、`origin` がないこと、`permissionDecision` がサンプルと同じだった。行の項目には、サンプルにない `serverClassifierContext` と `toolResultParts` が加わっていた | 未確認（chief の中継）。#1477 の修正の後、ステップ 5-4 で確かめる |
 | (c) 背面のグループの `herdr` | 2026-12-23。Herdr 0.9.1、macOS | `herdr agent list`、`agent prompt`、`agent send-keys` を、zsh の背面のジョブとして標準入力を端末から切り離して動かした。3 つとも止まらずに終了コード 0 で終わり、試しの pane に問いが出て、番号の選択肢が選ばれた | 当たり |
 | (d) pane を閉じたときの後始末の時間 | 2026-12-23。Herdr 0.9.1、macOS | 最初の `SIGHUP` を 0 秒として、6 ミリ秒までに `SIGHUP` が計 3 回、0.26 秒に `SIGTERM` が届いた。0.1 秒ごとの書き込みは 0.44 秒が最後で、自分で終わった記録はなく、プロセスは残っていなかった。0.5 秒ほどで強制終了されたと読める。1 回だけの測定である | 外れ（必要なのは 10 秒以上）。AC-14 を改めた（1.3） |
 

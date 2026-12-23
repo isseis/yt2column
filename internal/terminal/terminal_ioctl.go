@@ -52,8 +52,8 @@ func writeSettings(fd uintptr, s settings) error {
 // keySettings derives the single-key settings from saved.
 //   - ICANON and ECHO off: keys arrive without a line end and are not shown.
 //   - IXON off: Ctrl-S arrives as a key instead of stopping the output.
-//   - IEXTEN off: on macOS it lets Ctrl-O discard the output, and on both
-//     systems it lets Ctrl-V hide the next key, a Ctrl-C included.
+//   - IEXTEN off: on macOS it lets Ctrl-O discard the output, and Ctrl-V hide
+//     the next key, a Ctrl-C included.
 //   - ISIG stays, so Ctrl-C, Ctrl-Z, and Ctrl-\ still send their signals.
 //   - VMIN 0 with VTIME: a read returns when keys arrive or the time is up.
 func keySettings(saved settings) settings {

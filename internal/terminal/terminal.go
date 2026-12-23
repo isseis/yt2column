@@ -11,7 +11,7 @@ import (
 )
 
 // ErrNotTerminal means that a file passed in is not a terminal.
-// ErrUnsupported means that terminals cannot be handled on this OS.
+// ErrUnsupported means that terminals cannot be handled on this OS or CPU.
 var (
 	ErrNotTerminal = errors.New("not a terminal")
 	ErrUnsupported = errors.New("terminal control is not supported on this system")
@@ -48,7 +48,8 @@ func Open(in, out *os.File) (*Terminal, error) {
 // without echoing it to the screen. It also turns off the setting by which
 // Ctrl-S stops the output, and resumes output that was stopped. Input that
 // arrived before the switch is discarded. Ctrl-C, Ctrl-Z, and Ctrl-\ still
-// send their signals. It may be called again after Restore.
+// send their signals. It may be called again after Restore. After an error the
+// settings may already have changed, so call Restore then too.
 //
 // Contract: call it and Restore only in the terminal's foreground process
 // group. In a background group the OS stops the process with SIGTTOU.
@@ -68,6 +69,9 @@ func (t *Terminal) EnterKeyMode() error {
 // ReadKeys reads the input that has arrived. With no input it returns 0 after a
 // short time. No terminal read is left pending between calls. Call it only
 // between EnterKeyMode and Restore: under other settings it waits for a line.
+//
+// Contract: a caller that reads in a loop paces it. Once the terminal is gone,
+// or in a background process group, 0 or an error comes back at once.
 func (t *Terminal) ReadKeys(p []byte) (int, error) {
 	n, err := readInput(t.in.Fd(), p)
 	if err != nil {

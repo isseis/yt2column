@@ -78,7 +78,7 @@ func readKeys(t *testing.T, term *terminal.Terminal, want int) string {
 	return got.String()
 }
 
-func TestOpenRefusesWhatIsNotATerminal(t *testing.T) {
+func TestOpenRefusesNonTerminal(t *testing.T) {
 	pty := terminaltestutil.OpenPTY(t)
 	file, err := os.Create(filepath.Join(t.TempDir(), "file"))
 	if err != nil {
@@ -152,8 +152,13 @@ func TestReadKeysReturnsWithoutInput(t *testing.T) {
 	_, term := open(t)
 	enterKeyMode(t, term)
 	within(t, "ReadKeys", func() {
+		start := time.Now()
 		if n, err := term.ReadKeys(make([]byte, 1)); n != 0 || err != nil {
 			t.Errorf("ReadKeys = %d, %v, want 0, nil", n, err)
+		}
+		// A read that does not wait would make the caller's loop busy.
+		if waited := time.Since(start); waited < 50*time.Millisecond {
+			t.Errorf("ReadKeys returned after %v, want a short wait", waited)
 		}
 	})
 }

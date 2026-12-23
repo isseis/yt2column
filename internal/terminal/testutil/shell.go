@@ -188,6 +188,9 @@ func runShell() int {
 	commands := bufio.NewScanner(os.NewFile(shellCommands, "commands"))
 	events := os.NewFile(shellEvents, "events")
 
+	// A caught signal is the default again in the program, while an ignored
+	// one, which the test run may have inherited, would stay ignored.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTSTP)
 	program, err := startProgram()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "shell:", err)
