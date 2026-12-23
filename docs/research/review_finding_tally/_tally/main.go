@@ -63,7 +63,8 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // the collection the rule stopped at
-	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found; ErrOutInWorktree, ErrOutWrite: the flag of the directory
+	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
+	Flag       string // the flag of run that gave the file or directory at fault
 	File       string // the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // the offending row numbers of a table file
 }
@@ -74,7 +75,7 @@ func (e *StopError) Error() string {
 	if e.PR != 0 {
 		parts = append(parts, "pr "+strconv.Itoa(e.PR))
 	}
-	for _, s := range []string{e.Collection, e.Cause} {
+	for _, s := range []string{e.Collection, e.Flag, e.Cause} {
 		if s != "" {
 			parts = append(parts, s)
 		}
@@ -252,10 +253,10 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 			return err
 		}
 		in := inputs{Record: s.Record, Code: code}
-		if in.Judgments, err = fileDigest(*judgments); err != nil {
+		if in.Judgments, err = fileDigest("--judgments", *judgments); err != nil {
 			return err
 		}
-		if in.Leaks, err = fileDigest(*leaks); err != nil {
+		if in.Leaks, err = fileDigest("--leaks", *leaks); err != nil {
 			return err
 		}
 		if in.ContextCommit, err = git.resolveCommit(ctx, *contextCommit); err != nil {

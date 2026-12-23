@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-20 |
-| Review date | 2026-12-22 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 決定の変更で draft に戻した：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした |
 
 ## 1. 設計の全体像 (Design Overview)
 
@@ -430,7 +430,7 @@ type FindingID string
 
 ### 3.4. 出力の形
 
-`run` は、コミットする結果と作業の一覧を、別のディレクトリに書く。どちらも、まだないか、空か、`run` が書くファイル（下の表の名前）と `run` の一時ファイル（名前が決まった接頭辞 `.tally-tmp-` で始まるふつうのファイル）だけを持つディレクトリを指定する。ほかのファイルやディレクトリがあれば止まる。前に止まった `run` が残した一時ファイルは、書き始める前に消す。前の結果は、新しい結果をすべて書いた後に置き換える。書くファイルは件数・番号・識別子・パス・記録の行の欄の値・表の決まった値と、入力を識別する値（リポジトリの名前、時刻、ファイルの中身から計算したダイジェスト）だけを持つ（AC-35）。見出しと決まった語は ASCII の英語にする（1.3 節）。
+`run` は、コミットする結果と作業の一覧を、別のディレクトリに書く。どちらも、まだないか、空か、`run` が書くファイル（下の表の名前）と `run` の一時ファイル（名前が決まった接頭辞 `.tally-tmp-` で始まるふつうのファイル）だけを持つディレクトリを指定する。ほかのファイルやディレクトリがあれば止まる。2 つのディレクトリが同じか、一方が他方の中にあるときも止まる。作業の一覧が結果と一緒にコミットされるのを防ぎ、次の `run` が、中にあるディレクトリを「ほかのディレクトリ」として拒むのを避けるためである。前に止まった `run` が残した一時ファイルは、書き始める前に消す。前の結果は、新しい結果をすべて書いた後に置き換える。書くファイルは件数・番号・識別子・パス・記録の行の欄の値・表の決まった値と、入力を識別する値（リポジトリの名前、時刻、ファイルの中身から計算したダイジェスト）だけを持つ（AC-35）。見出しと決まった語は ASCII の英語にする（1.3 節）。
 
 | ディレクトリ | ファイル | 中身 |
 |---|---|---|
@@ -884,7 +884,8 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // AC-03: the collection whose count differs
-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found; ErrOutInWorktree, ErrOutWrite: the flag of the directory
+	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
+	Flag       string // the flag of run that gave the file or directory at fault
 	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // AC-22, AC-29: the offending row numbers
 }
@@ -894,7 +895,7 @@ type StopError struct {
 
 -   **終了コード:** 成功は `0`、止まったときは `1`、使い方の誤り（フラグ）は `2` とする。
 -   **示す文:** `tally: <規則>`、`pr <番号>`、集まりの名前、止まった理由の名前、表のファイルと行番号、作業ツリーのパス、保存先と結果のファイルの名前、`run` が読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパス、原因の `run` のフラグの名前だけを出す。材料の本文、`gh` の標準エラー、GraphQL のエラーの `message` は出さない（要件 4.2）。`git` の失敗は、呼んだサブコマンドの名前と終了コードだけを出す。
--   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消す。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
+-   **止まる前の後始末:** `fetch` は書きかけの一時ファイルを消し、`fetch.json` を書かない。`run` は書きかけの一時ファイルを消し、自分が作った `--out` と `--work` のディレクトリが空なら消す。前からあったディレクトリと、中身のあるディレクトリは消さない。空のディレクトリを残すと、それを中に持つディレクトリを次の `run` が拒むからである（3.4 節）。名前を変える途中で止まったときは、前の結果と新しい結果が混ざりうるので、そのことを示す（3.4 節）。
 
 ## 6. テスト戦略 (Test Strategy)
 
@@ -1054,3 +1055,4 @@ PR の分け方は実装計画書で決める。
 - 2026-12-22 承認（isseis、#1460）
 - 2026-12-23 セッション中の再承認：`CodeRabbit local review:` の行で、始めの語が対応の結果の語なら次の語を場所の語とし、前後の括弧と句読点を除く（isseis、#未記入）
 - 2026-12-23 セッション中の再承認：`run` が止まるときに示す値に、読み書きに失敗したか受け入れないファイルとディレクトリのパスと、原因のフラグの名前を足す（isseis、#未記入）
+- 2026-12-23 draft への戻し：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした（#1466）

@@ -192,10 +192,12 @@ func TestRunOutputDir(t *testing.T) {
 	}
 	first := f.results()
 	leftover := []string{filepath.Join(f.out, tempPrefix+"1"), filepath.Join(f.work, tempPrefix+"2")}
-	stops := func(name string, rule error) {
+	stops := func(name string, rule error, flag, file string) {
 		t.Helper()
-		if r := f.run(f.repo); r.code != exitStop || !errors.Is(r.err, rule) {
-			t.Errorf("%s: exit %d, %v, want %v", name, r.code, r.err, rule)
+		r := f.run(f.repo)
+		stop, ok := errors.AsType[*StopError](r.err)
+		if r.code != exitStop || !ok || stop.Rule != rule || stop.Flag != flag || stop.File != file {
+			t.Errorf("%s: exit %d, %v, want %v of %s %q", name, r.code, r.err, rule, flag, file)
 		}
 	}
 
@@ -206,11 +208,11 @@ func TestRunOutputDir(t *testing.T) {
 	}
 	state := f.results()
 	names := func() []string { return slices.Concat(fileNames(t, f.out), fileNames(t, f.work)) }
-	for _, dir := range []string{f.out, f.work} {
+	for flag, dir := range map[string]string{"--out": f.out, "--work": f.work} {
 		for _, name := range []string{"notes.md", "candidates"} {
 			f.write(filepath.Join(dir, name), "")
 			before := names()
-			stops(name+" in "+filepath.Base(dir), ErrOutNotEmpty)
+			stops(name+" in "+filepath.Base(dir), ErrOutNotEmpty, flag, dir)
 			if after := names(); !slices.Equal(after, before) || f.results() != state {
 				t.Errorf("a stopped run changed the files from %q to %q", before, after)
 			}
@@ -224,7 +226,7 @@ func TestRunOutputDir(t *testing.T) {
 	if err := errors.Join(os.Rename(perPR, aside), os.Mkdir(perPR, 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	stops("a directory named "+perPRFile, ErrOutNotEmpty)
+	stops("a directory named "+perPRFile, ErrOutNotEmpty, "--out", f.out)
 	if err := errors.Join(os.Remove(perPR), os.Rename(aside, perPR)); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +234,7 @@ func TestRunOutputDir(t *testing.T) {
 	for _, inside := range []string{f.repo, linked} {
 		f.work = filepath.Join(inside, "work")
 		r := f.run(f.repo)
-		if stop, ok := errors.AsType[*StopError](r.err); !ok || stop.Rule != ErrOutInWorktree || stop.Cause != "--work" {
+		if stop, ok := errors.AsType[*StopError](r.err); !ok || stop.Rule != ErrOutInWorktree || stop.Flag != "--work" {
 			t.Errorf("work in %s: %v", inside, r.err)
 		}
 		if _, err := os.Lstat(f.work); !os.IsNotExist(err) {
@@ -253,19 +255,19 @@ func TestRunOutputDir(t *testing.T) {
 		}
 	}
 	failAt(stepTemp, unreadableFile) // the last one written
-	stops("writing a temporary file", ErrOutWrite)
+	stops("writing a temporary file", ErrOutWrite, "--work", filepath.Join(f.work, unreadableFile))
 	if want := []string{perPRFile, summaryFile, unreadableFile}; !slices.Equal(names(), want) || f.results() != first {
 		t.Errorf("a run that failed before the renames left %q:\n%s", names(), f.results())
 	}
 	failAt(stepRename, summaryFile) // the first one renamed
 	r := f.run(f.repo)
-	if stop, ok := errors.AsType[*StopError](r.err); !ok || stop.Rule != ErrOutWrite || stop.Cause != "" || f.results() != first {
+	if stop, ok := errors.AsType[*StopError](r.err); !ok || stop.Rule != ErrOutWrite || stop.Cause != "" || stop.Flag != "--out" || stop.File != filepath.Join(f.out, summaryFile) || f.results() != first {
 		t.Errorf("a failed first rename: %v:\n%s", r.err, f.results())
 	}
 	failAt(stepRename, unreadableFile)
 	r = f.run(f.repo)
 	stop, ok := errors.AsType[*StopError](r.err)
-	if !ok || stop.Rule != ErrOutWrite || stop.Cause == "" || len(names()) != 3 {
+	if !ok || stop.Rule != ErrOutWrite || stop.Cause == "" || stop.Flag != "--work" || len(names()) != 3 {
 		t.Errorf("a failed rename: %v, files %q", r.err, names())
 	}
 	f.beforeWrite = nil
@@ -281,18 +283,25 @@ func TestRunOutputDir(t *testing.T) {
 	in := filepath.Join(both, "in")
 	for _, dirs := range [][2]string{{both, link}, {both, in}, {in, both}, {in, in}, {in, filepath.Join(in, "in")}} {
 		f.out, f.work = dirs[0], dirs[1]
-		stops("out "+f.out+" and work "+f.work, ErrOutWrite)
+		stops("out "+f.out+" and work "+f.work, ErrOutWrite, "", f.work)
 		if left, err := os.ReadDir(both); err != nil || len(left) != 0 {
 			t.Errorf("out %s and work %s: a stopped run left %v, %v", f.out, f.work, left, err)
 		}
 	}
 	// The second directory cannot be created: its parent does not exist.
 	f.out, f.work = in, filepath.Join(both, "missing", "work")
-	stops("a work directory without a parent", ErrOutWrite)
+	stops("a work directory without a parent", ErrOutWrite, "--work", f.work)
 	if left, err := os.ReadDir(both); err != nil || len(left) != 0 {
 		t.Errorf("a run stopped by its second directory left %v, %v", left, err)
 	}
 	f.out, f.work = out, work
+
+	for flag, path := range map[string]*string{"--judgments": &f.judgments, "--leaks": &f.leaks} {
+		given := *path
+		*path = filepath.Join(both, "missing.md")
+		stops("no file for "+flag, ErrInputRead, flag, *path)
+		*path = given
+	}
 
 	// The results are committed, so their directory is in a work tree.
 	t.Chdir(f.repo)

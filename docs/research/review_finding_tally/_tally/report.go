@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,11 +34,11 @@ type inputs struct {
 	Leaks         string // SHA-256 of the leak table
 }
 
-// fileDigest returns the SHA-256 of a file's content.
-func fileDigest(path string) (string, error) {
+// fileDigest returns the SHA-256 of the content of the file flag gave.
+func fileDigest(flag, path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", &StopError{Rule: ErrInputRead, File: path}
+		return "", &StopError{Rule: ErrInputRead, Flag: flag, File: path}
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), nil
@@ -538,7 +539,7 @@ func writeResults(ctx context.Context, git gitClient, before func(writeStep, str
 	}
 	for _, d := range dirs {
 		if err := d.writeTemps(files, before); err != nil {
-			return err
+			return d.named(err)
 		}
 	}
 	renamed := false
@@ -546,11 +547,11 @@ func writeResults(ctx context.Context, git gitClient, before func(writeStep, str
 		for i, f := range d.pending {
 			if before(stepRename, f.name) != nil || d.root.Rename(f.temp, f.name) != nil {
 				d.pending = d.pending[i:]
-				stop := &StopError{Rule: ErrOutWrite, File: f.name}
+				stop := &StopError{Rule: ErrOutWrite, File: d.file(f.name)}
 				if renamed {
 					stop.Cause = "old and new results are mixed; run again"
 				}
-				return stop
+				return d.named(stop)
 			}
 			renamed = true
 		}
@@ -569,15 +570,25 @@ type resultDir struct {
 	pending []pendingFile
 }
 
-// named adds the flag that gave the directory to a stop that has no cause.
+// named adds the flag that gave the directory to a stop, and the directory to
+// one that names no file.
 func (d *resultDir) named(err error) error {
-	if stop, ok := errors.AsType[*StopError](err); ok && stop.Cause == "" {
-		stop.Cause = "--out"
+	if stop, ok := errors.AsType[*StopError](err); ok {
+		stop.Flag = "--out"
 		if d.work {
-			stop.Cause = "--work"
+			stop.Flag = "--work"
+		}
+		if stop.File == "" {
+			stop.File = d.path
 		}
 	}
 	return err
+}
+
+// file returns the path of a file in the directory. It does not use
+// filepath.Join, for the reason absolute gives.
+func (d *resultDir) file(name string) string {
+	return d.path + string(filepath.Separator) + name
 }
 
 // checkSeparate stops when one of two directories is the other or inside it,
@@ -586,7 +597,7 @@ func checkSeparate(a, b string) error {
 	for _, pair := range [][2]string{{a, b}, {b, a}} {
 		outer, err := statWorktrees(pair[:1])
 		if err != nil || checkOutside(pair[1], outer) != nil {
-			return &StopError{Rule: ErrOutWrite, Cause: "--out and --work must be separate directories"}
+			return &StopError{Rule: ErrOutWrite, Cause: "--out and --work must be separate directories", File: b}
 		}
 	}
 	return nil
@@ -652,11 +663,11 @@ func (d *resultDir) writeTemps(files []resultFile, before func(writeStep, string
 			continue
 		}
 		if before(stepTemp, f.name) != nil {
-			return &StopError{Rule: ErrOutWrite, File: f.name}
+			return &StopError{Rule: ErrOutWrite, File: d.file(f.name)}
 		}
 		temp, err := writeTemp(d.root, []byte(f.content))
 		if err != nil {
-			return &StopError{Rule: ErrOutWrite, File: f.name}
+			return &StopError{Rule: ErrOutWrite, File: d.file(f.name)}
 		}
 		d.pending = append(d.pending, pendingFile{name: f.name, temp: temp})
 	}
