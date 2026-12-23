@@ -673,7 +673,7 @@ type staffAnswer struct {
 
 CI の表示は `ghci` の結果から次のように決める。`passed` は成功、`failed` は失敗、`pending` で評価したスイートが 0 個なら「チェックなし」、ほかの `pending` は実行中、`unreadable` は不明とする。`ghci` は、チェックがないことを `pending` とスイートの数 0 で返す（`internal/ghci/ghci.go:916-923`）。
 
-要件 4.2 節の CI の値の境界のうち、大きさの上限と使わない項目の扱いは、`ghci` の今の確かめで満たす。値の確かめは足りない。`ghci` は、`COMPLETED` でない `status` をすべて `pending`、`SUCCESS` と `SKIPPED` でない `conclusion` をすべて `failed` とするので、知らない値も実行中か失敗になる。そこで `ghci.Result` に、GitHub が定めた値にない `status` か `conclusion` があったことを示す項目を足し、staff はそのとき「不明」と示す。定めた値は、[GitHub の GraphQL の参照文書](https://docs.github.com/en/graphql/reference/checks)の `CheckStatusState`（`COMPLETED`・`IN_PROGRESS`・`PENDING`・`QUEUED`・`REQUESTED`・`WAITING`）と `CheckConclusionState`（`ACTION_REQUIRED`・`CANCELLED`・`FAILURE`・`NEUTRAL`・`SKIPPED`・`STALE`・`STARTUP_FAILURE`・`SUCCESS`・`TIMED_OUT`）である。`State` の決め方は変えないので、`mergepr` と `fixprguard` の判定は変わらない。
+要件 4.2 節の CI の値の境界のうち、大きさの上限と使わない項目の扱いは、`ghci` の今の確かめで満たす。値の確かめは足りない。`ghci` は、`COMPLETED` でない `status` をすべて `pending`、`SUCCESS` と `SKIPPED` でない `conclusion` をすべて `failed` とするので、知らない値も実行中か失敗になる。そこで `ghci.Result` に、GitHub が定めた値にない `status` か `conclusion` があったことを示す項目を足し、staff はそのとき「不明」と示す。`COMPLETED` でないチェックの `conclusion` が `null` なのは、結果がまだないだけなので、知らない値に数えない（`COMPLETED` なのに `null` なら、`ghci` は今も `unreadable` とする）。定めた値は、[GitHub の GraphQL の参照文書](https://docs.github.com/en/graphql/reference/checks)の `CheckStatusState`（`COMPLETED`・`IN_PROGRESS`・`PENDING`・`QUEUED`・`REQUESTED`・`WAITING`）と `CheckConclusionState`（`ACTION_REQUIRED`・`CANCELLED`・`FAILURE`・`NEUTRAL`・`SKIPPED`・`STALE`・`STARTUP_FAILURE`・`SUCCESS`・`TIMED_OUT`）である。`State` の決め方は変えないので、`mergepr` と `fixprguard` の判定は変わらない。
 
 **終わりの表示（AC-45）:** 代替画面を閉じて端末を戻した後、最後の進み具合の一覧、結果か止まった理由、対処、記録をどうしたかを、普通の出力として書く。端末が切れていれば何も書かない。端末が応答しないときは、3.7 節の上限で書くのをやめる。
 
@@ -1024,13 +1024,18 @@ stateDiagram-v2
 
 ### 6.5. 解く操作
 
-`chief staff release` は、起動できる者の確かめを通った後、次の順で進む。どこで止まっても記録は変わらない。
+`chief staff release` は、起動できる者の確かめを通った後、次の順で進む。拒んだときは、記録を何も変えない（AC-19）。
 
 1.  記録のディレクトリがないか、解くものがなければ、その旨を示して拒む。古い版の記録があれば、3.8 節の対処を示して拒む。
 2.  staff の排他を取る。取れなければ、staff がまだ動いているとして拒む。Ctrl-Z で一時停止したままのことがあるので、シェルのジョブを確かめるよう示す。
 3.  workspace のエージェントがすべて入力を待っていることを確かめる。そうでない pane があれば示して拒む。
-4.  worktree の排他を取り、記録を読み直し、終わりのない依頼に「人が解いた」の終わりを書き、staff 稼働中を消す。
+4.  worktree の排他を取り、記録を読み直し、終わりのない依頼に「人が解いた」の終わりを書き、staff 稼働中があれば、実行の終わりの記録を書いてから、最後にそれを消す。
 5.  送り先のセッションが記録されていない依頼があれば、その pane の会話を確かめて空にするよう示す（AC-20）。
+
+手順 4 の書き込みか削除が途中で失敗したときは、ツールの失敗として `1` で終わる。記録は一部だけ変わっていることがあり、元には戻さない。
+
+-   **示すこと:** 記録が一部だけ変わった可能性があることと、原因を除いてから `chief staff release` をもう一度実行すること。終わりを書けた依頼については、手順 5 の表示もする。やり直しでは、その依頼はもう終わっているので示されないためである。
+-   **やり直せる理由:** 書けた終わりの記録はそのまま使い、残りだけを書く。staff 稼働中があれば最後に消すので、消す前に失敗しても残り、chief はその間何も送らない。
 
 staff の pane の記録と照合する今の処理はなくなる。確認の問いは出さない（AC-18）。
 
@@ -1045,7 +1050,7 @@ staff の pane の記録と照合する今の処理はなくなる。確認の�
 -   **入力:** 問いの前の入力、まとめて貼り付けた番号と改行、矢印キー、Ctrl-D、問いの入れ替わりを確かめる。
 -   **問いの上の文:** `internal/chief/testdata/screens/` のサンプルで、切り出す範囲と、文がない場合と読めない場合を確かめる。
 -   **固定文:** 種類の一覧のすべてに文があることを確かめる。
--   **記録:** 古い版の記録について、終わったもの、終わりのないもの、待ちの記録、実行の終わり、staff 稼働中、壊れたものを並べ、起動、解く操作、chief の掃除のそれぞれで確かめる。実行の終わりを書いた直後に終わり、staff 稼働中が残った記録を解けることも確かめる。
+-   **記録:** 古い版の記録について、終わったもの、終わりのないもの、待ちの記録、実行の終わり、staff 稼働中、壊れたものを並べ、起動、解く操作、chief の掃除のそれぞれで確かめる。実行の終わりを書いた直後に終わり、staff 稼働中が残った記録を解けることも確かめる。解く操作の書き込みか削除が途中で失敗したときに、失敗と示し、もう一度の実行で解けることも確かめる。
 
 ### 7.2. 結合テスト
 
