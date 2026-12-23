@@ -1028,13 +1028,13 @@ Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
 - Merge-base: `daa1118614da58108cde3e88098b2619fac1884c`
-- Compared commit: `ca37960036a985282916283bacfbbec62e95c590`
+- Compared commit: `e52a295ae55bac747b34f1556c55bd5ed97f6768`
 
 Path diff:
 
 ````text
 diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
-index 342718d9ded45fcb143163e69b69ddbde778546d..c43bd85a91bf8a3ef7b7a9f0a4936cb05844b0ac 100644
+index 342718d9ded45fcb143163e69b69ddbde778546d..1e0415ab53bbccb390532c38105ca7c4f97b6185 100644
 --- a/docs/tasks/0169_review_finding_tally/02_architecture.md
 +++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
 @@ -146,6 +146,10 @@ classDiagram
@@ -1042,7 +1042,7 @@ index 342718d9ded45fcb143163e69b69ddbde778546d..c43bd85a91bf8a3ef7b7a9f0a4936cb0
      -   **理由:** 提出の時刻がないと、その指摘が依頼したレビューのものか自動の PR レビューのものかを決められない。止まらずに件数を分けて示す案では、比較の数からその指摘が抜ける。止まれば、欠けた材料で数が静かにずれることはなく、取得し直せば直る。
      -   **ADR:** なし（この研究のスクリプトの細部で、後のタスクもほかのコンポーネントも縛らない）。
 +-   **`run --since` が狭める範囲:** `run --since` は、群の比較（F-003）の母集団だけを狭める。PR の種類、群、「0131 の切り替えの後」は、期間のすべてのタスクの PR について求め、母集団に入るかは別の項目として持つ（4.6 節）。
-+    -   **理由:** 3.3 節の「期間と母集団」は `run --since` を群の比較だけに使うと定めるが、前の 4.6 節は、母集団の外の PR の種類と群を求めなかった。そのままでは、`run --since` を #1235 のマージより後にずらすと、AC-24 の件数が減り、漏れた PR の側（AC-28）が「どちらでもない」に変わる。既定の `run --since` では、どちらの決め方でも数は同じである。
++    -   **理由:** 3.3 節の「期間と母集団」は `run --since` を群の比較だけに使うと定めるが、前の 4.6 節は、母集団の外の PR の種類と群を求めなかった。そのままでは、`run --since` を #1235 のマージより後にずらすと、AC-24 の件数が減り、漏れた PR の側（AC-28）が「どちらでもない」に変わる。`fetch --since` と `run --since` がどちらも既定の時刻のときは、期間と母集団の開始が同じなので、どちらの決め方でも数は同じである。`fetch --since` をそれより前にしたときは、その間にマージされたタスクの PR の側が AC-28 の件数に入る点が変わる。
 +    -   **受け入れる代償:** `run --since` より前にマージされた PR でも、種類を決める計画書が読めなければ `run` が止まる。
 +    -   **ADR:** なし（この研究の数え方の細部で、後のタスクもほかのコンポーネントも縛らない）。
 
