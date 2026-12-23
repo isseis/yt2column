@@ -150,7 +150,10 @@ func readThreads(ctx context.Context, git gitClient, owner string, pr prItem, m 
 		if first := t.Comments[0]; first.Author.isReviewer() {
 			submitted, ok := m.submittedAt(first.ReviewID)
 			if !ok {
-				return nil, 0, badStore(pr.Number, prFileName(pr.Number))
+				return nil, 0, &StopError{
+					Rule: ErrBadStore, PR: pr.Number, File: prFileName(pr.Number),
+					Cause: "no submission time of a thread's review",
+				}
 			}
 			f.Source, f.Reviewer = SourcePRReview, Reviewer(first.Author.Login)
 			f.Attribution = signals[f.Reviewer].attribution(submitted)

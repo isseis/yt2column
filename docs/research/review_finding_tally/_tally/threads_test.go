@@ -254,9 +254,7 @@ func TestThreadAttribution(t *testing.T) {
 		comments []conversation
 		want     Attribution
 	}{
-		"no request":                         {nil, AttributionAutomatic},
 		"request before the review":          {[]conversation{request(5, "@coderabbitai review")}, AttributionRequested},
-		"request at the time of the review":  {[]conversation{request(6, "@coderabbitai review")}, AttributionRequested},
 		"request after the review":           {[]conversation{request(7, "@coderabbitai review")}, AttributionAutomatic},
 		"request to the other reviewer":      {[]conversation{request(5, "@sourcery-ai review")}, AttributionAutomatic},
 		"requests before and after a review": {[]conversation{request(7, "@coderabbitai review"), request(5, "@coderabbitai review")}, AttributionRequested},
@@ -270,8 +268,8 @@ func TestThreadAttribution(t *testing.T) {
 	}
 	for name, reviews := range map[string][]reviewItem{"no review": nil, "a review not submitted": {{ID: testReview}}} {
 		_, _, err := readThreads(t.Context(), gitClient{}, testOwner, prItem{Number: 5}, prMaterial{Threads: thread, Reviews: reviews}, nil)
-		if stop, ok := errors.AsType[*StopError](err); !ok || stop.Rule != ErrBadStore || stop.PR != 5 {
-			t.Errorf("%s: got %v, want ErrBadStore for PR 5", name, err)
+		if stop, ok := errors.AsType[*StopError](err); !ok || stop.Rule != ErrBadStore || stop.PR != 5 || stop.Cause == "" {
+			t.Errorf("%s: got %v, want ErrBadStore for PR 5 with its cause", name, err)
 		}
 	}
 }

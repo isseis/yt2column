@@ -145,6 +145,9 @@ func TestSwitch0131(t *testing.T) {
 	}
 	f.switchCommit = testOID
 	checkRunStops(t, f, ErrMissingCommit, 0)
+	if stop, ok := errors.AsType[*StopError](f.run(f.repo).err); !ok || stop.Cause == "" {
+		t.Errorf("got %v, want which commit is missing", stop)
+	}
 
 	// A failure of git is not "no".
 	err := withGit(f.repo, func(git gitClient) error {
@@ -196,18 +199,21 @@ func TestRunSince(t *testing.T) {
 	}
 	f.since = "2026-01-01"
 	checkRunStops(t, f, ErrBadSince, 0)
-	// "" gives no --since, so the output shows the default.
-	for since, want := range map[string]string{utc(start): utc(start), "": "2026-11-26T07:16:49Z"} {
-		f.since = since
+	// "" gives no --since, so the output shows the default, which is after the
+	// merge of the PR.
+	for _, tc := range []struct{ since, start, outside string }{
+		{utc(start), utc(start), "0"},
+		{"", "2026-11-26T07:16:49Z", "1"},
+	} {
+		f.since = tc.since
 		r := f.run(f.repo)
-		if line := "- Compared PRs merged after: " + want + "\n"; r.code != exitOK || !strings.Contains(f.results(), line) {
-			t.Errorf("since %q: exit %d, %v, no line %q", since, r.code, r.err, line)
+		if r.code != exitOK {
+			t.Fatalf("since %q: exit %d, %v", tc.since, r.code, r.err)
 		}
-	}
-	// A PR merged before the time is counted as outside.
-	f.since = utc(f.store.Record.FetchedAt)
-	f.run(f.repo)
-	if line := "| PRs outside the compared ones | 1 |\n"; !strings.Contains(f.results(), line) {
-		t.Errorf("since %q: no line %q", f.since, line)
+		for _, line := range []string{"- Compared PRs merged after: " + tc.start + "\n", "| PRs outside the compared ones | " + tc.outside + " |\n"} {
+			if !strings.Contains(f.results(), line) {
+				t.Errorf("since %q: no line %q", tc.since, line)
+			}
+		}
 	}
 }
