@@ -7,7 +7,7 @@ chief は、Herdr の workspace で並行して進むタスクを見渡し、人
 | 項目 | 条件 |
 |---|---|
 | Herdr | 0.9.1 で確かめた。`/chief` は Herdr の pane の中の Claude Code で動かす。Herdr の外では何も読まずに止まる |
-| エージェント | Claude Code 2.1.322 と OpenCode v2.2.6 の画面で確かめた。版が上がって画面の形が変わると、その workspace は「要確認」になり、何も送らない。Claude Code の transcript の報告の形は、2.1.325 と 2.1.326 の transcript から採った報告のサンプル（`internal/chief/testdata/README.md` の「報告の transcript」に挙げたもの）で確かめた。Claude Code の版が上がったら、transcript のサンプルを採り直す |
+| エージェント | Claude Code の問いの画面は 2.1.357、入力待ちの画面は 2.1.322、OpenCode は v2.2.6 の画面で確かめた。版が上がって画面の形が変わると、その workspace は「要確認」になり、何も送らない。Claude Code の transcript の報告の形は、2.1.325 と 2.1.326 の transcript から採った報告のサンプル（`internal/chief/testdata/README.md` の「報告の transcript」に挙げたもの）で確かめた。Claude Code の版が上がったら、transcript のサンプルを採り直す |
 | gh | 2.96.0 で確かめた。`gh auth login` を済ませておく |
 | bash | `make test` には PATH の最初の `bash` が 4 以上であることが要る（CLAUDE.md の「Development Notes」） |
 | workspace の作り | タスクごとに git の worktree を作り、それを Herdr の workspace で開く。chief に作らせる（3.3）ことも、手で作ることもできる。chief が作るのは、`~/.herdr/worktrees/yt2column/issue-<N>` に `origin/main` から detached で作った worktree と、それを開いた名前 `issue-<N>` の workspace で、タブ `cmd`（シェル）・`opencode`・`claude` に pane を 1 つずつ置く。手で作るときもこの形にしてよいが、chief が削除を提案するのは chief が作った workspace だけである（3.4）。送り先の pane は、workspace の中に送り先の種類のエージェント（Claude Code か OpenCode）の pane がちょうど 1 つあるときだけ選ばれる |
@@ -27,7 +27,7 @@ make install-chief
 
 | 項目 | 値 |
 |---|---|
-| プロトコル番号 | `17` |
+| プロトコル番号 | `18` |
 
 番号が合わないと、道具は何もせずに `protocol_mismatch` で拒む。引数の形が合わない呼び出しは、番号の照合より前に使い方の誤り（終了コード `2`）になる。番号を上げる PR では、その PR の `/runpr` の前に、利用者がその PR のブランチで入れ直す。組み合わせの誤りに当たったときの見分け方は [chief_architecture.md](../chief_architecture.md) の 4.8 にある。
 
