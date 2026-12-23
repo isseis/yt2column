@@ -361,7 +361,7 @@
 -   [x] 作業の一覧の `candidates.md` を書く（設計書 3.4）。
 -   [x] テストを足す。
     -   `TestFindingID`: 記録の行とスレッドの識別子の形、走らせ直しても同じ値になること、12 桁が同じコミットで止まること。12 桁が同じコミットは本物の git では作れないので、識別子を作る関数に作ったコミット ID を渡して確かめる。
-    -   `TestCandidates`: 行の重なり、行のない場所、場所のない指摘の理由（`no-path`・`unreadable`・`not-in-range`）、件数の記録が候補を出さず候補にもならないこと、前の段階の中で順を付けないこと、後の段階で時刻が同じ指摘を前に並べないこと、スレッドの `line` が空のときに `originalLine` を使うこと、想定外のスレッドが候補に出ないこと、`candidates.md` の行が要件書 AC-19 の欄（識別子、PR 番号、発見元、場所と、候補の識別子、発見元、場所）を持つこと。
+    -   `TestCandidates`: 行の重なり、行のない場所、場所のない指摘の理由（`no-path`・`unreadable`・`not-in-range`）、件数の記録が候補を出さず候補にもならないこと、前の段階の中で順を付けないこと、後の段階で時刻が同じ指摘を前に並べないこと、スレッドの `line` が空のときに `originalLine` を使うこと、想定外のスレッドが候補に出ないこと。`candidates.md` の行が要件書 AC-19 の欄（識別子、PR 番号、発見元、場所と、候補の識別子、発見元、場所）を持つことは、`TestRunEndToEnd` の期待の出力で確かめる。
 -   **完了の条件:** 上のテストが通る。
 
 #### ステップ 4-2: 判断の表の読み取りと検査
@@ -651,7 +651,7 @@
 | AC-16 | test | `threads_test.go::TestThreadAttribution`、`candidates_test.go::TestEarlierVerdicts`、`report_test.go::TestRunEndToEnd`（比較の節の件数と除いた件数） |
 | AC-17 | manual | 研究の記録の比較の節を読む |
 | AC-18 | test | `prs_test.go::TestRunSince` |
-| AC-19 | test | `candidates_test.go::TestFindingID`、`candidates_test.go::TestCandidates` |
+| AC-19 | test | `candidates_test.go::TestFindingID`、`candidates_test.go::TestCandidates`、`report_test.go::TestRunEndToEnd`（`candidates.md` の欄と候補なしの理由） |
 | AC-20 | test・manual | `tables_test.go::TestJudgmentsTable`。根拠を自分の言葉で書いたことは、AC-35 の manual で読む |
 | AC-21 | test | `candidates_test.go::TestEarlierVerdicts` |
 | AC-22 | test | `tables_test.go::TestJudgmentsTable`、`tables_test.go::TestTableLines` |

@@ -181,13 +181,17 @@ func TestRunDeterministic(t *testing.T) {
 		t.Errorf("a change of a test file changed the output:\n%s", got)
 	}
 
+	judged, err := os.ReadFile(f.judgments)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// The main checkout has a changed and an untracked file from here on.
 	seen := []string{clean}
 	for _, edit := range []struct{ path, content string }{
 		{filepath.Join(code, "main.go"), "package main // 1\n"},
 		{filepath.Join(code, "main.go"), "package main // 2\n"},
 		{filepath.Join(code, "extra.go"), "package main\n"},
-		{f.judgments, "text\n\n" + table(judgmentColumns, nil)},
+		{f.judgments, "text\n\n" + string(judged)}, // the same rows, so only the digest tells
 		{f.leaks, "leak 2\n"},
 	} {
 		f.write(edit.path, edit.content)

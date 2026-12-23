@@ -896,7 +896,7 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // AC-03: the collection whose count differs
-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review
+	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review; ErrBadTableRow: that the header or the line below it is missing
 	Flag       string // the flag of run that gave the file or directory at fault
 	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // AC-22, AC-29: the offending row numbers

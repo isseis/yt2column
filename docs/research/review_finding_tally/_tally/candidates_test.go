@@ -56,7 +56,8 @@ func TestCandidates(t *testing.T) {
 		}
 	}
 
-	// Every finding is on the same line, so only the order tells the candidates.
+	// Every finding but one is on the same line, so only the order tells the
+	// candidates.
 	const (
 		cross   = "Cross-check finding: a.go:1 criterion=prior-docs kind=go severity=major local=none handling=fixed\n"
 		merge   = "Merge check finding: a.go:1 criterion=resolution severity=major handling=fixed\n"
@@ -80,17 +81,18 @@ func TestCandidates(t *testing.T) {
 	add("gate", 3, 2, gate+cross)
 	add("local, late", 9, 1, local)
 	add("kept, late", 9, 2, counted+kept)
-	thread := func(id string, hour int, authors ...actor) {
-		item := threadItem{ID: id, Path: "a.go", OriginalLine: 1}
+	thread := func(id string, hour, line int, authors ...actor) {
+		item := threadItem{ID: id, Path: "a.go", OriginalLine: line}
 		for _, a := range authors {
 			item.Comments = append(item.Comments, comment(a, at(10, hour)))
 		}
 		m.Threads = append(m.Threads, item)
 		names[threadFindingID(1, id)] = id
 	}
-	thread("T3", 3, owner)
-	thread("T4", 4, owner)
-	thread("unexpected", 2, owner, actor{Login: "stranger", Kind: "User"})
+	thread("T3", 3, 1, owner)
+	thread("T4", 4, 1, owner)
+	thread("other line", 5, 2, owner)
+	thread("unexpected", 2, 1, owner, actor{Login: "stranger", Kind: "User"})
 
 	all := tallyFixture(t, f)[0].Records.Findings
 	got := map[string][]string{}
@@ -115,6 +117,7 @@ func TestCandidates(t *testing.T) {
 		"gate":        after("gate, early", "cross-check", "merge check"),
 		"T3":          after("gate, early", "cross-check", "merge check"),
 		"T4":          after("gate, early", "cross-check", "merge check", "gate", "T3"),
+		"other line":  {},
 	}
 	for _, name := range first {
 		want[name] = []string{}

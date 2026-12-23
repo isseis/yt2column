@@ -100,7 +100,7 @@ func readTable(flag, path string, data []byte, columns []string) (*tableFile, er
 		}
 	}
 	if start < 0 || start == len(lines)-1 {
-		return nil, &StopError{Rule: ErrBadTableRow, Flag: flag, File: path, Cause: "no table with the header of the form", Lines: file.bad}
+		return nil, &StopError{Rule: ErrBadTableRow, Flag: flag, File: path, Cause: "no table: the header or the line below it is missing", Lines: file.bad}
 	}
 	return file, nil
 }
