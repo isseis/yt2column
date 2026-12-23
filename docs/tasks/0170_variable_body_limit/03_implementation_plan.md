@@ -349,7 +349,7 @@ PR-2 は、評価記録を人が承認するまでマージしない（AC-17）�
 | AC-12 | 2-1 | test: `internal/writer/artifact_test.go::TestResumeFinalLengthCheck`、`internal/writer/steps_test.go::TestWriteLengthWarning` |
 | AC-13 | 4-1 | manual |
 | AC-14 | 3-1 | test: 字幕の字数と区分は `_checks/transcript_tier/`（7.2）。manual: ほかの値と、生成の前にコミットしたこと |
-| AC-15 | 3-2 / 3-3 | manual: 記録の値がそろい、判定に理由があること |
+| AC-15 | 3-2 / 3-3 | manual: 評価記録の値がそろい、判定に理由があること |
 | AC-16 | 3-4 | test: `internal/llm/provider/provider_test.go::TestClaudeDefaultMaxTokensFitsBudget`。manual: 判定の記述と、条件 (c) |
 | AC-17 | 3-5 | manual: PR-2 のマージの前に、評価記録に人の承認があること |
 | AC-18 | 1-1 / 1-2 / 1-4 / 2-1 / 4-1 / 4-2 / 4-4 | test: `internal/pipeline/pipeline_test.go::TestPromptsREADMEMatchesContract`（`prompts/README.md` の値）。manual: ほかの文書 |
