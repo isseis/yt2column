@@ -48,34 +48,34 @@
 
 -   **変更対象ファイル:** `internal/chief/testdata/screens/` の `02_architecture.md` §3.6 のファイル、`internal/chief/testdata/README.md`
 -   **作業内容:**
-    -   [ ] 人に、§9 のとおり用意した採取用の pane の ID を聞く。Claude Code と Herdr の版を記録する。
-    -   [ ] 人に渡す依頼の文を用意する。§3.6 の画面を順に出すためのもので、既存のサンプルと同じ問いの内容にする。マージの質問は、`.claude/commands/runpr.md` の step 4 の item 3 の文と選択肢にし、問いの上に、今のサンプルと同じ要約の行（`NEXT: /mkarch 0123` を含む）を出させる。
-    -   [ ] 人が画面を 1 つ出すたびに、`herdr agent read <pane> --format ansi --source visible --lines 200` で読んで保存する。
-    -   [ ] 各画面を `02_architecture.md` §3 の形と比べる。縦線のほかに違いがあるか、縦線の有無がサンプルの間で混ざっていれば、止まって人に相談する。
-    -   [ ] README の「置き換えたもの」の規則で値を置き換え、目でも読んで、採った人を特定できる値が残っていないことを確かめる。
-    -   [ ] README に、採った日、版、採り方、各サンプルの説明を書く（AC-02）。2.1.322 の問いを指す説明（採った版、複数を選ぶ問いの `Submit` のタブ、`Type something.`）も直す。
+    -   [x] 人に、§9 のとおり用意した採取用の pane の ID を聞く。Claude Code と Herdr の版を記録する。
+    -   [x] 人に渡す依頼の文を用意する。§3.6 の画面を順に出すためのもので、既存のサンプルと同じ問いの内容にする。マージの質問は、`.claude/commands/runpr.md` の step 4 の item 3 の文と選択肢にし、問いの上に、今のサンプルと同じ要約の行（`NEXT: /mkarch 0123` を含む）を出させる。
+    -   [x] 人が画面を 1 つ出すたびに、`herdr agent read <pane> --format ansi --source visible --lines 200` で読んで保存する。
+    -   [x] 各画面を `02_architecture.md` §3 の形と比べる。縦線のほかに違いがあるか、縦線の有無がサンプルの間で混ざっていれば、止まって人に相談する。
+    -   [x] README の「置き換えたもの」の規則で値を置き換え、目でも読んで、採った人を特定できる値が残っていないことを確かめる。
+    -   [x] README に、採った日、版、採り方、各サンプルの説明を書く（AC-02）。2.1.322 の問いを指す説明（採った版、複数を選ぶ問いの `Submit` のタブ、`Type something.`）も直す。
 -   **完了条件:** 12 のサンプルと README の記録がある。
 
 #### ステップ 1-2: 読み取りとテスト
 
 -   **変更対象ファイル:** `internal/chief/screen_claude.go`、`internal/chief/screen_test.go`、`internal/chief/samples_test.go`、`internal/chief/relay_test.go`、`internal/chief/screen.go`・`internal/chief/send.go`（コメントだけ）。ほかのテストは、`Chat about this` に依存する箇所があったときだけ変える
 -   **作業内容:**
-    -   [ ] 問いの読み取りを `02_architecture.md` §3.1〜§3.4 の形に置き換え、使わなくなった定数、正規表現、関数を消す。ファイルの先頭のコメントの版と、`screen.go` と `send.go` の、チャットの選択肢に触れたコメントも直す。
-    -   [ ] `claudeScreenWants` と `screenRows` を、すべてのサンプルに合わせる。期待する値は画面から書く。
-    -   [ ] `TestParseScreenRejectsNonMatching` の Claude Code の問いのケースを、AC-09 の各項目のケースに置き換える。
-    -   [ ] `TestQuestionShapesNotSampled` に、Claude Code の 10 以上の番号のケースを足し、折り返したマージの質問のケースを今の形に合わせる。
-    -   [ ] `TestClaudeCursorOnChat` を、自分で書く答えに選択の位置がある画面を合わない画面と読むことのテストに書き換え、名前もそれに合わせる。
-    -   [ ] `TestPickerQuestionRelayable`、`TestParseScreenOptionDescriptions`、`TestRelayRefusesOption` を今の形に合わせる。`TestNoCheckValueForUnrelayable` と `TestRelayRefusesTabbedQuestion` に、足したサンプルを加える。
-    -   [ ] 壊し確認を行い、結果をコミットメッセージに書く。
+    -   [x] 問いの読み取りを `02_architecture.md` §3.1〜§3.4 の形に置き換え、使わなくなった定数、正規表現、関数を消す。権限の確認には、§3.5 のとおり今の版の下端の行を足す。ファイルの先頭のコメントの版と、`screen.go` と `send.go` の、チャットの選択肢に触れたコメントも直す。
+    -   [x] `claudeScreenWants` と `screenRows` を、すべてのサンプルに合わせる。期待する値は画面から書く。
+    -   [x] `TestParseScreenRejectsNonMatching` の Claude Code の問いのケースを、AC-09 の各項目のケースに置き換える。
+    -   [x] `TestQuestionShapesNotSampled` に、Claude Code の 10 以上の番号のケースを足し、折り返したマージの質問のケースを今の形に合わせる。
+    -   [x] `TestClaudeCursorOnChat` を、自分で書く答えに選択の位置がある画面を合わない画面と読むことのテストに書き換え、名前もそれに合わせる。
+    -   [x] `TestPickerQuestionRelayable`、`TestParseScreenOptionDescriptions`、`TestRelayRefusesOption` を今の形に合わせる。`TestNoCheckValueForUnrelayable` と `TestRelayRefusesTabbedQuestion` に、足したサンプルを加える。
+    -   [x] 壊し確認を行い、結果をコミットメッセージに書く。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
 
 #### ステップ 1-3: プロトコル番号と文書
 
 -   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
 -   **作業内容:**
-    -   [ ] `git fetch origin main` の後、`origin/main` の `Protocol` の値 + 1 に定数を上げ、2 つの定義のすべての `--protocol` とガイドの 2 章の表をそろえる（AC-14・AC-15）。
-    -   [ ] ガイドの 1 章の「エージェント」の行の、Claude Code の版を分けて書く。問いの画面にはサンプルを採った版を書き、入力待ちの画面は今書いてある版のままにする（AC-16）。
-    -   [ ] `docs/dev/chief_architecture.md` の `bad_option` の行から、チャットを除く。
+    -   [x] `git fetch origin main` の後、`origin/main` の `Protocol` の値 + 1 に定数を上げ、2 つの定義のすべての `--protocol` とガイドの 2 章の表をそろえる（AC-14・AC-15）。
+    -   [x] ガイドの 1 章の「エージェント」の行の、Claude Code の版を分けて書く。問いの画面にはサンプルを採った版を書き、入力待ちの画面は今書いてある版のままにする（AC-16）。
+    -   [x] `docs/dev/chief_architecture.md` の `bad_option` の行から、チャットを除く。
 -   **完了条件:** `make doc-guard` が通る。
 
 #### ステップ 1-4: 実地の確認
@@ -138,9 +138,9 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] ステップ 1-1: サンプルの採取
--   [ ] ステップ 1-2: 読み取りとテスト
--   [ ] ステップ 1-3: プロトコル番号と文書
+-   [x] ステップ 1-1: サンプルの採取
+-   [x] ステップ 1-2: 読み取りとテスト
+-   [x] ステップ 1-3: プロトコル番号と文書
 -   [ ] ステップ 1-4: 実地の確認
 -   [ ] ステップ 1-5: グリーンゲートと記録
 -   [ ] PR を作成した
