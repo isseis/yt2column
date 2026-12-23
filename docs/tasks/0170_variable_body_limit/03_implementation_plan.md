@@ -41,7 +41,7 @@
 -   **`mnd` の警告:** `.golangci.yml` の `mnd` は、代入する数値も調べる。表の行が警告されるときは、`internal/pricing/rates.go:108` と同じく、理由を付けた `//nolint:mnd` を行ごとに付ける。
 -   **fake の記事:** `devfake` のテストは外部テスト（`devfake_test`）で、本物の writer を使っている（`articles_test.go:44`）。`sampleTranscript`（同 20 行目）は 1 区間の短い字幕を返すので、長い字幕を渡せるように広げる。
 -   **2 つの入口のテスト:** `cmd/yt2column/run_test.go` の `seedCache`（69 行目）は字幕の中身を引数で受け取る。`internal/extjob` の `Run` は公開されている。
--   **上限の変更で直さずに済む箇所:** `extension/src/` と CLI の警告の行は、結果が持つ上限を示すだけである（設計書 §3.4）。拡張のテストの `4000` は警告の値の見本なので、ステップ 2-2 で変える 1 つのほかは変えない。
+-   **上限の変更で直さずに済む箇所:** `extension/src/` と CLI の警告の行は、結果が持つ上限を示すだけである（設計書 §3.4）。拡張のテストの `4000` は警告の値の見本なので、ステップ 2-2 で変える 2 つ（`renderViewer.test.ts` と `catalog.test.ts` の 1 つずつ）のほかは変えない。
 -   **測定の値を確かめるテスト:** `internal/llm/provider/provider_test.go:409-446` の `TestClaudeDefaultMaxTokensFitsBudget` が、条件 (a)・(b) を確かめる。
 -   **機械的な判定:** `docs/tasks/0008_column_prompt/check_article.py` は、キャッシュの場所・動画 ID・記事のファイルを受け取り、節の数と本文の字数を表にして出力する。合否の基準は区分 1 の値に固定されている（23 行目）ので、設計書 §6.2 のとおり数だけを使う。
 -   **型の作り方の約束:** `generationTemplateData` を本体で作るのは `newGenerationTemplateData` だけ、ゼロ値でない `LengthWarning` を作るのは `finalLengthWarning` だけとする。どちらも同じパッケージの中の複合リテラルまでは型で禁じられないので、PR のレビューで読む。値の具体的な型を調べて処理を分ける箇所はない。
@@ -131,7 +131,7 @@
 
 #### ステップ 2-1: 区分 2・3 の行と単体テスト
 
--   **変更対象ファイル:** `internal/writer/length.go` と `length_test.go`・`prompt_test.go`・`steps_test.go`・`artifact_test.go`・`testdata/`、`internal/llm/devfake/articles_test.go`、`prompts/README.md`、`CLAUDE.md`
+-   **変更対象ファイル:** `internal/writer/length.go` と `length_test.go`・`prompt_test.go`・`steps_test.go`・`artifact_test.go`・`test_helpers.go`・`testdata/`、`internal/llm/devfake/articles_test.go`、`prompts/README.md`、`CLAUDE.md`
 -   **作業内容:**
     -   [x] 要件書 F-001 の 2 つの表のとおり、区分 2・3 の行をコードと `prompts/README.md` の表に加える。`CLAUDE.md` の例外の境界に、区分が 3 つであることを加える。
     -   [x] `length_test.go` に `TestLengthTierFor` を加え、要件書 AC-01 の境目の字数、境目の字数に空白を足した字幕、20,001 字を大きく超える字幕、テンプレートの構文や区分の値に似た文字列を含む字幕を確かめる。
@@ -143,10 +143,11 @@
 
 #### ステップ 2-2: 2 つの入口の統合テスト
 
--   **変更対象ファイル:** `cmd/yt2column/run_test.go`、`extension/test/renderViewer.test.ts`
+-   **変更対象ファイル:** `cmd/yt2column/run_test.go`、`extension/test/renderViewer.test.ts`、`extension/test/catalog.test.ts`
 -   **作業内容:**
     -   [x] `TestLengthTierAcrossEntryPoints` を加える。区分 2 と区分 3 のそれぞれについて、同じ長い字幕を CLI の経路と `internal/extjob` の `Run` に fake の LLM で通し、CLI の警告の行と拡張の結果が、同じ本文の字数と、その区分の上限（6,000・8,000）を示すことを確かめる（設計書 §7.3）。
     -   [x] `renderViewer.test.ts` の警告の見本の 1 つを、4,000 以外の上限に変える。ビューアが、受け取った上限を示すことを確かめるためである。
+    -   [x] `catalog.test.ts` の警告の文言の見本を、4,000 以外の上限に変える。上限を固定して書いた文言を通さないためである。
 -   **完了条件:** `make test`・`make lint`・`make ext-check` が通り、`cmd/yt2column` の本番のビルドの依存を確かめる `TestNoDevDependency` も通る。
 
 ### フェーズ 3: 評価と出力の上限
@@ -157,7 +158,7 @@
 
 -   **変更対象ファイル:** `docs/tasks/0170_variable_body_limit/_checks/transcript_tier/`（新設）、`docs/tasks/0170_variable_body_limit/04_evaluation.md`、本計画書（記録）
 -   **作業内容:**
-    -   [ ] 7.2 の `transcript_tier` を書き、壊し確認を行って記録する。
+    -   [x] 7.2 の `transcript_tier` を書き、壊し確認を行って記録する。
     -   [ ] フェーズ 2 のコミットの範囲に `/weakreview` を実行し、直した内容をコミットする。`/runplan` のローカル CLI のレビューとクロスチェックの部分レビューは PR の最後のフェーズでだけ走るので、課金の前に強いモデルのレビューを 1 度済ませておくためである。
     -   [ ] 変更をすべてコミットした状態で `make build` を実行し、そのコミット ID と区分の表の値を評価記録に書く。以後の実行は、この CLI だけを使う。
     -   [ ] 区分 3 の動画（要件書 F-005 の条件を満たすもの）を、人に選んでもらう。
@@ -345,7 +346,7 @@ PR-2 は、評価記録を人が承認するまでマージしない（AC-17）�
 | AC-08 | 1-2 / 2-1 | test: `internal/writer/template_test.go::TestTemplateDataFields`、`internal/writer/steps_test.go::TestWriteBodyLength`、同 `::TestShortenPrompt`、同 `::TestWriteLengthWarning` |
 | AC-09 | 1-1 / 2-1 | test: `internal/writer/steps_test.go::TestWriteBodyLength`、同 `::TestShortenPrompt` |
 | AC-10 | 1-1 / 2-1 | test: `internal/writer/length_test.go::TestFinalLengthWarning`、`internal/writer/steps_test.go::TestWriteLengthWarning` |
-| AC-11 | 2-2 | test: `cmd/yt2column/run_test.go::TestLengthTierAcrossEntryPoints`、`extension/test/renderViewer.test.ts`（見本の 1 つを変える。ビューアが、受け取った字数と上限を示すこと） |
+| AC-11 | 2-2 | test: `cmd/yt2column/run_test.go::TestLengthTierAcrossEntryPoints`、`extension/test/renderViewer.test.ts`（見本の 1 つを変える。ビューアが、受け取った字数と上限を示すこと）、`extension/test/catalog.test.ts`（文言が受け取った上限を示すこと） |
 | AC-12 | 2-1 | test: `internal/writer/artifact_test.go::TestResumeFinalLengthCheck`、`internal/writer/steps_test.go::TestWriteLengthWarning` |
 | AC-13 | 4-1 | manual |
 | AC-14 | 3-1 | test: 字幕の字数と区分は `_checks/transcript_tier/`（7.2）。manual: ほかの値と、生成の前にコミットしたこと |
@@ -384,13 +385,12 @@ PASS: the prompts match
     -   `system_prompt_equal` と `user_prompt_equal`: すべての素材で、展開した結果が一致する。素材には、チャンネル名や概要欄が空のものと、区分 1 の最大の字数の字幕を含める。
 -   **予定する実行:** PR-1 の作成の前（ステップ 1-4）と、PR-2 の作成の前（ステップ 3-5）に、`/runplan` が必ず行う。その後、同じ PR で、`go list -deps ./cmd/yt2column` が挙げるこのリポジトリのパッケージ（`prompts` を含む）か `go.mod` が変わったときは、もう一度行い、7.1 の結果と実行の記録を置き換えてコミットする。PR の作成の前の変更（レビューの修正を含む）なら、`/runplan` が PR の作成の前に行う。PR の作成の後の変更なら、マージを決める人か、その人が指示したエージェントが、マージの直前に行う。変更前のコミットは、どの実行でも PR-1 の merge-base とする。
 -   **壊し確認:** どの項目も、少なくとも 1 つの壊し方で失敗することを確かめる。
--   **壊し確認の記録:** 内容を確かめたコミットは `8323bfcb0d698c75267f6b0a998a2ad475c27843`。引数は `c6d83e28176f360939eaab19fe4ec35de7a2c34a`。壊し方は作業ツリーの `prompts/` だけを変え、実行の後に戻した。
+-   **壊し確認の記録:** 内容を確かめたコミットは `83da779232f1b7d2e031d793ac208f24ee1d39d1`。キャッシュは、`SeedCacheForTest` で作った字幕 14,001 字のテスト用のもの（区分 2、上限 6000）を使った。作業ツリーは変えていない。
 
     | 項目 | 壊し方 | 結果 |
     |---|---|---|
-    | `templates_differ` | `prompts/system.tmpl` を変更前のコミットの内容にする | 失敗（終了コード 1） |
-    | `system_prompt_equal` | `prompts/system.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
-    | `user_prompt_equal` | `prompts/user.tmpl` の末尾に 1 行を加える | 失敗（終了コード 1） |
+    | `cache_read` | 空のキャッシュのディレクトリを渡す | 失敗（終了コード 1） |
+    | `expected_tier` | 見込みの上限に `4000` を渡す | 失敗（終了コード 1） |
 
 -   **実行の記録:** PR-1 の作成の前の実行は、`7e2147a6831b415b7b914f8d3a213e811efca1b5` の内容で一致した。壊し確認の後の変更は、コメントと文書だけで、スクリプトは変えていない。出力と 2 つのコミット ID は 7.1 の表の下にある。
 
