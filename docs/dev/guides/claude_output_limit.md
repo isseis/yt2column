@@ -62,4 +62,4 @@
 
 ## 現在の記録
 
-現在の根拠は、最大の出力が `docs/tasks/0170_variable_body_limit/04_evaluation.md` §8、最も遅い速さが `docs/tasks/0041_claude_effort_max_tokens/02_architecture.md` §1.4 に記録されている。今の値は、条件 (b) を満たすが、条件 (a) を満たさない（最大の出力の約 1.7 倍）。(a) と (b) を両方満たす値がないので、[#1478](https://github.com/isseis/yt2column/issues/1478) が解決するまで値を変えず、テストは値が最大の出力の 1.5 倍以上であることを確かめる。
+現在の根拠は、最大の出力が `docs/tasks/0170_variable_body_limit/04_evaluation.md` §8、最も遅い速さが `docs/tasks/0041_claude_effort_max_tokens/02_architecture.md` §1.4 に記録されている。今の値は、条件 (b) を満たすが、条件 (a) を満たさない。(a) と (b) を両方満たす値がないので、[#1478](https://github.com/isseis/yt2column/issues/1478) が解決するまで値を変えず、その間にテストが確かめる余裕は [ADR-0025](../adr/0025-claude-output-limit.md) に記録されている。
