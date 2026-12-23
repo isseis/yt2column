@@ -555,6 +555,14 @@ its security rules in `docs/dev/security.md` §8.
   only `parseArticleMarkdown`; an input that matches no rule is not
   interpreted more widely but is kept as text, and a link is made only from
   an `https` autolink that meets every link condition, as the `LinkUrl` type.
+  Exception: the article writer's length tier selection (`lengthTierFor` in
+  `internal/writer/length.go`) chooses behavior by inspecting the content of
+  the transcript text. Scope: it counts the characters that are not white
+  space and picks one row of the tier table; this is the only place in the
+  writer where the transcript's content selects behavior. Reason: the
+  transcript comes from outside, and how much material it holds cannot be
+  expressed in a type. Boundary: nothing but the count is read, and every
+  count belongs to exactly one row of the table.
   Exception: the coverage-compare tool's input parsers choose behavior by
   inspecting the content of the reports and the diff they read
   (`parseTAP` in `internal/coveragecompare/tap.go`, `parseLCOV` in
