@@ -72,6 +72,39 @@ func TestTranscriptChars(t *testing.T) {
 	}
 }
 
+// TestLengthTierFor checks the tier chosen at each boundary, and that only the
+// number of characters that are not white space decides it.
+func TestLengthTierFor(t *testing.T) {
+	text := func(n int) string { return strings.Repeat("a", n) }
+	// Text that looks like template syntax and like tier values.
+	const lookalike = "{{.MaxBodyCharsText}} 8,000 "
+	cases := []struct {
+		name string
+		text string
+		tier int // 1-based
+	}{
+		{"empty", "", 1},
+		{"last of tier 1", text(14000), 1},
+		{"first of tier 2", text(14001), 2},
+		{"last of tier 2", text(20000), 2},
+		{"first of tier 3", text(20001), 3},
+		{"far over the last boundary", text(500000), 3},
+		{"white space does not raise tier 1", strings.Repeat("a \n\u3000", 14000), 1},
+		{"white space does not raise tier 2", strings.Repeat("a \n\u3000", 20000), 2},
+		{"short text that looks like syntax and values", lookalike, 1},
+		{"long text that looks like syntax and values", lookalike + text(14001), 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := lengthTierFor(tc.text)
+			if want := lengthTiers[tc.tier-1].minTranscriptChars; got.minTranscriptChars != want {
+				t.Errorf("lengthTierFor chose the tier from %d characters, want tier %d (from %d)",
+					got.minTranscriptChars, tc.tier, want)
+			}
+		})
+	}
+}
+
 func TestBodyChars(t *testing.T) {
 	cases := []struct {
 		name string

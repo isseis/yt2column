@@ -599,24 +599,30 @@ describe("status regions", () => {
 
 describe("length warning", () => {
   const warnedJob: JobDisplay = { ...doneJob, article: warnedArticle };
+  // A long video's limit, so the viewer cannot pass by assuming one limit.
   const unstoredJob: JobDisplay = {
     kind: "unstored",
     steps: doneJob.steps,
-    article: warnedArticle,
+    article: {
+      ...warnedArticle,
+      lengthWarning: { bodyChars: 8213, limit: 8000 },
+    },
   };
   const sentence = (locale: Locale): string =>
     catalogs[locale].viewer.lengthWarning(4213, 4000);
+  const longSentence = (locale: Locale): string =>
+    catalogs[locale].viewer.lengthWarning(8213, 8000);
 
   for (const locale of localeList) {
-    for (const [name, job] of [
-      ["a done record", warnedJob],
-      ["an article its record could not hold", unstoredJob],
+    for (const [name, job, expected] of [
+      ["a done record", warnedJob, sentence],
+      ["an article its record could not hold", unstoredJob, longSentence],
     ] as const) {
       it(`shows the warning with its mark and sentence for ${name} in ${locale}`, () => {
         const elements = drawn(view(jobState(job)), locale);
         const region = elements.lengthWarning;
         assert.equal(region.hidden, false);
-        assert.equal(region.textContent, sentence(locale));
+        assert.equal(region.textContent, expected(locale));
         const paragraph = query(region, "p");
         assert.equal(region.children.length, 1);
         // The mark is a decorative symbol beside the sentence, hidden from
@@ -658,16 +664,21 @@ describe("length warning", () => {
       assert.equal(elements.lengthWarning.childElementCount, 0);
     });
 
-    for (const [name, job, own] of [
-      ["done", warnedJob, catalogs[locale].popup.articleReady.text],
-      ["unstored", unstoredJob, catalogs[locale].viewer.unstored.text],
+    for (const [name, job, own, warning] of [
+      ["done", warnedJob, catalogs[locale].popup.articleReady.text, sentence],
+      [
+        "unstored",
+        unstoredJob,
+        catalogs[locale].viewer.unstored.text,
+        longSentence,
+      ],
     ] as const) {
       it(`announces the ${name} sentence and the warning sentence in one summary in ${locale}`, () => {
         const elements = drawn(view(jobState(running)), locale);
         renderViewer(elements, view(jobState(job)), locale, noControls);
         assert.deepEqual(
           Array.from(elements.stateStatus.children, (p) => p.textContent),
-          [own, sentence(locale)],
+          [own, warning(locale)],
         );
       });
     }

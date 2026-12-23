@@ -140,61 +140,68 @@ func TestWriteBodyLength(t *testing.T) {
 	title := strings.Repeat("t", 500)
 	cases := []struct {
 		name        string
-		body        string
+		over        int
 		wantShorten bool
 	}{
-		{"at the limit", "x\n" + strings.Repeat("a", firstTier.maxBodyChars-1), false},
-		{"one over the limit", "x\n" + strings.Repeat("a", firstTier.maxBodyChars), true},
+		{"at the limit", 0, false},
+		{"one over the limit", 1, true},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			steps := []llmtestutil.FakeLLMSequenceStep{
-				stepResult(llm.GenerateResponse{Text: stepResponseText(title, tc.body), Model: markOutModel}),
-			}
-			if tc.wantShorten {
-				steps = append(steps, stepResult(llm.GenerateResponse{Text: stepResponseText(title, markShortBody), Model: markShortenModel}))
-			}
-			gen := newStepClient(t, steps...)
-			review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: reviewResponse(), Model: markReviewModel}}
-			w := mustNew(t, gen, withStepsEnabled(review))
+	for i, tier := range lengthTiers {
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("tier %d/%s", i+1, tc.name), func(t *testing.T) {
+				body := "x\n" + strings.Repeat("a", tier.maxBodyChars-1+tc.over)
+				steps := []llmtestutil.FakeLLMSequenceStep{
+					stepResult(llm.GenerateResponse{Text: stepResponseText(title, body), Model: markOutModel}),
+				}
+				if tc.wantShorten {
+					steps = append(steps, stepResult(llm.GenerateResponse{Text: stepResponseText(title, markShortBody), Model: markShortenModel}))
+				}
+				gen := newStepClient(t, steps...)
+				review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: reviewResponse(), Model: markReviewModel}}
+				w := mustNew(t, gen, withStepsEnabled(review))
 
-			if _, err := w.Write(context.Background(), validTranscript()); err != nil {
-				t.Fatalf("Write error = %v, want nil", err)
-			}
-			wantCalls := 1
-			if tc.wantShorten {
-				wantCalls = 2
-			}
-			if len(gen.Calls) != wantCalls {
-				t.Errorf("generation client called %d times, want %d", len(gen.Calls), wantCalls)
-			}
-		})
+				if _, err := w.Write(context.Background(), tierTranscript(tier)); err != nil {
+					t.Fatalf("Write error = %v, want nil", err)
+				}
+				wantCalls := 1
+				if tc.wantShorten {
+					wantCalls = 2
+				}
+				if len(gen.Calls) != wantCalls {
+					t.Errorf("generation client called %d times, want %d", len(gen.Calls), wantCalls)
+				}
+			})
+		}
 	}
 }
 
 func TestShortenPrompt(t *testing.T) {
-	gen := newStepClient(t,
-		stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
-		stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, markShortBody), Model: markShortenModel}),
-	)
-	review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: reviewResponse(), Model: markReviewModel}}
-	w := mustNew(t, gen, withStepsEnabled(review))
+	for i, tier := range lengthTiers {
+		t.Run(fmt.Sprintf("tier %d", i+1), func(t *testing.T) {
+			gen := newStepClient(t,
+				stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, bodyOfLength(markGenBody, tier.maxBodyChars+1)), Model: markOutModel}),
+				stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, markShortBody), Model: markShortenModel}),
+			)
+			review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: reviewResponse(), Model: markReviewModel}}
+			w := mustNew(t, gen, withStepsEnabled(review))
 
-	if _, err := w.Write(context.Background(), validTranscript()); err != nil {
-		t.Fatalf("Write error = %v, want nil", err)
-	}
-	prompt := gen.Calls[1].Request.SystemPrompt + gen.Calls[1].Request.UserPrompt
-	for _, want := range []string{markGenTitle, markGenBody, strconv.Itoa(firstTier.targetBodyChars), strconv.Itoa(firstTier.maxBodyChars)} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("shorten prompt does not contain %q", want)
-		}
-	}
-	// The shorten step must not see the material: no transcript, no video
-	// title, no channel name, no description.
-	for _, mark := range []string{markSegment, markTitle, markChannel, markDescription} {
-		if strings.Contains(prompt, mark) {
-			t.Errorf("shorten prompt contains the material value marked %q", mark)
-		}
+			if _, err := w.Write(context.Background(), markedTierTranscript(tier)); err != nil {
+				t.Fatalf("Write error = %v, want nil", err)
+			}
+			prompt := gen.Calls[1].Request.SystemPrompt + gen.Calls[1].Request.UserPrompt
+			for _, want := range []string{markGenTitle, markGenBody, strconv.Itoa(tier.targetBodyChars), strconv.Itoa(tier.maxBodyChars)} {
+				if !strings.Contains(prompt, want) {
+					t.Errorf("shorten prompt does not contain %q", want)
+				}
+			}
+			// The shorten step must not see the material: no transcript, no video
+			// title, no channel name, no description.
+			for _, mark := range []string{markSegment, markTitle, markChannel, markDescription} {
+				if strings.Contains(prompt, mark) {
+					t.Errorf("shorten prompt contains the material value marked %q", mark)
+				}
+			}
+		})
 	}
 }
 
@@ -421,6 +428,63 @@ func TestWriteLengthWarning(t *testing.T) {
 			t.Errorf("article body does not start with the shorten body marker")
 		}
 	})
+
+	// The first tier is covered above. The longer tiers check their own limit
+	// and target, with templates that reference none of the tier values.
+	const overrideMark = "mark-override-template"
+	const materialOnly = overrideMark + " {{.Title}} {{.ChannelName}} {{.Description}} {{.Transcript}}"
+	for i, tier := range lengthTiers[1:] {
+		for _, over := range []int{0, 1} {
+			t.Run(fmt.Sprintf("tier %d/over by %d with shorten off", i+2, over), func(t *testing.T) {
+				body := bodyOfLength(markGenBody, tier.maxBodyChars+over)
+				gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, body), Model: markOutModel}))
+				w := mustNew(t, gen, Options{})
+
+				a, err := w.Write(context.Background(), tierTranscript(tier))
+				if err != nil {
+					t.Fatalf("Write error = %v, want nil", err)
+				}
+				if over == 0 {
+					requireNoLengthWarning(t, a)
+					return
+				}
+				requireLengthWarning(t, a, tier.maxBodyChars)
+			})
+		}
+		t.Run(fmt.Sprintf("tier %d/material only overrides", i+2), func(t *testing.T) {
+			over := bodyOfLength(markGenBody, tier.maxBodyChars+1)
+			gen := newStepClient(t,
+				stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, over), Model: markOutModel}),
+				stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, over), Model: markShortenModel}),
+			)
+			w := mustNew(t, gen, Options{
+				SystemTemplatePath: writeOverrideFile(t, materialOnly),
+				UserTemplatePath:   writeOverrideFile(t, materialOnly),
+				Shorten:            ShortenOptions{Enabled: true},
+			})
+
+			a, err := w.Write(context.Background(), tierTranscript(tier))
+			if err != nil {
+				t.Fatalf("Write error = %v, want nil", err)
+			}
+			requireLengthWarning(t, a, tier.maxBodyChars)
+			if len(gen.Calls) != 2 {
+				t.Fatalf("generation client called %d times, want 2", len(gen.Calls))
+			}
+			generation := gen.Calls[0].Request
+			for side, prompt := range map[string]string{"system": generation.SystemPrompt, "user": generation.UserPrompt} {
+				if !strings.Contains(prompt, overrideMark) {
+					t.Errorf("%s prompt is not the override template", side)
+				}
+			}
+			shorten := gen.Calls[1].Request.SystemPrompt + gen.Calls[1].Request.UserPrompt
+			for _, want := range []string{strconv.Itoa(tier.targetBodyChars), strconv.Itoa(tier.maxBodyChars)} {
+				if !strings.Contains(shorten, want) {
+					t.Errorf("shorten prompt does not contain %q", want)
+				}
+			}
+		})
+	}
 
 	t.Run("failure after an over-limit body is still a failure", func(t *testing.T) {
 		gen := newStepClient(t,

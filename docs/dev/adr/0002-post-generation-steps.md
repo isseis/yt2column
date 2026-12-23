@@ -50,7 +50,7 @@
     -   **最初の区分の範囲：** 0008 の評価で採点した 5 本の動画がすべてこの区分に入り、その評価の結果がそのまま使える。
     -   **節の数：** 上限が上がる区分で節の数を増やすのは、扱う論点を増やすためである。
 -   **受け入れた不利益：** 区分の境目で上限に段差ができる。英語などの字幕は、同じ時間の日本語の字幕より上の区分に入ることがあり、その場合は、素材の量に対して長い記事をモデルに指示することになる。
--   **食い違い：** 今のコード（`internal/writer`）、生成のテンプレート（`prompts/system.tmpl`・`prompts/user.tmpl`）と、その仕様を書く文書（[cli.md](../guides/cli.md)、[generation.md](../guides/generation.md)、[development.md](../guides/development.md)、[project_overview.md](../project_overview.md)、[production_profile.md](../production_profile.md)、[prompts/README.md](../../../prompts/README.md)、[INSTALL.md](../../../INSTALL.md)、[translation_glossary.md](../../translation_glossary.md)）は、まだ一律 4,000 字の上限か、それに合わせた目標・下限・節の数を前提にしている。決定に合わせるのは [#1459](https://github.com/isseis/yt2column/issues/1459) である。上限が 6,000 字と 8,000 字の区分は、評価の記録を人が承認した後に働く。
+-   **食い違い：** 次の文書（[cli.md](../guides/cli.md)、[generation.md](../guides/generation.md)、[development.md](../guides/development.md)、[project_overview.md](../project_overview.md)、[production_profile.md](../production_profile.md)、[INSTALL.md](../../../INSTALL.md)、[translation_glossary.md](../../translation_glossary.md)）は、まだ一律 4,000 字の上限か、それに合わせた目標・下限・節の数を前提にしている。決定に合わせるのは [#1459](https://github.com/isseis/yt2column/issues/1459) である。コード、生成のテンプレート、`prompts/README.md` は決定に合っている。
 
 ## 採らなかった案
 

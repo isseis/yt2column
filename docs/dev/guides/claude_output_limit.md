@@ -7,6 +7,7 @@
 本番の構成の 3 つの工程のいずれかで、次のどれかが変わったときに測り直す。
 
 - テンプレート。
+- 字幕の字数の区分の表（`prompts/README.md` の「字数の区分」）。長さの指示がこの表にあるためである。
 - effort（`internal/config/config.go` の `defaultClaudeEffort` の変更を含む）。
 - モデル。
 
@@ -55,10 +56,10 @@
 
 1. `internal/llm/claude/request.go` の定数 `defaultMaxOutputTokens`。
 2. `internal/llm/provider/provider_test.go` の、`TestClaudeDefaultMaxTokensFitsBudget` が値と照らし合わせる測定値（`largestObservedOutputTokens`・`slowestRateTokens`・`slowestRateDuration`）と、その出どころを書いたコメント。
-3. 根拠の記録: この変更を行うタスクのアーキテクチャ設計書（`02_architecture.md`）。
+3. 根拠の記録: この変更を行うタスクのアーキテクチャ設計書（`02_architecture.md`）または評価記録。
 4. 下の「現在の記録」が、その記録を指すように直す。
 5. [generation.md の「設定」](generation.md#設定)にある、`max` と既定の effort についての注記（新しい測定で記述の内容が変わる場合）。
 
 ## 現在の記録
 
-現在の根拠は `docs/tasks/0041_claude_effort_max_tokens/02_architecture.md` §1.4 に記録されている。
+現在の根拠は、最大の出力が `docs/tasks/0170_variable_body_limit/04_evaluation.md` §8、最も遅い速さが `docs/tasks/0041_claude_effort_max_tokens/02_architecture.md` §1.4 に記録されている。今の値は、条件 (b) を満たすが、条件 (a) を満たさない。(a) と (b) を両方満たす値がないので、[#1478](https://github.com/isseis/yt2column/issues/1478) が解決するまで値を変えず、その間にテストが確かめる余裕は [ADR-0025](../adr/0025-claude-output-limit.md) に記録されている。

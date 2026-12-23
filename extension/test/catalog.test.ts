@@ -125,10 +125,10 @@ describe("catalogs", () => {
       },
       {
         name: "a length warning",
-        actual: (catalog) => catalog.viewer.lengthWarning(4213, 4000),
+        actual: (catalog) => catalog.viewer.lengthWarning(8213, 8000),
         expected: {
-          en: "The article body is 4,213 characters, over the 4,000-character limit.",
-          ja: "本文が 4,213 文字で、上限の 4,000 文字を超えています。",
+          en: "The article body is 8,213 characters, over the 8,000-character limit.",
+          ja: "本文が 8,213 文字で、上限の 8,000 文字を超えています。",
         },
       },
       {

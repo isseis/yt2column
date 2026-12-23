@@ -19,6 +19,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/artifact"
 	"github.com/isseis/yt2column/internal/config"
+	"github.com/isseis/yt2column/internal/extjob"
 	"github.com/isseis/yt2column/internal/llm"
 	"github.com/isseis/yt2column/internal/llm/openaiparam"
 	llmtestutil "github.com/isseis/yt2column/internal/llm/testutil"
@@ -1475,6 +1476,67 @@ func requireWarningLine(t *testing.T, stderr, want string) {
 	}
 	if strings.Contains(stderr, "--no-shorten skips") {
 		t.Errorf("stderr holds the --no-shorten hint, which no longer helps:\n%s", stderr)
+	}
+}
+
+// ignoreSteps is an extjob.Observer that records nothing.
+type ignoreSteps struct{}
+
+func (ignoreSteps) StepChanged(extjob.Steps) {}
+
+// TestLengthTierAcrossEntryPoints checks that the CLI and the article
+// generation module choose the same length tier for the same long transcript:
+// both warn with the same body length and the limit of that tier.
+func TestLengthTierAcrossEntryPoints(t *testing.T) {
+	t.Parallel()
+	const bodyLength = 8500 // over every tier's limit
+	generated := "# A long title\n\n" + strings.Repeat("a", bodyLength) + "\n"
+	generation := funcLLM(func(context.Context, llm.GenerateRequest) (llm.GenerateResponse, error) {
+		resp := validResponse()
+		resp.Text = generated
+		return resp, nil
+	})
+
+	cases := []struct {
+		name            string
+		transcriptChars int
+		limit           int
+	}{
+		// The upper edge of the tier: a path that counted extra
+		// characters would choose the next one.
+		{"tier 2", 20000, 6000},
+		{"tier 3", 20001, 8000},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			text := strings.Repeat("a", tc.transcriptChars)
+
+			e := newRunEnv(t)
+			e.withSteps = true
+			seedCache(t, e.cacheDir, runVideoID, `{"events":[{"tStartMs":0,"segs":[{"utf8":"`+text+`"}]}]}`, infoFor(runVideoID))
+			e.client = generation
+			e.useReviewClient(reviewLLM(emptyReviewJSON))
+			if code := e.run(); code != exitOK {
+				t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitOK, e.stderr.String())
+			}
+			requireWarningLine(t, e.stderr.String(), fmt.Sprintf(
+				"yt2column: warning: the article body is %d characters, over the %d-character limit", bodyLength, tc.limit))
+
+			prepared, err := extjob.Prepare(extjob.StartInput{VideoURL: runVideoURL, Transcript: "0:00\n" + text + "\n"})
+			if err != nil {
+				t.Fatalf("Prepare error = %v", err)
+			}
+			deps := extjob.Deps{Generation: generation, Review: reviewLLM(emptyReviewJSON)}
+			article, ok := extjob.Run(context.Background(), prepared, deps, ignoreSteps{}).Article()
+			if !ok {
+				t.Fatal("extjob.Run produced no article")
+			}
+			want := extjob.LengthWarning{BodyChars: bodyLength, Limit: tc.limit}
+			if article.LengthWarning == nil || *article.LengthWarning != want {
+				t.Errorf("extjob length warning = %+v, want %+v", article.LengthWarning, want)
+			}
+		})
 	}
 }
 

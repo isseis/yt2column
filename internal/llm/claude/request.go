@@ -22,10 +22,12 @@ const (
 	anthropicVersion = "2023-06-01"
 	// defaultMaxOutputTokens is sent as max_tokens when the request leaves the
 	// output limit to the provider (MaxOutputTokens 0). The Messages API
-	// requires max_tokens, so a value must always be sent. The value is at least
-	// twice the largest observed output, and producing it at the slowest observed
-	// output rate takes at most half of provider.LLMTimeout; a test in
-	// internal/llm/provider pins both conditions.
+	// requires max_tokens, so a value must always be sent. Producing the value at
+	// the slowest observed output rate takes at most half of provider.LLMTimeout,
+	// and the value is at least 1.5 times the largest observed output; a test in
+	// internal/llm/provider pins both. The guide asks for twice the largest
+	// output, which no value can meet together with the time limit until
+	// issue #1478 revisits the call.
 	// docs/dev/guides/claude_output_limit.md describes how to re-measure
 	// them.
 	defaultMaxOutputTokens = 40000

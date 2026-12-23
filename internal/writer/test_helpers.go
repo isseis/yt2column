@@ -66,6 +66,22 @@ func validTranscript() transcript.Transcript {
 	}
 }
 
+// tierTranscript returns validTranscript with the shortest transcript text
+// that gets tier.
+func tierTranscript(tier lengthTier) transcript.Transcript {
+	tr := validTranscript()
+	tr.Segments = []transcript.Segment{{Text: strings.Repeat("a", max(tier.minTranscriptChars, 1))}}
+	return tr
+}
+
+// markedTierTranscript is tierTranscript with the segment mark kept, for a test
+// that checks a prompt does not carry the transcript.
+func markedTierTranscript(tier lengthTier) transcript.Transcript {
+	tr := tierTranscript(tier)
+	tr.Segments = append(tr.Segments, transcript.Segment{Text: markSegment})
+	return tr
+}
+
 // validResponse returns a response that passes validation, with a distinct
 // marker in each of its values.
 func validResponse() llm.GenerateResponse {
@@ -90,13 +106,18 @@ func stepResponseText(title, body string) string {
 // overLimitBody returns a body part one character over the first tier's limit, starting
 // with the generation body marker.
 func overLimitBody() string {
-	return markGenBody + strings.Repeat("a", firstTier.maxBodyChars+1-len(markGenBody))
+	return bodyOfLength(markGenBody, firstTier.maxBodyChars+1)
+}
+
+// bodyOfLength returns a body part of n characters that starts with mark.
+func bodyOfLength(mark string, n int) string {
+	return mark + strings.Repeat("a", n-len(mark))
 }
 
 // overLimitShortenBody returns a body part still over the first tier's limit after the
 // shorten step, starting with the shorten body marker.
 func overLimitShortenBody() string {
-	return markShortBody + strings.Repeat("a", firstTier.maxBodyChars+1-len(markShortBody))
+	return bodyOfLength(markShortBody, firstTier.maxBodyChars+1)
 }
 
 // withStepsEnabled returns Options with both post-generation steps enabled.
