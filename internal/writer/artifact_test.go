@@ -568,8 +568,8 @@ func TestResumeFinalLengthCheck(t *testing.T) {
 		requireNoLengthWarning(t, a)
 	})
 
-	// The first tier is covered above; the longer tiers check their own limit
-	// after each stage a run can resume from.
+	// The first tier's limit is checked above; the longer tiers check their own
+	// limit after each stage a run can resume from.
 	stages := []struct {
 		resume Stage
 		chain  func(body string) ArtifactChain

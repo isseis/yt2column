@@ -1502,7 +1502,9 @@ func TestLengthTierAcrossEntryPoints(t *testing.T) {
 		transcriptChars int
 		limit           int
 	}{
-		{"tier 2", 14001, 6000},
+		// The upper edge of the tier: a path that counted extra
+		// characters would choose the next one.
+		{"tier 2", 20000, 6000},
 		{"tier 3", 20001, 8000},
 	}
 	for _, tc := range cases {
