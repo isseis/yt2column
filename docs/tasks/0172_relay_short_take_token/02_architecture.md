@@ -12,26 +12,26 @@
 
 ## 1. 設計の全体像 (Design Overview)
 
-本書は、[01_requirements.md](01_requirements.md)（以下「要件」）を満たす設計を定める。受け渡しの識別子が持つ値を、git のディレクトリに置く「基準値の記録」に移し、識別子にはその記録の要約値だけを入れる。用語は要件の 6 章に従う。「識別子」とだけ書くときは、受け渡しの識別子を指す。
+本書は、[01_requirements.md](01_requirements.md)（以下「要件」）を満たす設計を定める。受け渡しの識別子が持つ基準値などの値を、git のディレクトリに置く「基準値の記録」に移し、識別子には、それらの値の代わりに記録の要約値を入れる。用語は要件の 6 章に従う。「識別子」とだけ書くときは、受け渡しの識別子を指す。
 
 本書が引用する `file:line` は、コミット `f138cd442` のものである。
 
 ### 1.1. 設計原則
 
--   **確かめた値だけを型で渡す:** 基準値は、基準値の記録を確かめた後にだけ得られる型が持つ。識別子の型は基準値を持たない。確かめを飛ばした呼び出しは、コンパイルできない。
--   **1 回読んだバイト列だけを使う:** 要約値の計算と値の読み取りは、メモリに読んだ同じバイト列に対して行う。確かめた後にファイルが書き換えられても、判定は変わらない。
--   **直さずに止まる:** 記録の異常は、どれも `record-changed` で止める。補って受け付けることはしない。
--   **今ある仕組みを使う:** 記録の書き込み、通常のファイルだけを開く処理、基準値の読み取り、git の状態の比べは、今の関数を使う（2.2）。
+-   **確かめた値に限った型での受け渡し:** 基準値は、基準値の記録を表す型が持つ。結果のフェーズでは、記録を確かめた後にだけこの型の値が得られる。識別子の型は基準値を持たないので、識別子だけから git の状態を比べることはできない。
+-   **1 回読んだバイト列の使用:** 要約値の計算と値の読み取りは、メモリに読んだ同じバイト列に対して行う。確かめた後にファイルが書き換えられても、判定は変わらない。
+-   **修復なしの停止:** 記録の異常は、どれも `record-changed` で止める。補って受け付けることはしない。
+-   **今ある仕組みの利用:** 記録の書き込み、通常のファイルだけを開く処理、基準値の読み取り、git の状態の比べは、今の関数を使う（2.2）。
 
 ### 1.2. 設計の際に決めたこと（2026-12-23）
 
-要件と申し送りの範囲で、人に問う必要のある未決の決定はなかった。次の決定は、どれも `fixprguard` の中で閉じるので、ADR は作らない。基準値の記録を置くこと自体の決定は、[ADR-0060](../../dev/adr/0060-relay-review.md) の決定 9 と [ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 2 にあり、本書はそれを変えない。
+要件と申し送り（[design_handoff.md](design_handoff.md)。`H-01` などはその項目の番号）の範囲で、人に問う必要のある未決の決定はなかった。次の決定は、どれも `fixprguard` の中で閉じるので、ADR は作らない。基準値の記録を置くこと自体の決定は、[ADR-0060](../../dev/adr/0060-relay-review.md) の決定 9 と [ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 2 にあり、本書はそれを変えない。
 
--   **記録の名前と形（H-01）:** 名前は `fixprguard-relay-<プロンプトの識別子>-baseline` とし、中身は値を `.` でつないだ 1 行とする（3.2）。記録だけの版は持たせない。記録の形は識別子の版で決まり、要約値の合わない記録は中身を読まないので、版を別に持っても判定に使う場面がないためである。
--   **確かめる場所（H-02）:** 記録は、コマンドの入口（`cmd/fixprguard`）でなく、`internal/fixprguard` の各サブコマンドの処理の中で確かめる。要件 AC-05 は、引数で渡した文のファイルを確かめた後に記録を確かめることを求めるが、文のファイルは `internal/fixprguard` の中で読むためである（`internal/fixprguard/relay_finish.go:171`、`internal/fixprguard/relay_section.go:146`）。
--   **止まったときの `baseline` の渡し方（H-02）:** 確かめた基準値は、`internal/fixprguard` がエラーに添えて返す。今は `cmd/fixprguard` が識別子から基準値を取り出してエラーに添える（`cmd/fixprguard/relay.go:25`）が、変更後の識別子は基準値を持たないためである。
--   **記録を書く順（H-05）:** 基準値の記録を先に書き、`-begin` の記録を最後に書く。申し送りの候補案は逆の順だった。`-begin` の記録は、取り込んでいないプロンプトがあることの印でもある（`internal/fixprguard/relay_prompt.go:369`）。最後に書けば、途中で強制終了しても、取り込めないプロンプトが残ったものとして数えられない。
--   **`record-changed` の診断:** 標準エラーの 1 行の診断には、当たった条件を表す決まった語を添える（4.2）。要件 AC-07 の「出力」は標準出力の JSON を指すと読み、そこには `stop` の種類だけを示す。診断の語は、ほかの停止と同じく、調べる人のためのものである。手順は、この語で案内を変えない。
+-   **記録の名前と形（H-01）:** 名前は `fixprguard-relay-<プロンプトの識別子>-baseline` とし、中身は値を `.` でつないだ 1 行とする（3.2）。記録だけの版は持たせない。記録の形は識別子の版で決まり、要約値の合わない記録は中身を解釈しないので、版を別に持っても判定に使う場面がないためである。
+-   **確かめる場所（H-02）:** 記録は、コマンドの入口（`cmd/fixprguard`）でなく、`internal/fixprguard` の各サブコマンドの処理の中で確かめる。要件 AC-05 は、引数で渡した文のファイルを確かめた後に記録を確かめることを求めており、その文のファイルは `internal/fixprguard` の中で読むためである（`internal/fixprguard/relay_finish.go:171`、`internal/fixprguard/relay_section.go:146`）。
+-   **止まったときの `baseline` の渡し方（H-02）:** 確かめた基準値は、`internal/fixprguard` がエラーに添えて返す。今は `cmd/fixprguard` が識別子から基準値を取り出してエラーに添えている（`cmd/fixprguard/relay.go:25`）。変更後の識別子は基準値を持たないので、この方法は使えない。添える場所は 1 つの関数にまとめ、サブコマンドごとの付け忘れを防ぐ（3.3）。
+-   **記録を書く順（H-05）:** 基準値の記録を先に書き、`-begin` の記録を最後に書く。申し送りの候補案は逆の順だった。`-begin` の記録は、取り込んでいないプロンプトがあることの印でもある（`internal/fixprguard/relay_prompt.go:369`）。最後に書けば、2 つの記録を書く間に強制終了しても、取り込めないプロンプトが、取り込んでいないプロンプトとして数えられることはない。
+-   **`record-changed` の診断:** 標準エラーの 1 行の診断には、当たった条件を表す決まった語を添える（4.2）。要件 AC-07 の「出力」は標準出力の JSON を指すと読み、そこには `stop` の種類だけを示す。診断の語は、ほかの停止と同じく、調べる人のためのものである。手順の案内は、この語によって変えない。
 
 ### 1.3. 概念モデル
 
@@ -73,14 +73,15 @@ flowchart LR
     class L3 enhanced
 ```
 
-識別子は、レビュアーが書き換えられない経路（利用者が写して渡す引数）を通る。基準値の記録は、レビュアーが書き換えられる場所にある。前者の要約値で後者を確かめるので、記録の中の値を、引数で渡した値と同じ強さで使える。
+識別子は、レビュアーが書き換えられない経路（利用者が写して渡す引数）を通る。基準値の記録は、レビュアーが書き換えられる場所にある。識別子に入れた要約値で記録を確かめるので、記録の中の値は、引数で渡した値と同じ強さで信頼できる。
 
 ### 1.4. ほかの設計書の方針との関係
 
 本書は、[0154 設計書](../0154_relay_review/02_architecture.md) の次の方針を変える。
 
--   **元の方針:** 同書の 1.1「フェーズの間の値は、ファイルと引数で渡す」と 3.1「受け渡しの識別子」は、基準値を識別子に入れ、状態のファイルから読み戻さないとする。
--   **変える理由:** 識別子が 762 文字になり、利用者が写し間違えやすい。識別子が基準値を持つ限り、短くすることはできない。要約値を切り詰める案と密な符号化の案では足りないことは、要件の 1 章にある。引数の要約値と照合する読み方が、禁じられた読み戻しに当たらないことは、ADR-0014 の決定 2 が定めている。
+-   **フェーズの間の値の渡し方:** 同書の 1.1「フェーズの間の値は、ファイルと引数で渡す」と 3.1「受け渡しの識別子」は、基準値を識別子に入れ、状態のファイルから読み戻さないとする。本書は、基準値を記録から読む。識別子が基準値を持つ限り、762 文字の識別子を十分に短くできないためである。要約値を切り詰める案と密な符号化の案では足りないことは、要件の 1 章にある。引数の要約値と照合する読み方が、禁じられた読み戻しに当たらないことは、ADR-0014 の決定 2 が定めている。
+-   **確かめる順:** 同書の 3.6.1 は、git の状態の比べを引数の確かめの直後に置き、状態の変化がほかの停止に隠れないようにしている。本書は、その前に記録の確かめを入れる。比べる基準値が、記録からしか得られないためである。これで弱くなる点は 5.3 に示す。
+-   **照合の相手と出力の値の出どころ:** 同書の 3.6.1 は、プロンプトのファイルを識別子の要約値と照合する。3.10 は、`git-state-changed` の `baseline` を、識別子が含む基準値とする。本書では、どちらの値も、確かめた記録から取る。
 -   **直すテスト:** 今の方針を確かめているテストは、7.4 に挙げる。
 
 0154 の文書は、そのタスクの決定の記録なので直さない。
@@ -93,13 +94,12 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    classDef data fill:#e6f7ff,stroke:#1f77b4,stroke-width:1px,color:#0b3d91;
     classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
     classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
 
     subgraph CMD["cmd/fixprguard"]
         CLI["relay.go<br>引数の読み取り"]
-        OUT["main.go<br>止まったときの出力"]
+        OUT["main.go<br>振り分けと止まったときの出力"]
     end
     subgraph LIB["internal/fixprguard"]
         ENTRY["relay_prompt.go・relay_take.go・relay_finish.go・<br>relay_record.go・relay_section.go"]
@@ -112,27 +112,25 @@ flowchart TD
 
     CLI --> TOK
     CLI --> ENTRY
-    CLI --> OUT
+    OUT --> CLI
     ENTRY --> TOK
     ENTRY --> RBL
     ENTRY --> GS
+    RBL --> TOK
     RBL --> GS
     RBL --> GSP
     GS --> GSP
     RBL -.-> REC
 
-    class REC data
-    class GS,GSP process
-    class CLI,OUT,ENTRY,TOK,RBL enhanced
+    class GSP process
+    class CLI,OUT,ENTRY,TOK,RBL,GS,REC enhanced
 
     subgraph Legend["凡例"]
-        L1[("データ")]
-        L2["変えない要素"]
-        L3["変えるか足す要素"]
+        L1["変えない要素"]
+        L2["変えるか足す要素"]
     end
-    class L1 data
-    class L2 process
-    class L3 enhanced
+    class L1 process
+    class L2 enhanced
 ```
 
 ### 2.2. コンポーネントの配置
@@ -148,7 +146,7 @@ flowchart TD
 | `gitstate.OpenRegular`（`internal/gitstate/gitstate.go:140`） | リンクをたどらず、待たされずに開き、開いたファイルが通常のファイルであることを確かめる |
 | `recordDigest`（`internal/fixprguard/ignored.go:496`） | 記録の SHA-256 をとる |
 | `parseBaseline`・`Baseline.String`（`internal/fixprguard/gitstate.go`） | `rb4` の基準値を読み書きする。形も版も変えない |
-| `compareRelayState`・`relayGuard`（`internal/fixprguard/relay_take.go:245`） | git の状態を比べる。受け取る型だけを変える |
+| `relayGuard`・`compareRelayState`（`internal/fixprguard/relay_take.go:245`、`:257`） | git の状態を比べる。受け取る型だけを変える |
 
 ### 2.3. データの流れ
 
@@ -181,7 +179,7 @@ sequenceDiagram
         C-->>U: stop: record-changed
     else 確かめに通る
         W->>G: git の状態を記録の基準値と比べる
-        W->>W: プロンプトのファイルを記録の要約値と比べる
+        W->>W: プロンプトのファイルを、記録の中の要約値と比べる
         W-->>C: 結果か、基準値を添えたエラー
         C-->>U: 出力
     end
@@ -203,8 +201,8 @@ sequenceDiagram
 
 -   **長さの上限（H-04）:** 1024 文字のままとする（`internal/fixprguard/relay_token.go:24`）。91 文字に近い値へ下げると、変更前の 762 文字の識別子が `token-stale` でなく、終了コード `2` で拒否される。
 -   **古い識別子:** 版は、ほかの値より先に見る。版が `rt` と数字の形で `rt2` でなければ、`token-stale` で止まる。今の読み方と同じである（`internal/fixprguard/relay_token.go:116`）。
--   **版を上げる規則:** 基準値の記録の形か、記録が持つ基準値の版を変えるときは、識別子の版も上げる。この規則を、識別子の版の定数のコメントに書く（AC-10）。基準値の版の定数のコメントからも、この規則を指す。基準値の版だけを変える人が、識別子の版の定数を見ないことがあるためである。
--   **不透明さ:** 識別子の形は、利用者向けの文書にも手順にも書かない。コードの外からは、`relay-prompt` の出力としてだけ得られる。
+-   **版を上げる規則:** 基準値の記録の形か、記録が持つ基準値の版を変えるときは、識別子の版も上げる。この規則を、識別子の版の定数のコメントに書く（AC-10）。基準値の版の定数のコメントからも、この規則を指す。基準値の版だけを変える人が、識別子の版の定数を見ないことがあるためである。今は、基準値の版が違う識別子を `ParseRelayToken` が `token-stale` で止めている（`internal/fixprguard/relay_token.go:131`）が、変更後の識別子は基準値の版を持たないので、この確かめはなくなり、規則がその代わりになる。規則を守り忘れても、版の違う記録は形の確かめで `record-changed` になり、受け入れられない。
+-   **不透明さ:** 識別子の形は、利用者向けの文書にも手順にも書かない。
 
 ### 3.2. 基準値の記録
 
@@ -256,7 +254,9 @@ classDiagram
         -promptDigest string
         -extraState relayExtraState
         -relayBase Baseline
-        -token() RelayToken
+        -prompt() RelayPromptID
+        -digest() string
+        -extra() relayExtraState
         -baseline() Baseline
     }
     class RelayBaselineError {
@@ -279,7 +279,6 @@ classDiagram
     RelayToken --> RelayPromptID
     relayBaselineRecord --> RelayPromptID
     relayBaselineRecord --> Baseline
-    relayBaselineRecord --> RelayToken
     RelayBaselineError --> Baseline
 ```
 
@@ -294,8 +293,8 @@ type RelayToken struct {
 }
 
 // relayBaselineRecord is a baseline record's values with the prompt it
-// belongs to. Only the prompt phase and openRelayBaseline build one, so a
-// record read from a file has always been checked against a token.
+// belongs to. Only newRelayBaselineRecord builds one, and only the prompt
+// phase and openRelayBaseline call it.
 type relayBaselineRecord struct {
 	recordPrompt RelayPromptID
 	promptDigest string
@@ -303,8 +302,19 @@ type relayBaselineRecord struct {
 	relayBase    Baseline
 }
 
+func newRelayBaselineRecord(prompt RelayPromptID, promptDigest string, extra relayExtraState, base Baseline) relayBaselineRecord
+
+// writeRelayBaseline writes record and returns the token that names it, made
+// from the bytes written.
+func (w *Worktree) writeRelayBaseline(record relayBaselineRecord) (RelayToken, error)
+
 // openRelayBaseline reads the record token names and checks it.
 func (w *Worktree) openRelayBaseline(token RelayToken) (relayBaselineRecord, error)
+
+// withRelayBaseline opens the record token names, runs the rest of a relay
+// subcommand with it, and wraps an error of run in RelayBaselineError. An
+// error of opening the record is returned as it is.
+func withRelayBaseline[T any](w *Worktree, token RelayToken, run func(relayBaselineRecord) (T, error)) (T, error)
 
 // RelayBaselineError carries the checked baseline with the error of a relay
 // subcommand, for the output of a git-state-changed stop.
@@ -314,8 +324,10 @@ type RelayBaselineError struct {
 }
 ```
 
--   **基準値の取り出し口（H-02）:** `RelayToken` から `Baseline()`・`PromptDigest()`・`extra()` をなくす。基準値を使う今の関数（`compareRelayState`・`relayGuard`・`readRelayChecked`・`relayPromptValues`・`relayJudge`・`checkRelayCommits`・`checkRecordCommit`）は、`RelayToken` の代わりに `relayBaselineRecord` を受け取る。
--   **作る場所の固定:** `RelayToken` と `relayBaselineRecord` の値を作れる関数と、フィールドを読める関数を、`internal/fixprguard/construction_test.go` の表に加えて固定する。同じパッケージの中では、コンパイラだけでは値の組み立てを防げないためである。
+-   **基準値などを取り出すメソッド（H-02）:** `RelayToken` から `Baseline()`・`PromptDigest()`・`extra()` をなくす。基準値を使う今の関数（`compareRelayState`・`relayGuard`・`readRelayChecked`・`relayPromptValues`・`relayJudge`・`checkRecordCommit`）は、`RelayToken` の代わりに `relayBaselineRecord` を受け取る。
+-   **基準値の種類の確かめ:** `RelayTake` と `checkRelayResultRequest` が識別子の基準値に対して行う `requireKind`（`internal/fixprguard/relay_take.go:166`、`internal/fixprguard/relay_finish.go:216`）はなくす。記録の形の確かめが、`rb4` の基準値だけを受け付けるためである。
+-   **記録を開く場所の固定（H-02）:** 6 つのサブコマンドは、どれも `withRelayBaseline` を通して残りの処理を行う。エラーに基準値を添えるのは、この関数だけである。途中のどこで止まっても、コミットの後で止まっても、`baseline` が出力から欠けることはない。
+-   **作る場所の固定:** `RelayToken` と `relayBaselineRecord` の値を作れる関数と、フィールドを読める関数を、今の識別子と同じく、`internal/fixprguard/construction_test.go` の表に加えて固定する。同じパッケージの中では、コンパイラだけでは値の組み立てを防げないためである。
 -   **要求の型:** `RelayTakeRequest` などの要求の型は、今と同じく `RelayToken` を持つ。
 
 ### 3.4. サブコマンドの確かめる順（AC-05）
@@ -347,10 +359,10 @@ type RelayBaselineError struct {
 `relay-prompt` は、今の確かめを終えた後、次の順で書く。
 
 1.  プロンプトのファイルを書く。
-2.  基準値と、基準値の外の状態を読む。ブランチと HEAD を確かめる。
+2.  基準値と、基準値の外の状態（置き換えの ref と進行中の操作）を読む。ブランチと HEAD を確かめる。
 3.  基準値の記録を書く。
 4.  `-begin` の記録を書く。
-5.  識別子を返す。
+5.  識別子を返す。識別子に入れる記録の要約値は、3 で書いたメモリの中のバイト列から計算する。ファイルを読み直して計算すると、その前に差し替えられた記録を、識別子が正しいものとして保証してしまう。
 
 途中で止まったら、その呼び出しが書き終えたものを消す。今も、プロンプトのファイルを同じように消す（`internal/fixprguard/relay_prompt.go:179`）。
 
@@ -361,7 +373,7 @@ type RelayBaselineError struct {
 | 4 | プロンプトのファイルと、基準値の記録。`-begin` の記録は、本来の名前では書かれていない |
 
 -   **止まる種類:** 3 の失敗は `git-failed` とする。標準エラーの診断は、基準値の記録を書けなかったことを表す決まった語だけを示し、パスは示さない。4 の失敗の種類は変えない。
--   **強制終了:** 3 と 4 の間でプロセスが強制終了すると、プロンプトのファイルと基準値の記録が残る。識別子は出力されておらず、`-begin` の記録もないので、次の `relay-prompt` は止まらない。残ったファイルは害がないので、片付ける仕組みは作らない。
+-   **強制終了:** 3 と 4 の間でプロセスが強制終了すると、プロンプトのファイルと基準値の記録が残る。`-begin` の記録がないので、次の `relay-prompt` は止まらない。3 の途中なら、記録の一時ファイルが残ることもある。残ったファイルは害がないので、片付ける仕組みは作らない。4 の後、識別子を出力する前に強制終了すると、今と同じく、取り込めないプロンプトが `openPrompts` に挙がる。
 -   **電源断:** 記録の書き込みは、ディスクへの同期を待たない。今の記録も同じである。電源断で中身が失われた記録は、要約値が合わないので `record-changed` で止まる。
 
 ### 3.6. コンポーネントの責務
@@ -369,10 +381,10 @@ type RelayBaselineError struct {
 | ファイル | 区分 | 変えること |
 |---|---|---|
 | `internal/fixprguard/relay_baseline.go` | 新規 | 基準値の記録の名前・中身・書き込み・確かめ、`relayBaselineRecord`、`RelayBaselineError` |
-| `internal/fixprguard/relay_token.go` | 変更 | 識別子の形と版。基準値の取り出し口をなくす。基準値の外の状態の読み取りと比べは残す |
+| `internal/fixprguard/relay_token.go` | 変更 | 識別子の形と版。基準値などを取り出すメソッドをなくす。基準値の外の状態の読み取りと比べは残す |
 | `internal/fixprguard/relay_prompt.go` | 変更 | 書く順と後始末（3.5） |
 | `internal/fixprguard/relay_take.go`・`relay_finish.go`・`relay_record.go`・`relay_section.go` | 変更 | 記録を確かめる処理を加える（3.4）。受け取る型を変える。契約のコメントを合わせる |
-| `internal/fixprguard/gitstate.go` | 変更 | 基準値の版の定数のコメント（3.1）と、`baselineRelay` のコメントだけ |
+| `internal/fixprguard/gitstate.go` | 変更 | 使われなくなる定数 `relayBaselineVersionPrefix` を消す。基準値の版の定数（3.1）と `baselineRelay` のコメントを合わせる。`Baseline` の形と比べ方は変えない |
 | `internal/fixprguard/errors.go` | 変更 | `ErrRecordChanged` と `record-changed`。`ErrTokenStale` と `ErrPromptChanged` のコメント |
 | `internal/fixprguard/types.go` | 変更 | プロトコル番号を `main` の値 + 1 にする |
 | `cmd/fixprguard/relay.go` | 変更 | `relayStop` と `withBaseline` をなくす |
@@ -386,8 +398,8 @@ type RelayBaselineError struct {
 
 | 文書 | 直す場所 | 要件 |
 |---|---|---|
-| `.claude/commands/relayreview.md` | 「Inspecting the result」の、プロンプトのファイルを照合する相手。「Stops and finishing」に `record-changed` の項目を足す。`--protocol` の番号 | AC-14、AC-17 |
-| `docs/dev/guides/fixprguard_guide.md` | 1 章の、状態のファイルを持たないという段落。5 章の「受け渡しのレビューのサブコマンド」と `relay-prompt`・`relay-take` の節。7.1 と 7.2.7。8 章の表の `record-changed`・`prompt-changed`・`git-state-changed`・`git-failed` の行。`--protocol` の番号 | AC-15、AC-17 |
+| `.claude/commands/relayreview.md` | 「Inspecting the result」の、プロンプトのファイルを照合する相手。「Stops and finishing」に `record-changed` の項目を足し、`git-state-changed` の項目に、`baseline` がない場合の対処を足す。`--protocol` の番号 | AC-14、AC-17 |
+| `docs/dev/guides/fixprguard_guide.md` | 1 章の、状態のファイルを持たないという段落。5 章の「受け渡しのレビューのサブコマンド」と `relay-prompt`・`relay-take` の節。7.1 と 7.2.7。8 章の表の `record-changed`・`prompt-changed`・`git-state-changed`・`git-failed` の行。`record-changed` の行では、調べる対象に `.git` の指す先も挙げる。8.1 の、`baseline` を使う手順と、プロンプトごとの記録が消える時期。`--protocol` の番号 | AC-15、AC-17 |
 | `--protocol` を書いているほかのコマンドの定義（`fixpr.md`・`runpr.md`・`_lib/pr-review-request.md` など） | `fixprguard` の `--protocol` の番号 | AC-17 |
 | `docs/dev/conventions/dev_tools.md` | Rule 2 | AC-16 |
 | `CLAUDE.md` | 「Declare, don't infer」の、受け渡しのレビューの例外 | AC-18 |
@@ -412,13 +424,13 @@ const StopRecordChanged = "record-changed"
 
 | 状況 | エラー | 出力 | 終了コード |
 |---|---|---|---|
-| git のディレクトリの場所を決められない | `GitStateError`（`config`） | `git-state-changed`、`parts`。`baseline` なし | `1` |
+| 基準値の記録を探すときに、git のディレクトリの場所を決められない | `GitStateError`（`config`） | `git-state-changed`、`parts`。`baseline` なし | `1` |
 | 要件 AC-06 の条件のどれか | `ErrRecordChanged` | `record-changed` だけ | `1` |
-| 記録を確かめた後の、git の状態の違い | `RelayBaselineError` に包んだ `GitStateError` | `git-state-changed`、`parts`、`baseline`（変更前と同じ） | `1` |
-| 記録を確かめた後の、ほかの停止 | `RelayBaselineError` に包んだ今のエラー | 変更前と同じ | 変更前と同じ |
+| 記録を確かめた後の、git の状態の違い | `GitStateError` を含む `RelayBaselineError` | `git-state-changed`、`parts`、`baseline`（変更前と同じ） | `1` |
+| 記録を確かめた後の、ほかの停止 | 今のエラーを含む `RelayBaselineError` | 変更前と同じ | 変更前と同じ |
 
--   **場所を決められないとき（H-03）:** `locateGitDirs` は `ErrInvalidInput` を返す（`internal/fixprguard/gitstate.go:280`）ので、そのまま返すと終了コード `2` になる。`checkState` と同じく `GitStateError` に置き換える（`internal/fixprguard/gitstate.go:482`）。記録をまだ確かめていないので、`RelayBaselineError` には包まれず、`baseline` は出力されない（AC-07）。
--   **OS のエラーの置き換え（H-03）:** 記録を開くときと読むときのエラーは、包まずに `ErrRecordChanged` に置き換える。OS のエラーはパスを含む。また、`StopKind` は `ErrGitFailed` を先に判定する（`internal/fixprguard/errors.go:173`）ので、`ErrGitFailed` を包むと `git-failed` になる。
+-   **場所を決められないとき（H-03）:** `locateGitDirs` は `ErrInvalidInput` を返す（`internal/fixprguard/gitstate.go:280`）ので、そのまま返すと終了コード `2` になる。`checkState` と同じく `GitStateError` に置き換える（`internal/fixprguard/gitstate.go:482`）。記録をまだ確かめていないので、`RelayBaselineError` には含まれず、`baseline` は出力されない（AC-07）。置き換えるのは、記録を探すときの失敗だけである。後の処理で場所を決められないときのエラーは、変更前のままとする（AC-08）。
+-   **ほかのエラーの置き換え（H-03）:** 記録を開く、読む、形を確かめるときのエラーは、どれも元のエラーを含めずに `ErrRecordChanged` に置き換える。理由は 3 つある。OS のエラーはパスを含む。`ErrGitFailed` を含めて返すと、`StopKind` が先に判定して `git-failed` になる（`internal/fixprguard/errors.go:173`）。基準値の形の誤りは `ErrInvalidInput` で返るので、そのエラーを含めて返すと終了コード `2` になる。
 -   **`baseline` を出す条件:** 今と同じく、止まる種類が `git-state-changed` のときだけ出力する。
 
 ### 4.2. 診断の語
@@ -428,11 +440,8 @@ const StopRecordChanged = "record-changed"
 | 語 | 条件 |
 |---|---|
 | `missing` | 記録がない |
-| `cannot read` | 開けないか、読めない |
-| `not a regular file` | 通常のファイルでない（リンクを含む） |
-| `over the size limit` | 上限を超える |
-| `digest mismatch` | 要約値が違う |
-| `form` | 要約値は同じだが、`relay-prompt` の書く形でない |
+| `unreadable` | 開けない、読めない、通常のファイルでない（リンクを含む）、または上限を超える |
+| `mismatch` | 要約値が違うか、要約値は同じだが `relay-prompt` の書く形でない |
 
 どの条件もレビュアーが作れるので、語は原因の証拠にはならない。手順とガイドの対処は、語によらず AC-14 の順とする。
 
@@ -499,7 +508,8 @@ flowchart LR
 | 別のプロンプトの記録に差し替える | 同上 |
 | 記録をリンク・FIFO・大きなファイルに置き換える | リンクをたどらず、待たされずに開き、種類を確かめ、上限までしか読まない |
 | 確かめた後に記録を書き換える | 1 回読んだバイト列だけを使うので、判定に影響しない |
-| `.git` を、記録の写しがある別のディレクトリに向ける（H-03） | 記録の確かめは通る。続く比べで、git のディレクトリの場所の要約値（`internal/gitstate/gitstate.go:215`）が基準値と違い、`git-state-changed`（`config`）で止まる |
+| `.git` を、記録のコピーがある別のディレクトリに向ける（H-03） | 記録の確かめは通る。続く比べで、git のディレクトリの場所の要約値（`internal/gitstate/gitstate.go:215`）が基準値と違い、`git-state-changed`（`config`）で止まる |
+| `.git` を、記録のないディレクトリか、存在しない場所に向ける（H-03） | 場所は決まるが、記録が見つからないので、`record-changed` で止まる |
 | 書き換えた config や hooks を、取り込みに起動させる | 記録の確かめは `git` を起動しない。確かめた後の比べの順は、変更前と同じである |
 | 記録を消して、状態の変化を隠す | 取り込みは止まる。変わった部分は示せない（5.3） |
 
@@ -507,7 +517,7 @@ flowchart LR
 
 次の危険は、要件の 4.2 と ADR-0060 の「結果」で受け入れたものである。
 
--   **変わった部分を示せないこと:** 記録が消えるか書き換えられると、ツールは状態の変化を `record-changed` としか示せない。プロンプトを作り直す前に状態を調べることを、手順で求める（AC-14）。
+-   **変わった部分を示せないこと:** 記録が消されたり書き換えられたりした場合や、`.git` が記録のない場所を指す場合は、ツールは状態の変化を `record-changed` としか示せない。攻撃がなくても、メインのチェックアウトを移したときなどに同じ停止になる。プロンプトを作り直す前に状態を調べることを、手順で求める（AC-14）。
 -   **記録から組み立てた識別子:** 記録の名前と SHA-256 が分かれば、ツールを走らせずに識別子を作れる。この識別子は、書き換えられた記録とも一致する。ツールは見分けられないので、組み立てることを手順で禁じる（AC-14）。
 -   **レビュアーが示した識別子:** 利用者がそれを使うと、守りは働かない。今と同じ危険で、`relayreview.md` は、プロンプトのフェーズの表示からだけ写すよう案内している。
 
@@ -521,7 +531,7 @@ flowchart TD
     classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
     classDef problem fill:#ffe6e6,stroke:#d62728,stroke-width:2px,color:#7b0000;
 
-    S(["引数と文のファイルは確かめた"]) --> L{"git のディレクトリの<br>場所を決められるか"}
+    S(["引数と文のファイルは確認済み"]) --> L{"git のディレクトリの<br>場所を決められるか"}
     L -->|"いいえ"| GSC["git-state-changed<br>（config、baseline なし）"]
     L -->|"はい"| O{"通常のファイルとして<br>開いて読めるか"}
     O -->|"いいえ"| RC["record-changed"]
@@ -562,15 +572,17 @@ flowchart TD
 
 ### 7.2. サブコマンドのテスト
 
--   **6 つすべてでの停止:** 記録の改変・削除・差し替えのそれぞれで、6 つのサブコマンドが `record-changed` で止まり、`git` と `gh` を 1 回も起動せず、ファイルを書かないこと。6 つを表で回し、どれか 1 つの付け忘れを見つけられるようにする。
+-   **6 つすべてでの停止:** 記録の改変・削除・差し替えのそれぞれで、6 つのサブコマンドが `record-changed` で止まり、`git` と `gh` を 1 回も起動せず、ファイルを書かないこと。6 つを表駆動で実行し、どれか 1 つの付け忘れを見つけられるようにする。
+-   **終了コード:** 要約値は合うが形が違う記録で、終了コードが `2` でなく `1` になること。
+-   **`baseline` の出力:** 6 つのサブコマンドのどれでも、`git-state-changed` が `baseline` を持つこと。`relay-finish` と `relay-record` では、コミットの後の停止も確かめる（AC-08）。
 -   **順序:** 文のファイルの誤りと記録の異常が重なると、文のファイルの誤りで止まること。記録の異常とプロンプトのファイルの改変が重なると、`record-changed` で止まること。git の状態の変化とプロンプトのファイルの改変が重なると、状態の変化で止まること（AC-09）。
--   **`relay-prompt` の失敗:** 基準値の記録だけを書けない場合と、`-begin` の記録を書けない場合のそれぞれで、3.5 の表のとおりに残らないこと。前者は、記録の名前の場所に、空でないディレクトリを先に置いて作る。
+-   **`relay-prompt` の失敗:** 基準値の記録だけを書けない場合と、`-begin` の記録を書けない場合のそれぞれで、3.5 の表のとおりに残らないこと。前者は、記録のファイル名のパスに、空でないディレクトリを先に置いて、この状況を作る。
 -   **続けて作ったプロンプト（AC-04）と、やり直し（AC-12）:** どちらも、通しで走らせて確かめる。
 -   **通しの実行:** 今の `cmd/fixprguard` の通しのテスト（`TestRelayRunThrough`）が、短い識別子で通ること。
 
 ### 7.3. セキュリティのテスト
 
--   **場所の付け替え（H-03）:** 記録の写しを含む別の git のディレクトリに `.git` を向けると、記録の確かめは通り、`git-state-changed`（`config`）で止まること。
+-   **場所の付け替え（H-03）:** 記録のコピーを含む別の git のディレクトリに `.git` を向けると、記録の確かめは通り、`git-state-changed`（`config`）で止まること。コピーを含まないディレクトリに向けると、`record-changed` で止まること。
 -   **出力の漏れ:** `record-changed` の標準出力が `protocol` と `stop` だけを持ち、標準エラーに記録の中身とパスが出ないこと。
 
 ### 7.4. 直す既存のテスト
@@ -578,11 +590,14 @@ flowchart TD
 | テスト | 今確かめていること | 直し方 |
 |---|---|---|
 | `TestRelayTokenRoundTrip`・`TestRelayTokenMalformed` | 識別子が基準値を持つこと | 新しい形に直す。基準値と要約値の形の誤りは、記録のテストに移す |
-| `construction_test.go` の表 | `relayBase`・`promptDigest`・`extraState` が `RelayToken` のフィールドであること | 持つ型を `relayBaselineRecord` に直す |
+| `construction_test.go` の表 | `relayBase`・`promptDigest`・`extraState` が `RelayToken` のフィールドであること | 持つ型を `relayBaselineRecord` に直す。表の検査そのものを試す入力（`internal/fixprguard/construction_test.go:563`）も同じく直す |
 | `TestRelayPromptWrites` | 書く記録が `-begin` だけであること。識別子がプロンプトのファイルの要約値を持つこと | 基準値の記録を加え、要約値は記録から確かめる |
+| `TestRelayPromptOpenWindow` | 2 つのプロンプトの記録が、合わせて 2 つであること | 基準値の記録を加えて 4 つにする。AC-04 と AC-13 の確かめをここに足す |
 | `TestRelayPromptRemovesPromptOnStop` | git のディレクトリに書けないと、`-begin` の記録の失敗で止まること | 先に基準値の記録の失敗で止まるように直し、`-begin` の記録の失敗は別の場合にする |
 | `TestStopKinds` | どの停止の種類にも、それを起こす状況があること | `record-changed` の状況を足す |
 | `TestRelayStateChangedBaseline` | `git-state-changed` が `rb4` の基準値を出力すること | 期待する値は変えない。基準値の出どころの説明を直す |
+
+テストの補助の `mustRelayToken`（`internal/fixprguard/relay_token_test.go`）と `validRelayToken`（`cmd/fixprguard/test_helpers.go`）は、今の形の識別子を組み立てているので、新しい形に直す。後者は `TestRelayUsageErrors` と、`GH_REPO`・`GH_HOST` を拒むテストが使う。
 
 文書のテスト（`TestGuideCoversStopKindsAndScope`・`TestDocumentedProtocolMatches`）は変えない。ガイドに `record-changed` がないか、番号が合わなければ失敗するので、文書の直し忘れを見つけられる。
 
@@ -592,9 +607,9 @@ flowchart TD
 2.  **6 つのサブコマンド:** 記録の確かめを加え、受け取る型を変える。1 と 2 は、型の変更でつながっているので、続けて行う。
 3.  **契約と文書:** プロトコル番号を上げ、3.7 の文書を直す。
 
-ツールの契約の変更、プロトコル番号、`--protocol` を書く文書は、同じ PR に入れる必要がある。分けると、`main` の文書とツールが、同じ番号で違う契約を持つ期間ができる。PR の分け方は、実装計画で決める。
+ツールの契約の変更、プロトコル番号の変更、`--protocol` を書く文書の更新は、同じ PR に入れる必要がある。分けると、`main` の文書とツールが、同じ番号で違う契約を持つ期間ができる。PR の分け方は、実装計画で決める。
 
-**入れ替え:** 実装の PR では、利用者にブランチからの入れ直しを頼む（要件 5 章）。入れ替えの前に作ったプロンプトは取り込めず、`token-stale` で止まる。利用者は、取り込みの済んでいないプロンプトを先に取り込むか、入れ替えの後に作り直す。段階的に移す仕組みは作らない。利用者は 1 人で、古い識別子は必ず止まり、誤って受け入れられないためである。
+**入れ直し:** 実装の PR では、利用者にブランチからの入れ直しを頼む（要件 5 章）。入れ直しの前に作ったプロンプトは取り込めず、`token-stale` で止まる。取り込みを始めたプロンプトは、`relay-section` まで終えてから入れ直す。push の前に入れ直すと、push していないコミットが残り、プロンプトの作り直しも `head-drift` で止まる。push の後に入れ直すと、PR 本文の節をツールで書けなくなる。始めていないプロンプトは、入れ直しの後に作り直す。そのとき、古い `-begin` の記録が `openPrompts` に挙がる。段階的に移す仕組みは作らない。利用者は 1 人で、古い識別子は必ず止まり、誤って受け入れられないためである。
 
 ## 9. 将来の拡張性 (Future Extensibility)
 
@@ -626,6 +641,6 @@ flowchart TD
 |---|---|
 | H-01 | 候補案のとおり、別の接尾辞 `-baseline` と 1 行の形にした。記録だけの版は持たせない（1.2、3.2） |
 | H-02 | 候補案のとおり型を分けた。基準値は `relayBaselineRecord` だけが持ち、出力の `baseline` もそこから取る（3.3、4.1） |
-| H-03 | 候補案のとおり、2 つの失敗を別のエラーにした（4.1）。別のディレクトリに写しがある場合は、続く比べで止まる（5.2、7.3） |
+| H-03 | 候補案のとおり、2 つの失敗を別のエラーにした（4.1）。`.git` が別のディレクトリを指すときは、記録のコピーがあれば続く比べで、なければ `record-changed` で止まる（5.2、7.3） |
 | H-04 | 識別子の上限は変えない。記録の上限は 1024 バイトとした（3.1、3.2.3） |
 | H-05 | 候補案と逆に、`-begin` の記録を最後に書く。失敗したときに消すものを決めた（1.2、3.5） |
