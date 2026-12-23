@@ -302,9 +302,13 @@ func readStoreFile(dir, name string, v any) error {
 	return nil
 }
 
+// prefixTypes are the types a PR title or a squash subject starts with, as
+// alternatives of a regular expression.
+const prefixTypes = "feat|fix|docs|refactor|test|perf|build|ci|chore|style|revert"
+
 // squashSubject is the form of a squash commit's subject, which ends with the
 // PR's number.
-var squashSubject = regexp.MustCompile(`^(?:feat|fix|docs|refactor|test|perf|build|ci|chore|style|revert)(?:\([a-z0-9-]+\))?: [ -~]+ \(#([1-9][0-9]{0,8})\)$`)
+var squashSubject = regexp.MustCompile(`^(?:` + prefixTypes + `)(?:\([a-z0-9-]+\))?: [ -~]+ \(#([1-9][0-9]{0,8})\)$`)
 
 // checkList stops when origin/main has a squash commit whose PR is not in the
 // list, among the commits of the time the list must hold in full: after Since

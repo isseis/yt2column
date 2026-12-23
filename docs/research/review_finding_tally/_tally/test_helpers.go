@@ -360,6 +360,11 @@ type fixture struct {
 	store store
 	// main is the head of origin/main.
 	main string
+	// since is the start of the population; "" leaves it to the default.
+	since string
+	// switchCommit is the commit that split the cross-check roles. Every PR of
+	// the fixture is merged after it unless a test changes it.
+	switchCommit string
 	// data, judgments, leaks, out, and work are the paths run is given.
 	data, judgments, leaks, out, work string
 	beforeWrite                       func(writeStep, string) error
@@ -372,7 +377,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	dir := t.TempDir()
 	f := &fixture{
-		t: t, repo: newTestRepo(t),
+		t: t, repo: newTestRepo(t), since: testSince,
 		data: filepath.Join(dir, "store"), judgments: filepath.Join(dir, "judgments.md"), leaks: filepath.Join(dir, "leaks.md"),
 		out: filepath.Join(dir, "results"), work: filepath.Join(dir, "work"),
 		store: store{Files: map[int]prFile{}, Record: fetchRecord{
@@ -389,6 +394,7 @@ func newFixture(t *testing.T) *fixture {
 	f.write(f.judgments, "judgment 1\n")
 	f.write(f.leaks, "leak 1\n")
 	f.setMain(f.main)
+	f.switchCommit = f.main
 	return f
 }
 
@@ -442,7 +448,8 @@ func (f *fixture) squash(when time.Time, subject string) string {
 }
 
 // addPR adds a PR created on day 10 and merged on day 11 with a squash commit,
-// and returns its material to fill in.
+// and returns its material to fill in. The head of its branch is main until
+// addCommit adds a commit.
 func (f *fixture) addPR(number int, author actor) *prMaterial {
 	f.t.Helper()
 	pr := prItem{
@@ -458,7 +465,16 @@ func (f *fixture) addPR(number int, author actor) *prMaterial {
 		}
 	}
 	f.store.Files[number] = file
+	if !file.Unexpected {
+		f.setPullHead(number, f.main)
+	}
 	return file.Material
+}
+
+// setPullHead moves the ref of the head of PR number's branch to id.
+func (f *fixture) setPullHead(number int, id string) {
+	f.t.Helper()
+	testGit(f.t, f.repo, "update-ref", fmt.Sprintf("refs/tally/pull/%d", number), id)
 }
 
 // addCommit adds a commit that changes files to the branch of m's PR.
@@ -471,6 +487,11 @@ func (f *fixture) addCommit(m *prMaterial, when time.Time, message string, files
 	id := f.commit(parent, when, message, files)
 	m.Commits = append(m.Commits, commitItem{OID: id, CommittedAt: when, Message: message, CheckRuns: []checkRun{}})
 	testGit(f.t, f.repo, "checkout", "--quiet", "main")
+	for number, file := range f.store.Files {
+		if file.Material == m {
+			f.setPullHead(number, id)
+		}
+	}
 	return id
 }
 
@@ -492,13 +513,17 @@ func (f *fixture) save() {
 
 // args is the command line of run.
 func (f *fixture) args() []string {
-	return []string{"run", "--data", f.data, "--judgments", f.judgments, "--leaks", f.leaks, "--out", f.out, "--work", f.work}
+	args := []string{"run", "--data", f.data, "--judgments", f.judgments, "--leaks", f.leaks, "--out", f.out, "--work", f.work}
+	if f.since != "" {
+		args = append(args, "--since", f.since)
+	}
+	return args
 }
 
 // run runs tally in dir on the saved store.
 func (f *fixture) run(dir string) result {
 	f.t.Helper()
-	return runIn(f.t, environment{dir: dir, gh: newFakeGitHub(f.t), beforeWrite: f.beforeWrite}, f.args()...)
+	return runIn(f.t, environment{dir: dir, switchCommit: f.switchCommit, gh: newFakeGitHub(f.t), beforeWrite: f.beforeWrite}, f.args()...)
 }
 
 // results returns the content of every file of both output directories.

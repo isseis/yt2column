@@ -63,7 +63,7 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // the collection the rule stopped at
-	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
+	Cause      string // ErrFetchFailed: a fetchCause; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review
 	Flag       string // the flag of run that gave the file or directory at fault
 	File       string // the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // the offending row numbers of a table file
@@ -102,6 +102,9 @@ type environment struct {
 	dir string
 	// codeDir is the directory of this program's code, from the top level.
 	codeDir string
+	// switchCommit is the full ID of the commit that split the cross-check into
+	// two roles.
+	switchCommit string
 	// gh runs the gh command.
 	gh cmdrunner.Runner
 	// now returns the current time.
@@ -115,14 +118,19 @@ type environment struct {
 // tallyCodeDir is where this program lives in the repository.
 const tallyCodeDir = "docs/research/review_finding_tally/_tally"
 
+// roleSwitchCommit is the squash commit of #1235, which split the cross-check
+// into the heavy and the light role.
+const roleSwitchCommit = "b962a4d2bad4e086060f381e4d1d548f258c46d1"
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	code := cli(ctx, environment{
-		codeDir: tallyCodeDir,
-		gh:      newGHRunner(),
-		now:     time.Now,
-		stdout:  os.Stdout,
-		stderr:  os.Stderr,
+		codeDir:      tallyCodeDir,
+		switchCommit: roleSwitchCommit,
+		gh:           newGHRunner(),
+		now:          time.Now,
+		stdout:       os.Stdout,
+		stderr:       os.Stderr,
 	}, os.Args[1:])
 	stop()
 	os.Exit(code)
@@ -236,7 +244,8 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 	if err := parseFlags(fs, args, "data", "judgments", "leaks", "context-commit", "out", "work"); err != nil {
 		return err
 	}
-	if _, err := parseSince(*since); err != nil {
+	start, err := parseSince(*since)
+	if err != nil {
 		return err
 	}
 	return withTopLevel(ctx, env.dir, func(git gitClient, top string) error {
@@ -249,10 +258,13 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 		if err != nil {
 			return err
 		}
+		if err := checkPopulationStart(start, s.Record); err != nil {
+			return err
+		}
 		if err := git.checkOrigin(ctx, s.Record.Repo); err != nil {
 			return err
 		}
-		in := inputs{Record: s.Record, Code: code}
+		in := inputs{Record: s.Record, PopulationStart: start, SwitchCommit: env.switchCommit, Code: code}
 		if in.Judgments, err = fileDigest("--judgments", *judgments); err != nil {
 			return err
 		}
@@ -276,7 +288,10 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 		if err := s.checkCommits(ctx, git); err != nil {
 			return err
 		}
-		tallies, err := tallyPRs(ctx, git, roles, s)
+		if err := checkSwitchCommit(ctx, git, in.SwitchCommit); err != nil {
+			return err
+		}
+		tallies, err := tallyPRs(ctx, git, in, roles, s)
 		if err != nil {
 			return err
 		}

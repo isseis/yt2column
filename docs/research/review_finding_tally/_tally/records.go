@@ -78,8 +78,12 @@ const (
 )
 
 // ReviewRun is one record that a source ran, or did not run, on a PR.
+//
+// A PR has at most one ReviewRun of each automated reviewer, because the marks
+// of a completed review do not tell how often the reviewer ran.
 type ReviewRun struct {
 	Source        Source
+	Reviewer      Reviewer
 	Role          Role
 	AfterCreation bool // a cross-check record made after the PR was created
 	State         RunState
@@ -88,6 +92,8 @@ type ReviewRun struct {
 // Finding is one finding: a record line or a review thread.
 type Finding struct {
 	Source        Source
+	Reviewer      Reviewer
+	Attribution   Attribution
 	Role          Role
 	AfterCreation bool // of a cross-check record made after the PR was created
 	Location      Location

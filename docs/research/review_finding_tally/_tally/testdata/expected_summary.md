@@ -3,7 +3,9 @@
 - Repository: example/tally-fixture
 - Fetched PRs merged after: 2026-01-01T00:00:00Z
 - Fetched at: 2026-02-01T12:00:00Z
-- _context.md commit: 8dd9433dd207a459517132572bb186673298b44e
+- Compared PRs merged after: 2026-01-01T00:00:00Z
+- _context.md commit: 7f0a65b453979166f047df7989809e6845720500
+- Commit that split the cross-check roles: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code commit: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code changes after the commit: none
 - judgments.md: sha256 22857ccb9d3043e3273e35d21d5714073c6b7dc3f5a3b54fe968d50460f25878
@@ -13,16 +15,17 @@
 
 | source | run records | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | unreadable lines | PRs ran | PRs no-target | PRs not-run | PRs no-record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| self-review | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | 0 | 0 | 0 | 3 |
-| local-cli | 1 | no-record | 1 | 0 | 0 | no-record | 1 | 2 | 1 | 0 | 1 | 0 | 1 | 1 |
-| cross-check | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 | 1 | 1 | 1 | 0 | 1 |
-| cross-check (after creation) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 0 | 2 |
-| merge-gate | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 2 |
-| merge-check | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 2 |
-| high-review | 2 | no-record | 1 | 1 | no-record | no-record | 2 | 4 | 2 | 0 | 2 | 0 | 0 | 1 |
-| relay | 3 | 1 | 1 | 1 | 1 | 1 | 2 | 7 | no-record | 0 | 2 | 0 | 0 | 1 |
-| pr-review | no-record | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | no-record | 1 | 0 | 0 | 2 |
-| human | no-record | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record | 1 | 0 | 0 | 2 |
+| self-review | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | no-record | 0 | 0 | 0 | 4 |
+| local-cli | 1 | no-record | 1 | 0 | 0 | no-record | 1 | 2 | 1 | 0 | 1 | 0 | 1 | 2 |
+| cross-check | 2 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 | 1 | 2 | 1 | 0 | 1 |
+| cross-check (after creation) | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 0 | 3 |
+| merge-gate | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 3 |
+| merge-check | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 3 |
+| high-review | 2 | no-record | 1 | 1 | no-record | no-record | 2 | 4 | 2 | 0 | 2 | 0 | 0 | 2 |
+| relay | 3 | 1 | 1 | 1 | 1 | 1 | 2 | 7 | no-record | 0 | 2 | 0 | 0 | 2 |
+| pr-review (coderabbitai) | no-record | 2 | 0 | 0 | no-record | no-record | 1 | 3 | 1 | no-record | 2 | 0 | 0 | 2 |
+| pr-review (sourcery-ai) | no-record | 0 | 0 | 2 | no-record | no-record | 0 | 2 | 0 | no-record | 2 | 0 | 0 | 2 |
+| human | no-record | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record | 1 | 0 | 0 | 3 |
 
 no-record in a cell: the source's material never tells this value. PRs no-record: PRs without material of the source that could be read. unknown: the material does not tell how the finding was handled.
 
@@ -34,7 +37,7 @@ no location counts the findings known only from a high-review count too.
 
 | source | role | run records | no-target records | not-run records | fixed | rejected | deferred | unclear | invalid | unknown | total | no location |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| cross-check | heavy | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 |
+| cross-check | heavy | 2 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 2 | 0 |
 | cross-check | light | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | cross-check | unknown | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | cross-check (after creation) | heavy | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -56,18 +59,86 @@ no location counts the findings known only from a high-review count too.
 | merge-check | 0 | 0 | 1 | 0 | 0 |
 | high-review | 0 | 2 | 1 | 0 | 0 |
 | relay | 0 | 0 | 0 | 0 | 7 |
-| pr-review | 0 | 0 | 0 | 0 | 2 |
+| pr-review (coderabbitai) | 0 | 0 | 0 | 0 | 3 |
+| pr-review (sourcery-ai) | 0 | 0 | 0 | 0 | 2 |
 | human | 0 | 0 | 0 | 0 | 1 |
 
 high-review counts the findings of the done records; its kept findings are among them.
+
+## PRs by group and kind
+
+| group | kind | PRs | coderabbitai requested | coderabbitai not completed | coderabbitai not requested | coderabbitai automatic | sourcery-ai requested | sourcery-ai not completed | sourcery-ai not requested | sourcery-ai automatic |
+|---|---|---|---|---|---|---|---|---|---|---|
+| heavy-run | task-docs | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| heavy-run | plan | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| heavy-run | implementation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| heavy-run | other | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 1 |
+| light-run | task-docs | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| light-run | plan | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| light-run | implementation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| light-run | other | 1 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 0 |
+| unknown-role-run | task-docs | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| unknown-role-run | plan | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| unknown-role-run | implementation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| unknown-role-run | other | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no-run | task-docs | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no-run | plan | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 |
+| no-run | implementation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no-run | other | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+not completed counts the PRs among the requested ones on which no requested review completed. automatic counts the PRs with an automatic review, requested or not.
+
+## Requested review findings by group and kind
+
+| group | kind | reviewer | completed PRs | fixed | rejected | deferred | unclear | invalid | unknown | total | no location | fixed per PR | automatic findings | findings of not completed PRs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| heavy-run | task-docs | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| heavy-run | task-docs | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| heavy-run | plan | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| heavy-run | plan | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| heavy-run | implementation | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| heavy-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| heavy-run | other | coderabbitai | 2 | 1 | 0 | 0 | no-record | no-record | 1 | 2 | 1 | 0.50 | 1 | 0 |
+| heavy-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 1 | 0 |
+| light-run | task-docs | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| light-run | task-docs | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| light-run | plan | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| light-run | plan | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| light-run | implementation | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| light-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| light-run | other | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| light-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 1 |
+| unknown-role-run | task-docs | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| unknown-role-run | task-docs | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| unknown-role-run | plan | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| unknown-role-run | plan | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| unknown-role-run | implementation | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| unknown-role-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| unknown-role-run | other | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| unknown-role-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | task-docs | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | task-docs | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | plan | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | plan | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | implementation | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | implementation | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | other | coderabbitai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+| no-run | other | sourcery-ai | 0 | 0 | 0 | 0 | no-record | no-record | 0 | 0 | 0 | - | 0 | 0 |
+
+The outcomes, the total, and fixed per PR count only the findings of requested reviews on the completed PRs: those on which a requested review completed.
 
 ## Other counts
 
 | count | value |
 |---|---|
-| PRs in the store | 4 |
+| PRs in the store | 5 |
 | unexpected PRs | 1 |
+| PRs outside the compared ones | 0 |
 | unexpected threads | 1 |
 | unreadable record lines | 2 |
+| cross-check records after creation | 1 |
+| completed CodeRabbit check runs that are not a completed review | 1 |
 | high-review severities with more kept than done findings | 1 |
 | relay runs that fixed more than they judged necessary or optional | 2 |
+
+The counts after the first three rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.

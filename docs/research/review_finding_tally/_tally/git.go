@@ -29,8 +29,11 @@ var gitCommands = [][]string{
 	{"cat-file", "--batch-check"},
 	{"ls-tree", "--name-only"},
 	{"rev-list", "--max-count=1"},
+	{"rev-list", "--objects", "--quiet"},
 	{"log", "--first-parent"},
 	{"diff", "--name-only"},
+	{"grep", "-F", "-l"},
+	{"merge-base", "--is-ancestor"},
 }
 
 // gitClient runs git in one directory, with an environment and options that
@@ -105,21 +108,29 @@ func (g gitClient) run(ctx context.Context, args ...string) ([]byte, error) {
 
 // runInput is run with a standard input.
 func (g gitClient) runInput(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
+	out, _, err := g.runExit(ctx, stdin, args...)
+	return out, err
+}
+
+// runExit is runInput that also returns git's exit code, for a subcommand that
+// answers with it. The error of a code other than 0 is still set. The code is
+// -1 when git did not run to its end.
+func (g gitClient) runExit(ctx context.Context, stdin []byte, args ...string) ([]byte, int, error) {
 	allowed := slices.ContainsFunc(gitCommands, func(command []string) bool {
 		return len(args) >= len(command) && slices.Equal(args[:len(command)], command)
 	})
 	if !allowed {
-		return nil, &StopError{Rule: ErrGit, Cause: "subcommand not allowed"}
+		return nil, -1, &StopError{Rule: ErrGit, Cause: "subcommand not allowed"}
 	}
 	out, err := g.runner.RunInput(ctx, stdin, g.path, append(gitOptions(), args...)...)
 	if err != nil {
-		cause := args[0] + " did not run"
+		code, cause := -1, args[0]+" did not run"
 		if exit, ok := errors.AsType[*cmdrunner.ExitError](err); ok {
-			cause = args[0] + " exit " + strconv.Itoa(exit.Code)
+			code, cause = exit.Code, args[0]+" exit "+strconv.Itoa(exit.Code)
 		}
-		return nil, &StopError{Rule: ErrGit, Cause: cause}
+		return nil, code, &StopError{Rule: ErrGit, Cause: cause}
 	}
-	return out, nil
+	return out, 0, nil
 }
 
 // worktrees returns the top level of every work tree of the repository.
@@ -254,6 +265,43 @@ func (g gitClient) changedPaths(ctx context.Context, commit string) ([]string, e
 		return nil, err
 	}
 	return splitNUL(out), nil
+}
+
+// filesHolding returns the paths, from the top level, of the files of commit
+// under dir that match pathspec and hold text.
+//
+// Contract: it fails when an object under dir is missing, as in a partial
+// clone. git grep only skips such a file, with the exit code of its result.
+func (g gitClient) filesHolding(ctx context.Context, commit, text, dir, pathspec string) ([]string, error) {
+	if _, err := g.run(ctx, "rev-list", "--objects", "--quiet", commit+"^{tree}", "--", dir); err != nil {
+		return nil, err
+	}
+	out, code, err := g.runExit(ctx, nil, "grep", "-F", "-l", "-z", "--full-name", "--no-color", "--no-textconv",
+		"--no-recurse-submodules", "-e", text, commit, "--", pathspec)
+	if code == 1 { // no file holds it
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	paths := splitNUL(out)
+	for i, item := range paths {
+		path, ok := strings.CutPrefix(item, commit+":")
+		if !ok {
+			return nil, &StopError{Rule: ErrGit, Cause: "grep output"}
+		}
+		paths[i] = path
+	}
+	return paths, nil
+}
+
+// isAncestor reports whether the commit a is b or an ancestor of it.
+func (g gitClient) isAncestor(ctx context.Context, a, b string) (bool, error) {
+	_, code, err := g.runExit(ctx, nil, "merge-base", "--is-ancestor", a, b)
+	if code == 1 {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // splitNUL splits NUL-terminated items.

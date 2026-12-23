@@ -300,13 +300,13 @@
 
 #### ステップ 3-1: 母集団・PR の種類・群
 
--   **変更するファイル:** `_tally/prs.go`・`_tally/prs_test.go`・`_tally/main.go`・`_tally/report.go`・`_tally/test_helpers.go`・`_tally/testdata/plans/`
--   [ ] 設計書 4.6 の母集団と PR の種類を書く。タイトルのスコープとタスクのディレクトリは `tasknaming.ParseNumber` と `tasknaming.ParseTaskDir` で読む。タスクの PR の判定、足したタスク文書、Plan PR（`refs/tally/pull/<番号>` の木で `git grep` で絞り、`planmarker.FindCreatedURLMatches` で照合する）、止まるとき（`ErrPlanPR`）を含む。
--   [ ] 0131 の切り替え（`b962a4d2b` の子孫で、それ自身でないこと）と、`b962a4d2b` がないときに止まることを書く。
--   [ ] 設計書 4.7 の群を書く。
--   [ ] `run --since` の既定（`2026-11-26T07:16:49Z`）と形の検査（`fetch --since` と同じ）と、取得の記録の開始の時刻より前のときに `ErrSinceBeforeFetch` で止まることを `prs.go` に書く（要件書 AC-18）。入力の行に、母集団の開始の時刻と 0131 の切り替えのコミットを足す。
--   [ ] 1.2 の「テストの前提をそろえる部品」に、0131 の切り替えのコミットと PR の先頭の ref（`refs/tally/pull/<番号>`）を足す。計画書の見本は `testdata/plans/` から写す。
--   [ ] テストを足す。
+-   **変更するファイル:** `_tally/prs.go`・`_tally/prs_test.go`・`_tally/main.go`・`_tally/git.go`・`_tally/store.go`・`_tally/report.go`・`_tally/test_helpers.go`・`_tally/testdata/plans/`
+-   [x] 設計書 4.6 の母集団と PR の種類を書く。タイトルのスコープとタスクのディレクトリは `tasknaming.ParseNumber` と `tasknaming.ParseTaskDir` で読む。タスクの PR の判定、足したタスク文書、Plan PR（`refs/tally/pull/<番号>` の木で `git grep` で絞り、`planmarker.FindCreatedURLMatches` で照合する）、止まるとき（`ErrPlanPR`）を含む。
+-   [x] 0131 の切り替え（`b962a4d2b` の子孫で、それ自身でないこと）と、`b962a4d2b` がないときに止まることを書く。
+-   [x] 設計書 4.7 の群を書く。
+-   [x] `run --since` の既定（`2026-11-26T07:16:49Z`）と形の検査（`fetch --since` と同じ）と、取得の記録の開始の時刻より前のときに `ErrSinceBeforeFetch` で止まることを `prs.go` に書く（要件書 AC-18）。入力の行に、母集団の開始の時刻と 0131 の切り替えのコミットを足す。
+-   [x] 1.2 の「テストの前提をそろえる部品」に、0131 の切り替えのコミットと PR の先頭の ref（`refs/tally/pull/<番号>`）を足す。計画書の見本は `testdata/plans/` から写す。
+-   [x] テストを足す。
     -   `TestPRKind`: 設計書 4.6 の図の各分岐（想定外、母集団の外、スコープのないタイトル、タスク文書、計画、実装、その他）。
     -   `TestPlanPR`: URL 全体の一致（`.../pull/41` が `.../pull/410` の行に当たらないこと）、2 行に当たると止まること、決まった形でない計画書で止まること、URL を含まない計画書を読まないこと。
     -   `TestSwitch0131`: 切り替えのコミット自身を切り替えの後に入れないこと、子孫を入れること、切り替えのコミットがリポジトリにないと止まること（1.2 の差し替えられる値を使う）。
@@ -316,10 +316,10 @@
 
 #### ステップ 3-2: 依頼・完了・自動の PR レビュー
 
--   **変更するファイル:** `_tally/threads.go`・`_tally/threads_test.go`・`_tally/records.go`
--   [ ] 設計書 4.4 の依頼、完了の印（CodeRabbit の CheckRun と Sourcery AI の `linked_issues` のコメントの作成と各編集、本文の空でない PR レビュー）、印の並べ方と属させ方、PR の判定、スレッドの振り分けを書く。形に合わない CheckRun の件数を数える。
--   [ ] ステップ 2-3 の走ったかの区分に、PR 作成後のレビューの規則（完了の印があってスレッドがなければ 0 件）を足す（設計書 4.2）。
--   [ ] テストを足す。
+-   **変更するファイル:** `_tally/threads.go`・`_tally/threads_test.go`・`_tally/records.go`・`_tally/report.go`・`_tally/report_test.go`
+-   [x] 設計書 4.4 の依頼、完了の印（CodeRabbit の CheckRun と Sourcery AI の `linked_issues` のコメントの作成と各編集、本文の空でない PR レビュー）、印の並べ方と属させ方、PR の判定、スレッドの振り分けを書く。形に合わない CheckRun の件数を数える。
+-   [x] ステップ 2-3 の走ったかの区分に、PR 作成後のレビューの規則（完了の印があってスレッドがなければ 0 件）を足す（設計書 4.2）。
+-   [x] テストを足す。
     -   `TestReviewSignals`: 設計書 6.1 の「依頼・完了・自動」の行のすべて（依頼の後の完了、1 回の実行の 2 つの印、完了しなかった依頼、依頼より前の完了の印、本文の空の PR レビュー、形に合わない CheckRun）。マージの後の印を数えないこと、CodeRabbit で開始の時刻と完了の時刻を使い分けること、同じ時刻の依頼と印の並び、同じレビュアーへの複数の依頼のうち 1 つだけが完了した PR を完了した PR とすること。
     -   `TestThreadAttribution`: 最初のコメントが属する PR レビューの提出の時刻で、依頼したレビューの指摘と自動の PR レビューの指摘に振り分けること。
 -   **完了の条件:** 上のテストが通る。
@@ -327,9 +327,9 @@
 #### ステップ 3-3: 比較の出力
 
 -   **変更するファイル:** `_tally/report.go`・`_tally/report_test.go`
--   [ ] `summary.md` に、群ごと・PR の種類ごとの比較の節を足す（要件書 AC-15、AC-16）。AC-16 の「それより前の段階で見つかっていた」と「未判断」を除く件数は、ステップ 4-3 で足す。この PR では、対応の結果の区分ごとの件数、PR 1 本あたりの「直した」の件数、自動の PR レビューの指摘の件数、完了しなかった PR のスレッドの件数を出す。
--   [ ] `summary.md` に、作成の後の記録の件数を足す。
--   [ ] `TestRunEndToEnd` に比較の節の期待を足す。
+-   [x] `summary.md` に、群ごと・PR の種類ごとの比較の節を足す（要件書 AC-15、AC-16）。AC-16 の「それより前の段階で見つかっていた」と「未判断」を除く件数は、ステップ 4-3 で足す。この PR では、対応の結果の区分ごとの件数、PR 1 本あたりの「直した」の件数、自動の PR レビューの指摘の件数、完了しなかった PR のスレッドの件数を出す。
+-   [x] `summary.md` に、作成の後の記録の件数を足す。
+-   [x] `TestRunEndToEnd` に比較の節の期待を足す。
 -   **完了の条件:** `TestRunEndToEnd` が通る。
 
 ### PR-3 作成ポイント: groups and post-PR review comparison
@@ -346,10 +346,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1472
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 4: 候補と判断
 
@@ -617,7 +617,7 @@
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
-- [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
+- [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 5-1）
 - [ ] PR-5 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
 - [ ] PR-6 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3 / 7-4 / 7-5）
@@ -941,6 +941,85 @@ PR-3:
 Diff record (AC-34):
 
 - Compared paths: `docs/tasks/0169_review_finding_tally/01_requirements.md`、`docs/tasks/0169_review_finding_tally/02_architecture.md`
+- Merge-base: `70e6d3905ec46a4033d4bac22e5c2f551eb3206d`
+- Compared commit: `aed0f8ea0e0f6b072c5e66c1c23a5c9e28a0c084`
+
+Path diff:
+
+````text
+diff --git a/docs/tasks/0169_review_finding_tally/02_architecture.md b/docs/tasks/0169_review_finding_tally/02_architecture.md
+index d3e5c37ad49c71609aec05d0a546b02749c7e7cf..d8bfdf23795e4fb86f94af29a7bf60e4126b5f16 100644
+--- a/docs/tasks/0169_review_finding_tally/02_architecture.md
++++ b/docs/tasks/0169_review_finding_tally/02_architecture.md
+@@ -143,6 +143,9 @@ classDiagram
+ -   **止まるときに示すパス:** `run` が止まるとき、読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパスと、原因のフラグの名前も示す（5.2 節）。
+     -   **理由:** 規則の名前だけでは、2 つの出力先と 2 つの表のどれを直せばよいかが、走らせた人に分からない。示すのは、走らせた人が指定したパスとリポジトリの中のパスだけで、材料の本文は示さない。要件 4.2 の「規則と PR の番号だけ」は、材料の本文を出さないための規則なので、その目的は変わらない。
+     -   **ADR:** なし（この研究のスクリプトの表示の細部で、後のタスクもほかのコンポーネントも縛らない）。
++-   **指摘の PR レビューが保存先にないとき:** スレッドの最初のコメントが属する PR レビューか、その提出の時刻が保存先にないとき、`run` は `ErrBadStore` で PR の番号を示して止まる（4.4 節）。
++    -   **理由:** 提出の時刻がないと、その指摘が依頼したレビューのものか自動の PR レビューのものかを決められない。止まらずに件数を分けて示す案では、比較の数からその指摘が抜ける。止まれば、欠けた材料で数が静かにずれることはなく、取得し直せば直る。
++    -   **ADR:** なし（この研究のスクリプトの細部で、後のタスクもほかのコンポーネントも縛らない）。
+
+ ## 2. システム構成 (System Structure)
+
+@@ -296,8 +299,8 @@ const (
+ type Reviewer string
+
+ const (
+-	ReviewerCodeRabbit Reviewer = "coderabbit"
+-	ReviewerSourcery   Reviewer = "sourcery"
++	ReviewerCodeRabbit Reviewer = "coderabbitai"
++	ReviewerSourcery   Reviewer = "sourcery-ai"
+ )
+
+ type Attribution string
+@@ -656,7 +659,7 @@ flowchart TD
+ -   **判定（AC-15）:**
+     -   依頼が 1 つでもある PR を「依頼した PR」とする。どれかの依頼に完了の印が属していれば「完了した PR」、どの依頼にも属していなければ「完了しなかった PR」とする。
+     -   自動の PR レビューの印が 1 つでもある PR を「自動の PR レビューを受けた PR」とする。依頼もした PR は、両方に数える。
+--   **スレッドの振り分け（AC-16）:** PR 作成後のレビューのスレッドは、最初のコメントが属する PR レビューの提出の時刻より前に、そのレビュアーへの依頼があれば依頼したレビューの指摘、なければ自動の PR レビューの指摘とする。
++-   **スレッドの振り分け（AC-16）:** PR 作成後のレビューのスレッドは、最初のコメントが属する PR レビューの提出の時刻より前に、そのレビュアーへの依頼があれば依頼したレビューの指摘、なければ自動の PR レビューの指摘とする。その PR レビューか提出の時刻が保存先にないときは、どちらとも決められないので `ErrBadStore` で止まる。
+ -   **完了しなかった依頼のスレッド:** 依頼したレビューの指摘のうち、完了した PR のものだけを AC-16 の率に入れる。完了しなかった PR のスレッドは、件数だけを別に示す。
+ -   **受け入れる偏り（研究の記録に示す）:**
+     -   依頼の後に届いた自動の PR レビューは、依頼したレビューとして数える。0138（#1239）より後は両方のレビュアーとも自動の PR レビューを行わないので、この偏りはそれより前の期間に限られる。
+@@ -884,7 +887,7 @@ type StopError struct {
+ 	Rule       error  // one of the sentinel errors above
+ 	PR         int    // 0 when no PR applies
+ 	Collection string // AC-03: the collection whose count differs
+-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
++	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review
+ 	Flag       string // the flag of run that gave the file or directory at fault
+ 	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
+ 	Lines      []int  // AC-22, AC-29: the offending row numbers
+@@ -1057,3 +1060,4 @@ PR の分け方は実装計画書で決める。
+ - 2026-12-23 セッション中の再承認：`run` が止まるときに示す値に、読み書きに失敗したか受け入れないファイルとディレクトリのパスと、原因のフラグの名前を足す（isseis、#1466）
+ - 2026-12-23 draft への戻し：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした（#1466）
+ - 2026-12-23 承認（isseis、#1466）
++- 2026-12-23 セッション中の再承認：スレッドの属する PR レビューか提出の時刻が保存先にないとき、`run` は止まることにした（isseis、#未記入）
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+docs/research/review_finding_tally/_tally/git.go
+docs/research/review_finding_tally/_tally/main.go
+docs/research/review_finding_tally/_tally/prs.go
+docs/research/review_finding_tally/_tally/prs_test.go
+docs/research/review_finding_tally/_tally/records.go
+docs/research/review_finding_tally/_tally/report.go
+docs/research/review_finding_tally/_tally/report_test.go
+docs/research/review_finding_tally/_tally/store.go
+docs/research/review_finding_tally/_tally/test_helpers.go
+docs/research/review_finding_tally/_tally/testdata/expected_per_pr.md
+docs/research/review_finding_tally/_tally/testdata/expected_summary.md
+docs/research/review_finding_tally/_tally/testdata/expected_unreadable.md
+docs/research/review_finding_tally/_tally/testdata/plans/broken.md
+docs/research/review_finding_tally/_tally/testdata/plans/recorded.md
+docs/research/review_finding_tally/_tally/testdata/plans/twice.md
+docs/research/review_finding_tally/_tally/threads.go
+docs/research/review_finding_tally/_tally/threads_test.go
+docs/tasks/0169_review_finding_tally/02_architecture.md
+docs/tasks/0169_review_finding_tally/03_implementation_plan.md
+````
 
 PR-4:
 

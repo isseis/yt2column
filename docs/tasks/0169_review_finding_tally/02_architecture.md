@@ -143,6 +143,9 @@ classDiagram
 -   **止まるときに示すパス:** `run` が止まるとき、読み書きに失敗したか受け入れないファイルとディレクトリ（`--out`・`--work`・2 つの表・`_tally/` のコード）のパスと、原因のフラグの名前も示す（5.2 節）。
     -   **理由:** 規則の名前だけでは、2 つの出力先と 2 つの表のどれを直せばよいかが、走らせた人に分からない。示すのは、走らせた人が指定したパスとリポジトリの中のパスだけで、材料の本文は示さない。要件 4.2 の「規則と PR の番号だけ」は、材料の本文を出さないための規則なので、その目的は変わらない。
     -   **ADR:** なし（この研究のスクリプトの表示の細部で、後のタスクもほかのコンポーネントも縛らない）。
+-   **指摘の PR レビューが保存先にないとき:** スレッドの最初のコメントが属する PR レビューか、その提出の時刻が保存先にないとき、`run` は `ErrBadStore` で PR の番号を示して止まる（4.4 節）。
+    -   **理由:** 提出の時刻がないと、その指摘が依頼したレビューのものか自動の PR レビューのものかを決められない。止まらずに件数を分けて示す案では、比較の数からその指摘が抜ける。止まれば、欠けた材料で数が静かにずれることはなく、取得し直せば直る。
+    -   **ADR:** なし（この研究のスクリプトの細部で、後のタスクもほかのコンポーネントも縛らない）。
 
 ## 2. システム構成 (System Structure)
 
@@ -296,8 +299,8 @@ const (
 type Reviewer string
 
 const (
-	ReviewerCodeRabbit Reviewer = "coderabbit"
-	ReviewerSourcery   Reviewer = "sourcery"
+	ReviewerCodeRabbit Reviewer = "coderabbitai"
+	ReviewerSourcery   Reviewer = "sourcery-ai"
 )
 
 type Attribution string
@@ -656,7 +659,7 @@ flowchart TD
 -   **判定（AC-15）:**
     -   依頼が 1 つでもある PR を「依頼した PR」とする。どれかの依頼に完了の印が属していれば「完了した PR」、どの依頼にも属していなければ「完了しなかった PR」とする。
     -   自動の PR レビューの印が 1 つでもある PR を「自動の PR レビューを受けた PR」とする。依頼もした PR は、両方に数える。
--   **スレッドの振り分け（AC-16）:** PR 作成後のレビューのスレッドは、最初のコメントが属する PR レビューの提出の時刻より前に、そのレビュアーへの依頼があれば依頼したレビューの指摘、なければ自動の PR レビューの指摘とする。
+-   **スレッドの振り分け（AC-16）:** PR 作成後のレビューのスレッドは、最初のコメントが属する PR レビューの提出の時刻より前に、そのレビュアーへの依頼があれば依頼したレビューの指摘、なければ自動の PR レビューの指摘とする。その PR レビューか提出の時刻が保存先にないときは、どちらとも決められないので `ErrBadStore` で止まる。
 -   **完了しなかった依頼のスレッド:** 依頼したレビューの指摘のうち、完了した PR のものだけを AC-16 の率に入れる。完了しなかった PR のスレッドは、件数だけを別に示す。
 -   **受け入れる偏り（研究の記録に示す）:**
     -   依頼の後に届いた自動の PR レビューは、依頼したレビューとして数える。0138（#1239）より後は両方のレビュアーとも自動の PR レビューを行わないので、この偏りはそれより前の期間に限られる。
@@ -884,7 +887,7 @@ type StopError struct {
 	Rule       error  // one of the sentinel errors above
 	PR         int    // 0 when no PR applies
 	Collection string // AC-03: the collection whose count differs
-	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrOutNotEmpty, ErrOutWrite: what run found
+	Cause      string // ErrFetchFailed: rate-limited, auth, not-found, other; ErrGit: the subcommand and its exit code; ErrMissingCommit: what the commit is, when no PR has it; ErrOutNotEmpty, ErrOutWrite: what run found; ErrSinceBeforeFetch: what to do; ErrBadStore: what is missing, for a thread's review
 	Flag       string // the flag of run that gave the file or directory at fault
 	File       string // AC-22, AC-29: the table file; ErrOutInWorktree, ErrWorktreeList: the work tree; ErrBadStore, ErrOutWrite: the file; ErrOutNotEmpty: run's directory; ErrInputRead: the file or directory
 	Lines      []int  // AC-22, AC-29: the offending row numbers
@@ -1057,3 +1060,4 @@ PR の分け方は実装計画書で決める。
 - 2026-12-23 セッション中の再承認：`run` が止まるときに示す値に、読み書きに失敗したか受け入れないファイルとディレクトリのパスと、原因のフラグの名前を足す（isseis、#1466）
 - 2026-12-23 draft への戻し：`run` は、`--out` と `--work` が同じか一方が他方の中にあるときも止まり、止まるときは自分が作った空のディレクトリを消すことにした（#1466）
 - 2026-12-23 承認（isseis、#1466）
+- 2026-12-23 セッション中の再承認：スレッドの属する PR レビューか提出の時刻が保存先にないとき、`run` は止まることにした（isseis、#1472）

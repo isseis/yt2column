@@ -27,11 +27,13 @@ const (
 // inputs identify what a run read. Every file run writes starts with them, so
 // files of two different runs can be told apart.
 type inputs struct {
-	Record        fetchRecord
-	ContextCommit string
-	Code          codeState
-	Judgments     string // SHA-256 of the judgment table
-	Leaks         string // SHA-256 of the leak table
+	Record          fetchRecord
+	PopulationStart time.Time // of the comparison
+	ContextCommit   string
+	SwitchCommit    string // the commit that split the cross-check into two roles
+	Code            codeState
+	Judgments       string // SHA-256 of the judgment table
+	Leaks           string // SHA-256 of the leak table
 }
 
 // fileDigest returns the SHA-256 of the content of the file flag gave.
@@ -57,7 +59,9 @@ func (in inputs) lines() string {
 		{"Repository", in.Record.Repo},
 		{"Fetched PRs merged after", utc(in.Record.Since)},
 		{"Fetched at", utc(in.Record.FetchedAt)},
+		{"Compared PRs merged after", utc(in.PopulationStart)},
 		{"_context.md commit", in.ContextCommit},
+		{"Commit that split the cross-check roles", in.SwitchCommit},
 		{"Tally code commit", code},
 		{"Tally code changes after the commit", changes},
 		{"judgments.md", "sha256 " + in.Judgments},
@@ -76,11 +80,16 @@ type prTally struct {
 	Unexpected        bool
 	UnexpectedThreads int
 	Records           prRecords // with the findings of the threads added
+	Signals           map[Reviewer]reviewSignals
+	// Kind, Group, and AfterSwitch are set for a PR of the population only.
+	Kind        PRKind
+	Group       Group
+	AfterSwitch bool // merged after the cross-check was split into two roles
 }
 
 // tallyPRs reads the records and threads of every PR of the store, in the
 // order of the PR numbers.
-func tallyPRs(ctx context.Context, git gitClient, roles roleReader, s store) ([]prTally, error) {
+func tallyPRs(ctx context.Context, git gitClient, in inputs, roles roleReader, s store) ([]prTally, error) {
 	var tallies []prTally
 	for _, pr := range slices.SortedFunc(slices.Values(s.PRs), func(a, b prItem) int { return cmp.Compare(a.Number, b.Number) }) {
 		m := s.Files[pr.Number].Material
@@ -92,26 +101,48 @@ func tallyPRs(ctx context.Context, git gitClient, roles roleReader, s store) ([]
 		if err != nil {
 			return nil, err
 		}
-		threads, unexpected, err := readThreads(ctx, git, s.Record.Owner, pr, *m)
+		signals := map[Reviewer]reviewSignals{}
+		for _, reviewer := range reviewers {
+			signal := readSignals(reviewer, s.Record.Owner, pr, *m)
+			if signal.Completed || signal.Automatic {
+				records.Runs = append(records.Runs, ReviewRun{Source: SourcePRReview, Reviewer: reviewer, State: RunStateRan})
+			}
+			signals[reviewer] = signal
+		}
+		threads, unexpected, err := readThreads(ctx, git, s.Record.Owner, pr, *m, signals)
 		if err != nil {
 			return nil, err
 		}
 		records.Findings = append(records.Findings, threads...)
-		tallies = append(tallies, prTally{Number: pr.Number, UnexpectedThreads: unexpected, Records: records})
+		tally := prTally{Number: pr.Number, UnexpectedThreads: unexpected, Records: records, Signals: signals}
+		if tally.Kind, err = prKind(ctx, git, s.Record.Repo, in.PopulationStart, pr, m.Files); err != nil {
+			return nil, err
+		}
+		if tally.Kind != PRKindOutside {
+			tally.Group = groupOf(records.Runs)
+			if tally.AfterSwitch, err = afterSwitch(ctx, git, in.SwitchCommit, pr.MergeCommit); err != nil {
+				return nil, atPR(err, pr.Number)
+			}
+		}
+		tallies = append(tallies, tally)
 	}
 	return tallies, nil
 }
 
 // sourceRow is a row of the tables by source. The cross-check records made
-// after the PR was created have a row of their own.
+// after the PR was created and each reviewer have a row of their own.
 type sourceRow struct {
 	source        Source
+	reviewer      Reviewer
 	afterCreation bool
 }
 
 func (r sourceRow) label() string {
 	if r.afterCreation {
 		return string(r.source) + " (after creation)"
+	}
+	if r.reviewer != ReviewerNone {
+		return string(r.source) + " (" + string(r.reviewer) + ")"
 	}
 	return string(r.source)
 }
@@ -126,7 +157,8 @@ var sourceRows = []sourceRow{
 	{source: SourceMergeCheck},
 	{source: SourceHighReview},
 	{source: SourceRelay},
-	{source: SourcePRReview},
+	{source: SourcePRReview, reviewer: ReviewerCodeRabbit},
+	{source: SourcePRReview, reviewer: ReviewerSourcery},
 	{source: SourceHuman},
 }
 
@@ -152,12 +184,12 @@ func recordsRuns(s Source) bool {
 func (r prRecords) of(row sourceRow) prRecords {
 	var part prRecords
 	for _, run := range r.Runs {
-		if run.Source == row.source && run.AfterCreation == row.afterCreation {
+		if run.Source == row.source && run.Reviewer == row.reviewer && run.AfterCreation == row.afterCreation {
 			part.Runs = append(part.Runs, run)
 		}
 	}
 	for _, f := range r.Findings {
-		if f.Source == row.source && f.AfterCreation == row.afterCreation {
+		if f.Source == row.source && f.Reviewer == row.reviewer && f.AfterCreation == row.afterCreation {
 			part.Findings = append(part.Findings, f)
 		}
 	}
@@ -283,7 +315,8 @@ func renderReport(in inputs, tallies []prTally) []resultFile {
 	}
 	return []resultFile{
 		{name: summaryFile, content: page("Review finding tally: summary",
-			sourceSection(tallies), roleSection(tallies), severitySection(tallies), otherSection(tallies))},
+			sourceSection(tallies), roleSection(tallies), severitySection(tallies),
+			populationSection(tallies), comparisonSection(tallies), otherSection(tallies))},
 		{name: perPRFile, content: page("Review finding tally: by PR", prSourceSection(tallies), prOtherSection(tallies))},
 		{name: unreadableFile, work: true, content: page("Review finding tally: unreadable record lines", unreadableSection(tallies))},
 	}
@@ -377,23 +410,120 @@ func severitySection(tallies []prTally) string {
 		"high-review counts the findings of the done records; its kept findings are among them.")
 }
 
+// The groups and the kinds of the comparison, in the order of the output.
+var (
+	groups  = []Group{GroupHeavy, GroupLight, GroupUnknownRole, GroupNoRun}
+	prKinds = []PRKind{PRKindTaskDocs, PRKindPlan, PRKindImpl, PRKindOther}
+)
+
+// eachCell calls f with the PRs of the population of every group and kind.
+func eachCell(tallies []prTally, f func(group Group, kind PRKind, prs []prTally)) {
+	for _, group := range groups {
+		for _, kind := range prKinds {
+			f(group, kind, slices.DeleteFunc(slices.Clone(tallies), func(t prTally) bool {
+				return t.Kind != kind || t.Group != group
+			}))
+		}
+	}
+}
+
+func populationSection(tallies []prTally) string {
+	header := []string{"group", "kind", "PRs"}
+	for _, reviewer := range reviewers {
+		for _, column := range []string{"requested", "not completed", "not requested", "automatic"} {
+			header = append(header, string(reviewer)+" "+column)
+		}
+	}
+	var rows [][]string
+	eachCell(tallies, func(group Group, kind PRKind, prs []prTally) {
+		cells := []string{string(group), string(kind), strconv.Itoa(len(prs))}
+		for _, reviewer := range reviewers {
+			requested, notCompleted, automatic := 0, 0, 0
+			for _, t := range prs {
+				s := t.Signals[reviewer]
+				if s.requested() {
+					requested++
+					if !s.Completed {
+						notCompleted++
+					}
+				}
+				if s.Automatic {
+					automatic++
+				}
+			}
+			for _, n := range []int{requested, notCompleted, len(prs) - requested, automatic} {
+				cells = append(cells, strconv.Itoa(n))
+			}
+		}
+		rows = append(rows, cells)
+	})
+	return section("PRs by group and kind", table(header, rows),
+		"not completed counts the PRs among the requested ones on which no requested review completed. automatic counts the PRs with an automatic review, requested or not.")
+}
+
+func comparisonSection(tallies []prTally) string {
+	header := append(handlingHeader("group", "kind", "reviewer", "completed PRs"),
+		"fixed per PR", "automatic findings", "findings of not completed PRs")
+	var rows [][]string
+	eachCell(tallies, func(group Group, kind PRKind, prs []prTally) {
+		for _, reviewer := range reviewers {
+			var requested prRecords // of the PRs with a completed requested review
+			completed, automatic, notCompleted := 0, 0, 0
+			for _, t := range prs {
+				done := t.Signals[reviewer].Completed
+				if done {
+					completed++
+				}
+				for _, f := range t.Records.of(sourceRow{source: SourcePRReview, reviewer: reviewer}).Findings {
+					switch {
+					case f.Attribution == AttributionAutomatic:
+						automatic++
+					case done:
+						requested.Findings = append(requested.Findings, f)
+					default:
+						notCompleted++
+					}
+				}
+			}
+			perPR := notCounted
+			if completed > 0 {
+				perPR = strconv.FormatFloat(float64(requested.handled()[HandlingFixed])/float64(completed), 'f', 2, 64)
+			}
+			cells := append([]string{string(group), string(kind), string(reviewer), strconv.Itoa(completed)}, requested.handlingCells(SourcePRReview)...)
+			rows = append(rows, append(cells, perPR, strconv.Itoa(automatic), strconv.Itoa(notCompleted)))
+		}
+	})
+	return section("Requested review findings by group and kind", table(header, rows),
+		"The outcomes, the total, and fixed per PR count only the findings of requested reviews on the completed PRs: those on which a requested review completed.")
+}
+
 func otherSection(tallies []prTally) string {
 	all := merge(tallies)
-	unexpectedPRs, unexpectedThreads := 0, 0
+	unexpectedPRs, outsidePRs, unexpectedThreads, otherCheckRuns := 0, 0, 0, 0
 	for _, t := range tallies {
 		unexpectedThreads += t.UnexpectedThreads
-		if t.Unexpected {
+		for _, reviewer := range reviewers {
+			otherCheckRuns += t.Signals[reviewer].OtherCheckRuns
+		}
+		switch {
+		case t.Unexpected:
 			unexpectedPRs++
+		case t.Kind == PRKindOutside:
+			outsidePRs++
 		}
 	}
 	return section("Other counts", table([]string{"count", "value"}, [][]string{
 		{"PRs in the store", strconv.Itoa(len(tallies))},
 		{"unexpected PRs", strconv.Itoa(unexpectedPRs)},
+		{"PRs outside the compared ones", strconv.Itoa(outsidePRs)},
 		{"unexpected threads", strconv.Itoa(unexpectedThreads)},
 		{"unreadable record lines", strconv.Itoa(len(all.Unreadable))},
+		{"cross-check records after creation", strconv.Itoa(len(all.of(sourceRow{source: SourceCrossCheck, afterCreation: true}).Runs))},
+		{"completed CodeRabbit check runs that are not a completed review", strconv.Itoa(otherCheckRuns)},
 		{"high-review severities with more kept than done findings", strconv.Itoa(all.KeptOver)},
 		{"relay runs that fixed more than they judged necessary or optional", strconv.Itoa(all.RelayOver)},
-	}))
+	}),
+		"The counts after the first three rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.")
 }
 
 func prSourceSection(tallies []prTally) string {

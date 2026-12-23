@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,16 +21,32 @@ var updateGolden = flag.Bool("update", false, "write the expected output of Test
 // output.
 const bodyMark = "BODY-MARK"
 
-// newFullFixture has PR 3, whose material uses every kind of source, PR 2 of
-// another author, PR 1 without records, and PR 4 with reviews that did not run
-// and with more kept or fixed findings than its records judged.
+// newFullFixture has PR 3, whose material uses every kind of source, with a
+// requested review that completed and an automatic one, PR 2 of another author,
+// PR 1 without records, which adds a plan, PR 4 with reviews that did not run
+// or not complete and with more kept or fixed findings than its records judged,
+// and PR 5, of the group and kind of PR 3, whose requested review found nothing.
 func newFullFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	m := f.addPR(3, owner)
 	m.Body = bodyMark
 	m.Files = []changedFile{{Path: "a.go", ChangeType: "MODIFIED"}}
-	m.Comments = []conversation{{ID: "C1", Author: owner, CreatedAt: at(10, 1), UpdatedAt: at(10, 1), EditedAt: []time.Time{}, Body: bodyMark}}
+	comments := func(items ...conversation) []conversation {
+		for i := range items {
+			items[i].ID, items[i].UpdatedAt, items[i].EditedAt = fmt.Sprintf("C%d", i), items[i].CreatedAt, []time.Time{}
+		}
+		return items
+	}
+	m.Comments = comments(conversationOf(owner, at(10, 1), bodyMark), conversationOf(owner, at(10, 4), "@coderabbitai review"),
+		conversationOf(sourcery, at(10, 5), sourceryCompletion+"\n"+bodyMark))
+	finished := func(title string) checkRun {
+		started, done := at(10, 4), at(10, 5)
+		return checkRun{
+			AppSlug: "coderabbitai", Name: "CodeRabbit", Status: "COMPLETED", Conclusion: "SUCCESS", Title: title,
+			StartedAt: &started, CompletedAt: &done,
+		}
+	}
 	finding := func(prefix, severity, handling string) string {
 		local := " kind=go severity=" + severity + " local=none"
 		if prefix == "Merge check" {
@@ -47,6 +64,7 @@ func newFullFixture(t *testing.T) *fixture {
 		"High review: done "+testRange+" (critical 0, major 2, minor 1)", "High review: kept a.go:4 (major; rejected by human) "+bodyMark,
 		relayLine("necessary 1, optional 1, rejected 1, unverified 1, malformed 1; fixed F1"),
 	), map[string]string{"a.go": "1\n"})
+	m.Commits[0].CheckRuns = []checkRun{finished("Finished"), finished(bodyMark)}
 	f.addCommit(m, at(10, 6), "fix: address PR #3 review comments\n\n"+bodyMark, map[string]string{"a.go": "2\n"})
 	f.addCommit(m, at(10, 8), lines(testRun, finding("Cross-check", "minor", "deferred")), nil)
 	f.addCommit(m, at(10, 9), lines(testRun, "Cross-check review: merge-gate", finding("Cross-check", "critical", "unclear")), nil)
@@ -58,7 +76,7 @@ func newFullFixture(t *testing.T) *fixture {
 		item := threadItem{ID: id, Path: path, Resolved: resolved, Line: 1}
 		for i, a := range authors {
 			c := comment(a, at(10, 5+2*i))
-			c.ID, c.ReviewID, c.Body = id, "R", bodyMark
+			c.ID, c.Body = id, bodyMark
 			item.Comments = append(item.Comments, c)
 		}
 		return item
@@ -68,10 +86,27 @@ func newFullFixture(t *testing.T) *fixture {
 		thread("T2", "", true, coderabbit, owner),
 		thread("T3", "b.go", false, owner),
 		thread("T4", "a.go", false, coderabbit, actor{Login: "stranger", Kind: "User"}),
+		thread("T5", "a.go", false, sourcery),
+		thread("T6", "a.go", true, coderabbit, owner),
 	}
+	// T6 is fixed too, but of an automatic review before the request.
+	early := review(coderabbit, at(10, 3))
+	early.ID = "R0"
+	m.Threads[5].Comments[0].ReviewID = early.ID
+	m.Reviews = []reviewItem{review(coderabbit, at(10, 5)), early}
 	f.addPR(2, actor{Login: "stranger", Kind: "User"})
-	f.addPR(1, owner)
+	m = f.addPR(1, owner)
+	m.Files = []changedFile{{Path: "docs/tasks/0001_a_task/" + planFile, ChangeType: "ADDED"}}
+	m = f.addPR(5, owner)
+	f.addCommit(m, at(9, 0), lines(heavy), nil)
+	m.Commits[0].CheckRuns = []checkRun{finished("Finished")}
+	m.Comments = comments(conversationOf(owner, at(10, 4), "@coderabbitai review"))
 	m = f.addPR(4, owner)
+	m.Comments = comments(conversationOf(owner, at(10, 4), "@sourcery-ai review"))
+	m.Threads = []threadItem{thread("T7", "a.go", false, sourcery)}
+	// The review of a reply in a thread, which is no completion.
+	m.Reviews = []reviewItem{review(sourcery, at(10, 5))}
+	m.Reviews[0].BodyEmpty = true
 	f.addCommit(m, at(9, 0), lines("Cross-check review: not run "+testRange+" (no-target; model claude-opus-5-5; 12s, tokens 500)",
 		"Cross-check review: not run "+testRange+" (timeout)", "Local CLI review: not run "+testRange+" (coderabbit: rate_limit)",
 		"High review: done "+testRange+" (critical 0, major 0, minor 0)", "High review: kept a.go:4 (major; decision change declined)",
