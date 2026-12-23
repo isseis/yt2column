@@ -113,6 +113,7 @@ func TestThreadSource(t *testing.T) {
 	if err != nil || unexpected != 1 {
 		t.Fatalf("%d unexpected threads, %v", unexpected, err)
 	}
+	findings = read(findings)
 	for i := range findings {
 		findings[i].Handling, findings[i].Attribution = "", ""
 	}

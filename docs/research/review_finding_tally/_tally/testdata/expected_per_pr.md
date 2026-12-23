@@ -8,7 +8,7 @@
 - Commit that split the cross-check roles: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code commit: e97ec7b0fe161d652f82f2a6eb7616e8099b9108
 - Tally code changes after the commit: none
-- judgments.md: sha256 22857ccb9d3043e3273e35d21d5714073c6b7dc3f5a3b54fe968d50460f25878
+- judgments.md: sha256 745c913a40e3d8af139478643f1bb3f75913f00cb75850afa06ac84a3a26fd42
 - leaks.md: sha256 222474208dd3782173eafe4b88f38dc8259e83b3754d97f18415b2bf57965ec4
 
 ## Findings by PR and source
@@ -33,7 +33,7 @@
 | 3 | merge-check | ran | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | 3 | high-review | ran | no-record | 1 | 0 | no-record | no-record | 2 | 3 | 2 | 0 |
 | 3 | relay | ran | 1 | 1 | 1 | 1 | 1 | 0 | 5 | no-record | 0 |
-| 3 | pr-review (coderabbitai) | ran | 2 | 0 | 0 | no-record | no-record | 1 | 3 | 1 | no-record |
+| 3 | pr-review (coderabbitai) | ran | 4 | 0 | 0 | no-record | no-record | 1 | 5 | 1 | no-record |
 | 3 | pr-review (sourcery-ai) | ran | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record |
 | 3 | human | ran | 0 | 0 | 1 | no-record | no-record | 0 | 1 | 0 | no-record |
 | 4 | self-review | no-record | - | - | - | - | - | - | - | - | no-record |

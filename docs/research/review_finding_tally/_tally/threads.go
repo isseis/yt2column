@@ -146,8 +146,12 @@ func readThreads(ctx context.Context, git gitClient, owner string, pr prItem, m 
 			unexpected++
 			continue
 		}
-		f := Finding{Source: SourceHuman, Location: t.location()}
-		if first := t.Comments[0]; first.Author.isReviewer() {
+		first := t.Comments[0]
+		f := Finding{
+			PR: pr.Number, ID: threadFindingID(pr.Number, t.ID), Stage: StageAfterPR, At: first.CreatedAt,
+			Source: SourceHuman, Location: t.location(),
+		}
+		if first.Author.isReviewer() {
 			submitted, ok := m.submittedAt(first.ReviewID)
 			if !ok {
 				return nil, 0, &StopError{

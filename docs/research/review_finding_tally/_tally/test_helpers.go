@@ -391,11 +391,22 @@ func newFixture(t *testing.T) *fixture {
 	f.main = f.commit("HEAD", testCommitTime, "docs: add the context", map[string]string{
 		contextFile: string(mapping), testCodeDir + "/main.go": "package main\n", testCodeDir + "/main_test.go": "package main\n",
 	})
-	f.write(f.judgments, "judgment 1\n")
+	f.judge()
 	f.write(f.leaks, "leak 1\n")
 	f.setMain(f.main)
 	f.switchCommit = f.main
 	return f
+}
+
+// judge writes a judgment table of rows, each given by its cells.
+func (f *fixture) judge(rows ...[]string) {
+	f.t.Helper()
+	f.write(f.judgments, table(judgmentColumns, rows))
+}
+
+// earlierRow is a row that compares two findings of a PR.
+func earlierRow(finding, earlier FindingID, verdict Verdict) []string {
+	return []string{rowEarlier, string(finding), string(earlier), string(verdict), "", "", "", "text"}
 }
 
 func (f *fixture) write(path, content string) {

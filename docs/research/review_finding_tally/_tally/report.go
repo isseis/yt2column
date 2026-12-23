@@ -21,6 +21,8 @@ import (
 const (
 	summaryFile    = "summary.md"
 	perPRFile      = "per_pr.md"
+	candidatesFile = "candidates.md"
+	toJudgeFile    = "pending.md"
 	unreadableFile = "unreadable.md"
 )
 
@@ -36,14 +38,16 @@ type inputs struct {
 	Leaks           string // SHA-256 of the leak table
 }
 
-// fileDigest returns the SHA-256 of the content of the file flag gave.
-func fileDigest(flag, path string) (string, error) {
+// readInput returns the content of the file flag gave, and sets digest to its
+// SHA-256.
+func readInput(flag, path string, digest *string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", &StopError{Rule: ErrInputRead, Flag: flag, File: path}
+		return nil, &StopError{Rule: ErrInputRead, Flag: flag, File: path}
 	}
 	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	*digest = hex.EncodeToString(sum[:])
+	return data, nil
 }
 
 func (in inputs) lines() string {
@@ -97,6 +101,9 @@ func tallyPRs(ctx context.Context, git gitClient, in inputs, roles roleReader, s
 			tallies = append(tallies, prTally{Number: pr.Number, Unexpected: true})
 			continue
 		}
+		if err := checkFindingIDs(pr.Number, *m); err != nil {
+			return nil, err
+		}
 		records, err := readRecords(roles, pr, *m)
 		if err != nil {
 			return nil, err
@@ -129,12 +136,29 @@ func tallyPRs(ctx context.Context, git gitClient, in inputs, roles roleReader, s
 	return tallies, nil
 }
 
+// findingsByID returns every finding the judgment table may name. A finding
+// known only from a count, and one of an unexpected thread or PR, has no ID.
+func findingsByID(tallies []prTally) map[FindingID]Finding {
+	known := map[FindingID]Finding{}
+	for _, t := range tallies {
+		for _, f := range t.Records.Findings {
+			known[f.ID] = f
+		}
+	}
+	return known
+}
+
 // sourceRow is a row of the tables by source. The cross-check records made
 // after the PR was created and each reviewer have a row of their own.
 type sourceRow struct {
 	source        Source
 	reviewer      Reviewer
 	afterCreation bool
+}
+
+// row returns the row that counts f.
+func (f Finding) row() sourceRow {
+	return sourceRow{source: f.Source, reviewer: f.Reviewer, afterCreation: f.AfterCreation}
 }
 
 func (r sourceRow) label() string {
@@ -189,7 +213,7 @@ func (r prRecords) of(row sourceRow) prRecords {
 		}
 	}
 	for _, f := range r.Findings {
-		if f.Source == row.source && f.Reviewer == row.reviewer && f.AfterCreation == row.afterCreation {
+		if f.row() == row {
 			part.Findings = append(part.Findings, f)
 		}
 	}
@@ -309,15 +333,17 @@ type resultFile struct {
 
 // renderReport returns every file run writes. The content depends only on its
 // arguments.
-func renderReport(in inputs, tallies []prTally) []resultFile {
+func renderReport(in inputs, tallies []prTally, judged judgments) []resultFile {
 	page := func(title string, sections ...string) string {
 		return "# " + title + "\n\n" + in.lines() + "\n" + strings.Join(sections, "\n")
 	}
 	return []resultFile{
 		{name: summaryFile, content: page("Review finding tally: summary",
-			sourceSection(tallies), roleSection(tallies), severitySection(tallies),
+			sourceSection(tallies), roleSection(tallies), severitySection(tallies), earlierSection(tallies),
 			populationSection(tallies), comparisonSection(tallies), otherSection(tallies))},
 		{name: perPRFile, content: page("Review finding tally: by PR", prSourceSection(tallies), prOtherSection(tallies))},
+		{name: candidatesFile, work: true, content: page("Review finding tally: candidates", candidateSection(tallies), noCandidateSection(tallies))},
+		{name: toJudgeFile, work: true, content: page("Review finding tally: pending judgments", pendingCandidateSection(tallies, judged))},
 		{name: unreadableFile, work: true, content: page("Review finding tally: unreadable record lines", unreadableSection(tallies))},
 	}
 }
@@ -410,6 +436,96 @@ func severitySection(tallies []prTally) string {
 		"high-review counts the findings of the done records; its kept findings are among them.")
 }
 
+// earlier counts the findings by whether they were found earlier.
+func (r prRecords) earlier() map[EarlierState]int {
+	n := map[EarlierState]int{}
+	for _, f := range r.Findings {
+		n[f.Earlier]++
+	}
+	return n
+}
+
+func earlierSection(tallies []prTally) string {
+	all := merge(tallies)
+	header := []string{"source"}
+	for _, state := range earlierStates {
+		header = append(header, string(state))
+	}
+	var rows [][]string
+	for _, row := range sourceRows {
+		cells := []string{row.label()}
+		if row.source == SourceSelf {
+			rows = append(rows, append(cells, slices.Repeat([]string{string(RunStateNoRecord)}, len(earlierStates)+1)...))
+			continue
+		}
+		part := all.of(row)
+		counts := part.earlier()
+		for _, state := range earlierStates {
+			cells = append(cells, strconv.Itoa(counts[state]))
+		}
+		counted := 0
+		for _, n := range (prRecords{Counts: part.Counts}).handled() {
+			counted += n
+		}
+		rows = append(rows, append(cells, strconv.Itoa(counted)))
+	}
+	return section("Findings an earlier review had found", table(append(header, "n/a"), rows),
+		"unjudged: no earlier finding is judged the same problem, and a candidate has no judgment. not found earlier includes the findings without a candidate, and so every finding made before the PR was created: those have no order among them.",
+		"n/a counts the findings known only from a count.")
+}
+
+// findingCells returns the cells that identify a finding.
+func findingCells(f Finding) []string {
+	return []string{string(f.ID), f.row().label(), f.Location.String()}
+}
+
+// eachFinding calls add with every finding and its candidates, in the order of
+// the output.
+func eachFinding(tallies []prTally, add func(f Finding, candidates []Finding)) {
+	for _, t := range tallies {
+		findings := t.Records.ordered()
+		for _, f := range findings {
+			add(f, candidates(f, findings))
+		}
+	}
+}
+
+var candidateHeader = []string{"PR", "finding", "source", "location", "candidate", "candidate source", "candidate location"}
+
+func candidateSection(tallies []prTally) string {
+	var rows [][]string
+	eachFinding(tallies, func(f Finding, candidates []Finding) {
+		for _, c := range candidates {
+			rows = append(rows, slices.Concat([]string{strconv.Itoa(f.PR)}, findingCells(f), findingCells(c)))
+		}
+	})
+	return section("Candidates", table(candidateHeader, rows),
+		"A candidate is an earlier finding of the same PR on the same lines, or in the same file when one of the two has no line.")
+}
+
+func noCandidateSection(tallies []prTally) string {
+	var rows [][]string
+	eachFinding(tallies, func(f Finding, candidates []Finding) {
+		if len(candidates) == 0 {
+			rows = append(rows, slices.Concat([]string{strconv.Itoa(f.PR)}, findingCells(f), []string{noCandidateReason(f)}))
+		}
+	})
+	return section("Findings without a candidate", table([]string{"PR", "finding", "source", "location", "reason"}, rows),
+		"first-stage: made before the PR was created, so no finding is earlier. no-overlap: no earlier finding is on the same lines. The other reasons tell why the location names no file.")
+}
+
+func pendingCandidateSection(tallies []prTally, judged judgments) string {
+	var rows [][]string
+	eachFinding(tallies, func(f Finding, candidates []Finding) {
+		for _, c := range candidates {
+			if _, ok := judged.verdicts[f.ID][c.ID]; !ok {
+				rows = append(rows, slices.Concat([]string{strconv.Itoa(f.PR)}, findingCells(f), findingCells(c)))
+			}
+		}
+	})
+	return section("Candidates without a judgment", table(candidateHeader, rows))
+}
+
 // The groups and the kinds of the comparison, in the order of the output.
 var (
 	groups  = []Group{GroupHeavy, GroupLight, GroupUnknownRole, GroupNoRun}
@@ -463,7 +579,7 @@ func populationSection(tallies []prTally) string {
 
 func comparisonSection(tallies []prTally) string {
 	header := append(handlingHeader("group", "kind", "reviewer", "completed PRs"),
-		"fixed per PR", "automatic findings", "findings of not completed PRs")
+		"fixed per PR", "fixed and not found earlier", "fixed and not found earlier per PR", "fixed and unjudged", "automatic findings", "findings of not completed PRs")
 	var rows [][]string
 	eachCell(tallies, func(group Group, kind PRKind, prs []prTally) {
 		for _, reviewer := range reviewers {
@@ -485,16 +601,21 @@ func comparisonSection(tallies []prTally) string {
 					}
 				}
 			}
-			perPR := notCounted
-			if completed > 0 {
-				perPR = strconv.FormatFloat(float64(requested.handled()[HandlingFixed])/float64(completed), 'f', 2, 64)
+			perPR := func(n int) string {
+				if completed == 0 {
+					return notCounted
+				}
+				return strconv.FormatFloat(float64(n)/float64(completed), 'f', 2, 64)
 			}
+			fixed := prRecords{Findings: slices.DeleteFunc(slices.Clone(requested.Findings), func(f Finding) bool { return f.Handling != HandlingFixed })}
+			added, unjudged := fixed.earlier()[EarlierNotFound], fixed.earlier()[EarlierUnjudged]
 			cells := append([]string{string(group), string(kind), string(reviewer), strconv.Itoa(completed)}, requested.handlingCells(SourcePRReview)...)
-			rows = append(rows, append(cells, perPR, strconv.Itoa(automatic), strconv.Itoa(notCompleted)))
+			rows = append(rows, append(cells, perPR(len(fixed.Findings)), strconv.Itoa(added), perPR(added), strconv.Itoa(unjudged), strconv.Itoa(automatic), strconv.Itoa(notCompleted)))
 		}
 	})
 	return section("Requested review findings by group and kind", table(header, rows),
-		"The outcomes, the total, and fixed per PR count only the findings of requested reviews on the completed PRs: those on which a requested review completed.")
+		"The outcomes, the total, and fixed per PR count only the findings of requested reviews on the completed PRs: those on which a requested review completed.",
+		"fixed and not found earlier leaves out the findings an earlier review had found and the unjudged ones. Together with fixed and unjudged it is the upper bound of what the reviews added.")
 }
 
 func otherSection(tallies []prTally) string {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -45,6 +46,17 @@ func readMessages(t *testing.T, messages ...string) prRecords {
 		t.Fatal(err)
 	}
 	return records
+}
+
+// read returns the findings without what tells them apart from each other,
+// which TestFindingID and TestCandidates check.
+func read(findings []Finding) []Finding {
+	findings = slices.Clone(findings)
+	for i := range findings {
+		f := &findings[i]
+		f.PR, f.ID, f.Stage, f.At = 0, "", 0, time.Time{}
+	}
+	return findings
 }
 
 func TestRecordForms(t *testing.T) {
@@ -141,7 +153,7 @@ func TestRecordForms(t *testing.T) {
 		if tc.unreadable {
 			unreadable = []recordLine{{Commit: testOID[:12], Line: 3, Source: source}}
 		}
-		if !reflect.DeepEqual(r.Runs, runs) || !reflect.DeepEqual(r.Findings, findings) || !reflect.DeepEqual(r.Unreadable, unreadable) || (len(r.Counts) > 0) != tc.counted {
+		if !reflect.DeepEqual(r.Runs, runs) || !reflect.DeepEqual(read(r.Findings), findings) || !reflect.DeepEqual(r.Unreadable, unreadable) || (len(r.Counts) > 0) != tc.counted {
 			t.Errorf("%q: got %+v", line, r)
 		}
 	}
@@ -255,7 +267,7 @@ func TestRecordSource(t *testing.T) {
 	} {
 		tc.want.Location, tc.want.Severity, tc.want.Handling = Location{Path: "a/b.go"}, SeverityMajor, HandlingFixed
 		r := readMessages(t, tc.messages...)
-		if got := r.Findings; len(got) != 1 || got[0] != tc.want {
+		if got := read(r.Findings); len(got) != 1 || got[0] != tc.want {
 			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
 		}
 		if got := r.Unreadable; len(got) != 1 || got[0].Source != tc.want.Source || got[0].AfterCreation != tc.want.AfterCreation {

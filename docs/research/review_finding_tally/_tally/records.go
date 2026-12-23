@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/isseis/yt2column/internal/harnessmapping"
 	"github.com/isseis/yt2column/internal/modelpattern"
@@ -91,6 +92,10 @@ type ReviewRun struct {
 
 // Finding is one finding: a record line or a review thread.
 type Finding struct {
+	PR            int
+	ID            FindingID
+	Stage         Stage
+	At            time.Time // of the record's commit, or of the thread's creation
 	Source        Source
 	Reviewer      Reviewer
 	Attribution   Attribution
@@ -99,6 +104,7 @@ type Finding struct {
 	Location      Location
 	Handling      Handling
 	Severity      Severity
+	Earlier       EarlierState // set by judgeFindings
 }
 
 // CountRecord holds findings that a source only counted.
@@ -424,8 +430,9 @@ func readRecords(roles roleReader, pr prItem, m prMaterial) (prRecords, error) {
 	var all prRecords
 	done, reviewed := map[Severity]int{}, false
 	for _, c := range m.Commits {
-		records, unreadable := readMessage(c)
-		source, afterCreation := crossCheckSource(records, c.CommittedAt.After(pr.CreatedAt))
+		records, unreadable := readMessage(pr.Number, c)
+		late := c.CommittedAt.After(pr.CreatedAt)
+		source, afterCreation := crossCheckSource(records, late)
 		for _, l := range unreadable {
 			if l.Source == SourceCrossCheck {
 				l.Source, l.AfterCreation = source, afterCreation
@@ -441,6 +448,7 @@ func readRecords(roles roleReader, pr prItem, m prMaterial) (prRecords, error) {
 			if _, ok := changed[f.Location.Path]; f.Source == SourceLocalCLI && !ok {
 				f.Location = Location{Reason: reasonUnreadable}
 			}
+			f.Stage = recordStage(f.Source, late)
 			all.Findings = append(all.Findings, f)
 		}
 		for _, r := range records {
@@ -471,14 +479,17 @@ func firstLine(text string) string {
 	return strings.TrimSuffix(line, "\r")
 }
 
-// readMessage reads the record lines of one commit message.
-func readMessage(c commitItem) (records []record, unreadable []recordLine) {
+// readMessage reads the record lines of the message of a commit of PR number.
+func readMessage(number int, c commitItem) (records []record, unreadable []recordLine) {
 	line := 0
 	for text := range strings.SplitSeq(c.Message, "\n") {
 		line++
 		r, source, isRecord, ok := parseRecordLine(text)
 		switch {
 		case ok:
+			if r.finding != nil {
+				r.finding.PR, r.finding.ID, r.finding.At = number, recordFindingID(number, c.OID, line), c.CommittedAt
+			}
 			records = append(records, r)
 		case isRecord:
 			unreadable = append(unreadable, recordLine{Commit: c.OID[:commitIDLen], Line: line, Source: source})
