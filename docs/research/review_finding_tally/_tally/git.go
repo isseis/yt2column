@@ -263,12 +263,15 @@ var diffOptions = []string{
 // changedPaths returns the paths, from the top level, that differ between
 // commit and its first parent. A renamed file gives both of its paths.
 func (g gitClient) changedPaths(ctx context.Context, commit string) ([]string, error) {
-	args := append([]string{"diff", "--name-only", "-z"}, diffOptions...)
-	out, err := g.run(ctx, append(args, commit+"^1", commit, "--")...)
+	changes, err := g.fileChanges(ctx, commit)
 	if err != nil {
 		return nil, err
 	}
-	return splitNUL(out), nil
+	paths := make([]string, len(changes))
+	for i, change := range changes {
+		paths[i] = change.Path
+	}
+	return paths, nil
 }
 
 // fileChange is a path a commit changed against its first parent. Status is

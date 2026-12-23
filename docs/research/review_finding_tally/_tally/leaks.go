@@ -121,7 +121,8 @@ func (s leakSearch) fixPR(ctx context.Context, number int, merge string) error {
 			without(change.Path, reasonBinary)
 			continue
 		}
-		if lines.added {
+		// A type change is a removal and an addition of the whole file.
+		if lines.added && change.Status != "T" {
 			without(change.Path, reasonAddedOnly)
 		}
 		if len(lines.ranges) == 0 {

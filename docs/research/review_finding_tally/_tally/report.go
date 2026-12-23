@@ -523,7 +523,7 @@ func lateLightSection(tallies []prTally, leaks []leakRow) string {
 	}
 	rows = append(rows, []string{"total", strconv.Itoa(total[KindB]), strconv.Itoa(total[KindC])})
 	return section("Late findings on light-side PRs", table([]string{"source", string(KindB), string(KindC)}, rows),
-		"The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR. They are lower bounds: the severity of a review thread is known only from the judgment table.")
+		"The findings of kind b or c, major or critical, made after the PR was created, on the plan and implementation PRs merged after the cross-check was split into two roles, compared or not. leak table counts the leaks of the table on such a PR, and may repeat a finding counted in another row. They are lower bounds: the severity of a review thread is known only from the judgment table.")
 }
 
 func earlierSection(tallies []prTally) string {

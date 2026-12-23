@@ -259,7 +259,6 @@ var leakColumns = []string{"status", "found", "leaked_pr", "route", "severity", 
 // The forms of the values of the leak table. A number has at most nine digits,
 // so that it fits an int.
 var (
-	leakDate   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	leakNumber = regexp.MustCompile(`^[1-9]\d{0,8}$`)
 )
 
@@ -290,7 +289,7 @@ func parseLeak(cells []string) (leakRow, bool) {
 	status, found, leaked, route := LeakStatus(cells[0]), cells[1], cells[2], LeakRoute(cells[3])
 	severity, kind, summary, ref := Severity(cells[4]), JudgedKind(cells[5]), cells[6], cells[7]
 	number, hasHash := strings.CutPrefix(ref, "#")
-	if _, err := time.Parse(time.DateOnly, found); err != nil || !leakDate.MatchString(found) {
+	if _, err := time.Parse(time.DateOnly, found); err != nil {
 		return leakRow{}, false
 	}
 	if (status != StatusLeak && status != StatusNotLeak) ||

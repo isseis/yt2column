@@ -197,6 +197,8 @@ func TestRunDeterministic(t *testing.T) {
 	f.save()
 	ignored := filepath.Join(t.TempDir(), "ignored")
 	f.write(ignored, hunks+"\n")
+	// A textconv of blame.txt that would reorder the lines blame reads.
+	f.write(filepath.Join(f.repo, ".git", "info", "attributes"), "blame.txt diff=reversed\n")
 	run := func(dir string) string {
 		t.Helper()
 		if r := f.run(dir); r.code != exitOK {
@@ -253,6 +255,7 @@ func TestRunDeterministic(t *testing.T) {
 		{"diff.noprefix", "true"},
 		{"diff.algorithm", "patience"},
 		{"blame.ignoreRevsFile", ignored},
+		{"diff.reversed.textconv", "sort -r"},
 	} {
 		testGit(t, f.repo, "config", setting[0], setting[1])
 	}

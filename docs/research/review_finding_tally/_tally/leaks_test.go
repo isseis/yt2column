@@ -22,18 +22,27 @@ func TestLeakCandidates(t *testing.T) {
 	f.push(at(3, 0), map[string]string{"a.go": "A1\na2\na3\nA4\nA5\n"})
 	// A rename that is no PR of the period.
 	f.push(at(3, 1), map[string]string{"docs/renamed_from.md": "", "docs/renamed_to.md": "R\nr\nr\n"})
+	// A change of docs/d.md after PR 2 that is no PR.
+	f.push(at(3, 2), map[string]string{"docs/d.md": "pushed\n"})
 	f.land(3, "fix(0001): rewrite", map[string]string{
 		// Line 1 rewritten, a line added after line 3.
 		"a.go": "x1\na2\na3\nadded\nA4\nA5\n", "gone.go": "", "moved.go": "", "new.go": "M1\nm2\nx3\n",
 		"bin": "\x00y", "docs/d.md": "d3\n",
 	})
-	f.land(4, "fix: a pushed line", map[string]string{"a.go": "x1\na2\na3\nadded\nx4\nA5\n", "old.go": "p\n"})
-	f.land(7, "feat(0001): the line of PR 6", map[string]string{"a.go": "x1\na2\na3\nadded\nx4\nz5\n"})
+	// Line 5 is of PR 6, and the fix has no scope. Line 4 is of the direct push.
+	f.land(4, "fix: a pushed line", map[string]string{"a.go": "x1\na2\na3\nadded\nx4\nx5\n", "old.go": "p\n"})
+	// A PR without material is neither a leaked PR nor a fix PR.
+	f.land(9, "fix(0001): unexpected", map[string]string{"a.go": "q1\na2\na3\nadded\nx4\nx5\n", "docs/e.md": "e\n"})
+	unexpected := f.store.Files[9]
+	unexpected.Material = nil
+	f.store.Files[9] = unexpected
+	f.land(7, "feat(0001): the line of PR 6", map[string]string{"a.go": "q1\na2\na3\nadded\nx4\nz5\n"})
 	f.land(8, "fixes: not a fix", map[string]string{"a.go": "y1\na2\na3\nadded\nx4\nz5\n", "docs/d.md": "d4\n"})
 	testGit(t, f.repo, "config", "log.follow", "true")
 
 	const (
 		b, same, older, followed, unnamed, kindC FindingID = "3:tb", "3:tb2", "3:tc0", "3:tf", "3:tu", "3:tk"
+		glob                                     FindingID = "3:tg"
 	)
 	judged := judgments{kinds: map[FindingID]kindJudgment{
 		b:        {Kind: JudgedB, ConflictPath: "docs/d.md"},
@@ -42,6 +51,7 @@ func TestLeakCandidates(t *testing.T) {
 		followed: {Kind: JudgedB, ConflictPath: "docs/renamed_to.md"},
 		unnamed:  {Kind: JudgedB},
 		kindC:    {Kind: JudgedC},
+		glob:     {Kind: JudgedB, ConflictPath: "docs/*.md"},
 	}}
 	known := map[FindingID]Finding{}
 	for id := range judged.kinds {
@@ -54,6 +64,7 @@ func TestLeakCandidates(t *testing.T) {
 			{Leaked: 2, Found: 3, Trace: TraceFinding},
 			{Leaked: 2, Found: 3, Trace: TraceFixPR},
 			{Leaked: 5, Found: 3, Trace: TraceFixPR},
+			{Leaked: 6, Found: 4, Trace: TraceFixPR},
 		}
 		if !slices.Equal(candidates, want) {
 			t.Errorf("candidates: got %+v, want %+v", candidates, want)
@@ -61,6 +72,7 @@ func TestLeakCandidates(t *testing.T) {
 		wantNone := []noLeakCandidate{
 			{Found: 3, Trace: TraceFinding, Subject: string(older), Reason: reasonNoChange},
 			{Found: 3, Trace: TraceFinding, Subject: string(followed), Reason: reasonNoChange},
+			{Found: 3, Trace: TraceFinding, Subject: string(glob), Reason: reasonNoChange},
 			{Found: 3, Trace: TraceFinding, Subject: string(unnamed), Reason: reasonNoConflictAt},
 			{Found: 3, Trace: TraceFixPR, Subject: "a.go", Reason: reasonAddedOnly},
 			{Found: 3, Trace: TraceFixPR, Subject: "bin", Reason: reasonBinary},
@@ -68,6 +80,30 @@ func TestLeakCandidates(t *testing.T) {
 		}
 		if !slices.Equal(none, wantNone) {
 			t.Errorf("without a candidate: got %+v, want %+v", none, wantNone)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLeakCandidateTypeChange(t *testing.T) {
+	f := newFixture(t)
+	f.land(1, "feat(0001): a file", map[string]string{"link": "a\n"})
+	blob := strings.TrimSpace(testGit(t, f.repo, "rev-parse", f.main+":link"))
+	testGit(t, f.repo, "read-tree", f.main)
+	testGit(t, f.repo, "update-index", "--cacheinfo", "120000,"+blob+",link")
+	tree := strings.TrimSpace(testGit(t, f.repo, "write-tree"))
+	merge := f.squashTree(at(12, 0), "fix(0001): a link (#2)", tree)
+	err := withGit(f.repo, func(git gitClient) error {
+		search := leakSearch{
+			git: git, periodPRs: map[string]int{f.store.PRs[0].MergeCommit: 1},
+			found: map[leakCandidate]struct{}{}, none: map[noLeakCandidate]struct{}{},
+		}
+		err := search.fixPR(t.Context(), 2, merge)
+		if len(search.found) != 1 || len(search.none) != 0 {
+			t.Errorf("got %v and %v, want the candidate alone", search.found, search.none)
 		}
 		return err
 	})
@@ -102,6 +138,15 @@ func TestLeakTally(t *testing.T) {
 			{Leaked: 2, Found: 10, Trace: TraceFinding},
 			{Leaked: 3, Found: 9, Trace: TraceFinding},
 		},
+	}
+	candidateRows := leakCandidateSection(leaks)
+	for _, line := range []string{
+		"| 1 | 10 | fix-pr | checked |",
+		"| 1 | 12 | fix-pr | unchecked |",
+	} {
+		if !strings.Contains(candidateRows, line) {
+			t.Errorf("no %q in:\n%s", line, candidateRows)
+		}
 	}
 	got := leakSection(tallies, leaks)
 	// The other rows of the table are all 0.
