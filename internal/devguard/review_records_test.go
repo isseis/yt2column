@@ -174,8 +174,9 @@ func TestDecideToolCallForm(t *testing.T) {
 // so a renamed form does not pass by matching nothing, and each names
 // _lib/decide-tool.md, which gives the reading of a build failure.
 // pr-review-request.md's request-decision run follows a worker, so its
-// decision ends its code blocks with the write-out and the run from the pinned
-// commit, and resolves the reference only once, before the worker.
+// decision's code blocks hold, in this order and nothing else, the reading of
+// the reference and the write-out of the escalation file before the worker,
+// and the write-out and the run from the pinned commit after it.
 // The cross-check mode is run only by its own name, never by its
 // compatibility alias fable: TestDecideToolCallForm accepts no other run.
 func TestReviewRecordsCallSite(t *testing.T) {
@@ -204,12 +205,11 @@ func TestReviewRecordsCallSite(t *testing.T) {
 	if !slices.Contains(spans, decideToolRef) {
 		t.Errorf("pr-review-request.md %q has no code span %q", requestDecision, decideToolRef)
 	}
-	want := []string{pinnedShow, reviewRecordsRunRequest}
-	if len(lines) < len(want) || !slices.Equal(lines[len(lines)-len(want):], want) {
-		t.Errorf("pr-review-request.md %q does not end its code blocks with %q in this order", requestDecision, want)
-	}
-	if n := countFunc(lines, func(l string) bool { return l == decideRef }); n != 1 {
-		t.Errorf("pr-review-request.md %q resolves the reference %d times, want once, before the worker", requestDecision, n)
+	// Comparing every line keeps a second reading of the reference, in any
+	// form, from standing after the worker.
+	want := []string{decideRef, escalationShow, pinnedShow, reviewRecordsRunRequest}
+	if !slices.Equal(lines, want) {
+		t.Errorf("pr-review-request.md %q has the code block lines %q, want exactly %q", requestDecision, lines, want)
 	}
 }
 
@@ -299,7 +299,9 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 // session's summaries of findings, which may hold the mention. A section that
 // runs the check itself must hold the command at its "**Mention check.**"
 // label, before its first git commit: it may name step 7 for another reason,
-// so naming it proves nothing.
+// so naming it proves nothing. The order is read from the plain text "git
+// commit", so a form with options between the words (git -C <dir> commit) is
+// left to the PR review.
 func TestRecordCommitsCheckMention(t *testing.T) {
 	t.Parallel()
 	runplan := doctestutil.ReadDoc(t, runplanPath)
@@ -375,6 +377,7 @@ const (
 	// worker ran, and runs it, without resolving the reference again.
 	pinnedShow         = "git --no-replace-objects show <pinned-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
 	pinnedRunPrefix    = "bash <launcher> --run <command-run> <pinned-commit> "
+	escalationShow     = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/pr-review-escalation.md > <escalation-file>"
 	decideToolPath     = "../../.claude/commands/_lib/decide-tool.md"
 	decideToolRel      = ".claude/commands/_lib/decide-tool.md"
 	decideToolRef      = "_lib/decide-tool.md"

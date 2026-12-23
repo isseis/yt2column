@@ -1219,6 +1219,8 @@ func contextLine(t *testing.T, doc, name string) string {
 // thread comments itself, and passing a PR title inline (fixpr.md), and
 // pushing by hand (the merge gate, runpr.md's step 3, which runs it, and
 // pr-review-request.md, which pushes after untrusted findings were processed).
+// The match is a plain substring, so a form with options between the words
+// (git -C <dir> push) is left to the PR review.
 func TestRemovedCommandLiterals(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
