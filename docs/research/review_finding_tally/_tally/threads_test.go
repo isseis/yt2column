@@ -167,7 +167,7 @@ func TestReviewSignals(t *testing.T) {
 		"only the first request completed":    {[]conversation{ask(5), ask(9)}, []checkRun{run(6, 7)}, want{requested: true, completed: true}},
 		"before and after the request":        {[]conversation{ask(8)}, []checkRun{run(6, 7), run(9, 10)}, want{requested: true, completed: true, automatic: true}},
 		"automatic":                           {nil, []checkRun{run(6, 7)}, want{automatic: true}},
-		"over at the merge":                   {[]conversation{ask(5)}, []checkRun{run(19, 20)}, want{requested: true, completed: true}},
+		"over at the merge":                   {[]conversation{ask(5)}, []checkRun{run(19, 20)}, want{requested: true}},
 		"over after the merge":                {[]conversation{ask(5)}, []checkRun{run(19, 21)}, want{requested: true}},
 		"request of another author":           {[]conversation{askAs(coderabbit, 5, "@coderabbitai review")}, nil, want{}},
 		"request with more text":              {[]conversation{askAs(owner, 5, "@coderabbitai review please")}, nil, want{}},
@@ -217,6 +217,7 @@ func TestReviewSignals(t *testing.T) {
 		"review after the merge":         {nil, []reviewItem{review(sourcery, at(10, 21))}, want{}},
 		"comment of the owner":           {[]conversation{done(owner, 6)}, nil, want{}},
 		"review of the other one":        {nil, []reviewItem{review(coderabbit, at(10, 6))}, want{}},
+		"review of a user of its name":   {nil, []reviewItem{review(actor{Login: sourcery.Login, Kind: "User"}, at(10, 6))}, want{}},
 		"another first line":             {[]conversation{askAs(sourcery, 6, "text\n"+sourceryCompletion+"\r\n")}, nil, want{}},
 		"longer first line":              {[]conversation{askAs(sourcery, 6, sourceryCompletion+" ")}, nil, want{}},
 	} {

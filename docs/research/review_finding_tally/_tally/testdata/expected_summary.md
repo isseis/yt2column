@@ -133,9 +133,12 @@ The outcomes, the total, and fixed per PR count only the findings of requested r
 |---|---|
 | PRs in the store | 5 |
 | unexpected PRs | 1 |
+| PRs outside the compared ones | 0 |
 | unexpected threads | 1 |
 | unreadable record lines | 2 |
 | cross-check records after creation | 1 |
 | completed CodeRabbit check runs that are not a completed review | 1 |
 | high-review severities with more kept than done findings | 1 |
 | relay runs that fixed more than they judged necessary or optional | 2 |
+
+The counts after the first four rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.

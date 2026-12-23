@@ -79,7 +79,8 @@ const (
 
 // ReviewRun is one record that a source ran, or did not run, on a PR.
 //
-// A PR has at most one of a reviewer, whose marks do not tell how often it ran.
+// A PR has at most one ReviewRun of each automated reviewer, because the marks
+// of a completed review do not tell how often the reviewer ran.
 type ReviewRun struct {
 	Source        Source
 	Reviewer      Reviewer

@@ -499,26 +499,31 @@ func comparisonSection(tallies []prTally) string {
 
 func otherSection(tallies []prTally) string {
 	all := merge(tallies)
-	unexpectedPRs, unexpectedThreads, otherCheckRuns := 0, 0, 0
+	unexpectedPRs, outsidePRs, unexpectedThreads, otherCheckRuns := 0, 0, 0, 0
 	for _, t := range tallies {
 		unexpectedThreads += t.UnexpectedThreads
 		for _, reviewer := range reviewers {
 			otherCheckRuns += t.Signals[reviewer].OtherCheckRuns
 		}
-		if t.Unexpected {
+		switch {
+		case t.Unexpected:
 			unexpectedPRs++
+		case t.Kind == PRKindOutside:
+			outsidePRs++
 		}
 	}
 	return section("Other counts", table([]string{"count", "value"}, [][]string{
 		{"PRs in the store", strconv.Itoa(len(tallies))},
 		{"unexpected PRs", strconv.Itoa(unexpectedPRs)},
+		{"PRs outside the compared ones", strconv.Itoa(outsidePRs)},
 		{"unexpected threads", strconv.Itoa(unexpectedThreads)},
 		{"unreadable record lines", strconv.Itoa(len(all.Unreadable))},
 		{"cross-check records after creation", strconv.Itoa(len(all.of(sourceRow{source: SourceCrossCheck, afterCreation: true}).Runs))},
 		{"completed CodeRabbit check runs that are not a completed review", strconv.Itoa(otherCheckRuns)},
 		{"high-review severities with more kept than done findings", strconv.Itoa(all.KeptOver)},
 		{"relay runs that fixed more than they judged necessary or optional", strconv.Itoa(all.RelayOver)},
-	}))
+	}),
+		"The counts after the first four rows are of every expected PR, compared or not. The cross-check records are the readable ones, whether the review ran or not.")
 }
 
 func prSourceSection(tallies []prTally) string {

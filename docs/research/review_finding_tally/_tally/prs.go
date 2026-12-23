@@ -42,7 +42,7 @@ const (
 // of the store: the PRs in between were never fetched.
 func checkPopulationStart(start time.Time, record fetchRecord) error {
 	if start.Before(record.Since) {
-		return &StopError{Rule: ErrSinceBeforeFetch}
+		return &StopError{Rule: ErrSinceBeforeFetch, Cause: "fetch again with an earlier --since"}
 	}
 	return nil
 }

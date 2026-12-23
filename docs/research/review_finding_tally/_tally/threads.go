@@ -80,10 +80,10 @@ func readSignals(reviewer Reviewer, owner string, pr prItem, m prMaterial) revie
 		}
 	}
 	// A review that started at started belongs to a request; it counts when it
-	// was over, at done, by the merge.
+	// was over, at done, before the merge.
 	mark := func(started, done time.Time) {
 		switch {
-		case done.After(pr.MergedAt):
+		case !done.Before(pr.MergedAt):
 		case s.attribution(started) == AttributionRequested:
 			s.Completed = true
 		default:
