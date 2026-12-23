@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -398,3 +398,7 @@ AC-05 の比較の出力と、比べた 2 つのコミット ID は、`/runplan`
 
 -   PR-3 のマージの後、issue #1459 を閉じるかを人に確かめる。
 -   OpenAI の出力の上限の測り直しは、ステップ 3-4 で作る issue で扱う。
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1469）
