@@ -23,7 +23,7 @@ const bodyMark = "BODY-MARK"
 
 // newFullFixture has PR 3, whose material uses every kind of source, with a
 // requested review that completed and an automatic one, PR 2 of another author,
-// PR 1 without records, which adds a plan and has a thread, PR 4 with reviews that did not run
+// PR 1 without records, which adds a plan and has two threads, PR 4 with reviews that did not run
 // or not complete and with more kept or fixed findings than its records judged,
 // and PR 5, of the group and kind of PR 3, whose requested review found nothing.
 func newFullFixture(t *testing.T) *fixture {
