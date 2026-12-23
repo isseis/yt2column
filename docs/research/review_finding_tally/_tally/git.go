@@ -29,6 +29,7 @@ var gitCommands = [][]string{
 	{"cat-file", "--batch-check"},
 	{"ls-tree", "--name-only"},
 	{"rev-list", "--max-count=1"},
+	{"rev-list", "--objects", "--quiet"},
 	{"log", "--first-parent"},
 	{"diff", "--name-only"},
 	{"grep", "-F", "-l"},
@@ -267,8 +268,14 @@ func (g gitClient) changedPaths(ctx context.Context, commit string) ([]string, e
 }
 
 // filesHolding returns the paths, from the top level, of the files of commit
-// that match pathspec and hold text.
-func (g gitClient) filesHolding(ctx context.Context, commit, text, pathspec string) ([]string, error) {
+// under dir that match pathspec and hold text.
+//
+// Contract: it fails when an object under dir is missing, as in a partial
+// clone. git grep only skips such a file, with the exit code of its result.
+func (g gitClient) filesHolding(ctx context.Context, commit, text, dir, pathspec string) ([]string, error) {
+	if _, err := g.run(ctx, "rev-list", "--objects", "--quiet", commit+"^{tree}", "--", dir); err != nil {
+		return nil, err
+	}
 	out, code, err := g.runExit(ctx, nil, "grep", "-F", "-l", "-z", "--full-name", "--no-color", "--no-textconv",
 		"--no-recurse-submodules", "-e", text, commit, "--", pathspec)
 	if code == 1 { // no file holds it

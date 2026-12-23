@@ -109,7 +109,7 @@ func prKind(ctx context.Context, git gitClient, repo string, start time.Time, pr
 func planRecords(ctx context.Context, git gitClient, repo string, number int) (bool, error) {
 	head := "refs/tally/pull/" + strconv.Itoa(number)
 	url := "https://github.com/" + repo + "/pull/" + strconv.Itoa(number)
-	paths, err := git.filesHolding(ctx, head, url, planPathspec)
+	paths, err := git.filesHolding(ctx, head, url, taskDocsPrefix, planPathspec)
 	if err != nil {
 		return false, err
 	}

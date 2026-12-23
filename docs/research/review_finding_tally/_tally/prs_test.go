@@ -129,6 +129,20 @@ func TestPlanPR(t *testing.T) {
 			}
 		})
 	}
+
+	// A plan the repository does not have, as in a partial clone, may record the
+	// PR, whether another plan does or not.
+	for name, kept := range map[string]string{"no other plan": "text\n", "another plan": recorded} {
+		f := newFixture(t)
+		f.setPullHead(410, f.commit(f.main, at(4, 0), "plan", map[string]string{first: kept, second: recorded + "\n"}))
+		blob := strings.TrimSpace(testGit(t, f.repo, "rev-parse", "refs/tally/pull/410:"+second))
+		if err := os.Remove(filepath.Join(f.repo, ".git", "objects", blob[:2], blob[2:])); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := kindOf(t, f, prItem{Number: 410, Title: "feat(0001): change", MergedAt: at(6, 0)}); !errors.Is(err, ErrGit) {
+			t.Errorf("missing plan, %s: got %q, %v, want ErrGit", name, got, err)
+		}
+	}
 }
 
 func TestSwitch0131(t *testing.T) {
