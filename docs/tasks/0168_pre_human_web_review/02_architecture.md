@@ -819,4 +819,4 @@ CLAUDE.md の「Document tests check values, structure, and executable examples,
 ## 変更履歴
 
 - 2026-12-21 承認（isseis、#1454）
-- 2026-12-23 セッション中の再承認：確かめの手順の定義の一致の対象を、`.claude/` の全体と規約 2 つに広げる（1.2 節・1.5 節・3.6 節）（isseis、#未記入）
+- 2026-12-23 セッション中の再承認：確かめの手順の定義の一致の対象を、`.claude/` の全体と規約 2 つに広げる（1.2 節・1.5 節・3.6 節）（isseis、#1467）
