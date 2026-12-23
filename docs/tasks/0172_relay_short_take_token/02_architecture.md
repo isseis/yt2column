@@ -12,7 +12,7 @@
 
 ## 1. 設計の全体像 (Design Overview)
 
-本書は、[01_requirements.md](01_requirements.md)（以下「要件」）を満たす設計を定める。受け渡しの識別子が持つ基準値などの値を、git のディレクトリに置く「基準値の記録」に移し、識別子には、それらの値の代わりに記録の要約値を入れる。用語は要件の 6 章に従う。「識別子」とだけ書くときは、受け渡しの識別子を指す。
+本書は、[01_requirements.md](01_requirements.md)（以下「要件」）を満たす設計を定める。受け渡しの識別子が持つ基準値などの値を、git のディレクトリに置く「基準値の記録」に移し、識別子には、それらの値の代わりに記録の要約値を入れる。「記録の要約値」は、記録の SHA-256 の先頭 128 ビットを指す。用語は要件の 6 章に従う。「識別子」とだけ書くときは、受け渡しの識別子を指す。
 
 本書が引用する `file:line` は、コミット `f138cd442` のものである。
 
@@ -28,6 +28,7 @@
 要件と申し送り（[design_handoff.md](design_handoff.md)。`H-01` などはその項目の番号）の範囲で、人に問う必要のある未決の決定はなかった。次の決定は、どれも `fixprguard` の中で閉じるので、ADR は作らない。基準値の記録を置くこと自体の決定は、[ADR-0060](../../dev/adr/0060-relay-review.md) の決定 9 と [ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 2 にあり、本書はそれを変えない。
 
 -   **記録の名前と形（H-01）:** 名前は `fixprguard-relay-<プロンプトの識別子>-baseline` とし、中身は値を `.` でつないだ 1 行とする（3.2）。記録だけの版は持たせない。記録の形は識別子の版で決まり、要約値の合わない記録は中身を解釈しないので、版を別に持っても判定に使う場面がないためである。
+-   **識別子の中の書き方:** 要件 AC-01 の base64url は、標準ライブラリの `encoding/base64` で読み書きする。プロンプトの識別子の型は変えず、識別子を読むときに `relay-` と 16 進の形へ戻す（3.1）。記録やプロンプトのファイルの名前を作る処理は、今の形のまま使える。
 -   **確かめる場所（H-02）:** 記録は、コマンドの入口（`cmd/fixprguard`）でなく、`internal/fixprguard` の各サブコマンドの処理の中で確かめる。要件 AC-05 は、引数で渡した文のファイルを確かめた後に記録を確かめることを求めており、その文のファイルは `internal/fixprguard` の中で読むためである（`internal/fixprguard/relay_finish.go:171`、`internal/fixprguard/relay_section.go:146`）。
 -   **止まったときの `baseline` の渡し方（H-02）:** 確かめた基準値は、`internal/fixprguard` がエラーに添えて返す。今は `cmd/fixprguard` が識別子から基準値を取り出してエラーに添えている（`cmd/fixprguard/relay.go:25`）。変更後の識別子は基準値を持たないので、この方法は使えない。添える場所は 1 つの関数にまとめ、サブコマンドごとの付け忘れを防ぐ（3.3）。
 -   **記録を書く順（H-05）:** 基準値の記録を先に書き、`-begin` の記録を最後に書く。申し送りの候補案は逆の順だった。`-begin` の記録は、取り込んでいないプロンプトがあることの印でもある（`internal/fixprguard/relay_prompt.go:369`）。最後に書けば、2 つの記録を書く間に強制終了しても、取り込めないプロンプトが、取り込んでいないプロンプトとして数えられることはない。
@@ -79,7 +80,7 @@ flowchart LR
 
 本書は、[0154 設計書](../0154_relay_review/02_architecture.md) の次の方針を変える。
 
--   **フェーズの間の値の渡し方:** 同書の 1.1「フェーズの間の値は、ファイルと引数で渡す」と 3.1「受け渡しの識別子」は、基準値を識別子に入れ、状態のファイルから読み戻さないとする。本書は、基準値を記録から読む。識別子が基準値を持つ限り、762 文字の識別子を十分に短くできないためである。要約値を切り詰める案と密な符号化の案では足りないことは、要件の 1 章にある。引数の要約値と照合する読み方が、禁じられた読み戻しに当たらないことは、ADR-0014 の決定 2 が定めている。
+-   **フェーズの間の値の渡し方:** 同書の 1.1「フェーズの間の値は、ファイルと引数で渡す」と 3.1「受け渡しの識別子」は、基準値を識別子に入れ、状態のファイルから読み戻さないとする。本書は、基準値を記録から読む。識別子が基準値を持つ限り、762 文字の識別子を十分に短くできないためである。基準値を入れたままでは、要約値を切り詰める案と密な符号化の案でも足りないことは、要件の 1 章にある。引数の要約値と照合する読み方が、禁じられた読み戻しに当たらないことは、ADR-0014 の決定 2 が定めている。
 -   **確かめる順:** 同書の 3.6.1 は、git の状態の比べを引数の確かめの直後に置き、状態の変化がほかの停止に隠れないようにしている。本書は、その前に記録の確かめを入れる。比べる基準値が、記録からしか得られないためである。これで弱くなる点は 5.3 に示す。
 -   **照合の相手と出力の値の出どころ:** 同書の 3.6.1 は、プロンプトのファイルを識別子の要約値と照合する。3.10 は、`git-state-changed` の `baseline` を、識別子が含む基準値とする。本書では、どちらの値も、確かめた記録から取る。
 -   **直すテスト:** 今の方針を確かめているテストは、7.4 に挙げる。
@@ -144,7 +145,7 @@ flowchart TD
 | `writeRecordFile`（`internal/fixprguard/ignored.go:546`） | 基準値の記録を書く。一時ファイルに書いてから名前を変えるので、書きかけの記録は本来の名前に現れない |
 | `locateGitDirs`（`internal/fixprguard/gitstate.go:271`） | `git` を起動せずに、worktree ごとの git のディレクトリを決める |
 | `gitstate.OpenRegular`（`internal/gitstate/gitstate.go:140`） | リンクをたどらず、待たされずに開き、開いたファイルが通常のファイルであることを確かめる |
-| `recordDigest`（`internal/fixprguard/ignored.go:496`） | 記録の SHA-256 をとる |
+| `recordDigest`（`internal/fixprguard/ignored.go:496`） | プロンプトのファイルの SHA-256 をとる。基準値の記録の要約値には使わない（3.1） |
 | `parseBaseline`・`Baseline.String`（`internal/fixprguard/gitstate.go`） | `rb4` の基準値を読み書きする。形も版も変えない |
 | `relayGuard`・`compareRelayState`（`internal/fixprguard/relay_take.go:245`、`:257`） | git の状態を比べる。受け取る型だけを変える |
 
@@ -166,7 +167,7 @@ sequenceDiagram
     W->>D: 基準値の記録を書く
     W->>D: -begin の記録を書く
     W-->>C: RelayToken
-    C-->>U: token（91 文字）
+    C-->>U: token（38 文字）
 
     Note over U,D: レビュアーが結果のファイルを書く
 
@@ -194,12 +195,17 @@ sequenceDiagram
 | 順 | 値 | 長さ |
 |---|---|---|
 | 1 | 識別子の版。`rt1` から `rt2` に上げる | 3 |
-| 2 | プロンプトの識別子 | 22 |
-| 3 | 基準値の記録の SHA-256（小文字の 16 進） | 64 |
+| 2 | プロンプトの識別子の乱数の部分（8 バイト） | 11 |
+| 3 | 基準値の記録の SHA-256 の先頭 16 バイト | 22 |
 
-区切りの 2 文字を合わせて 91 文字になる。
+2 と 3 は、base64url（詰め文字なし）で書く。区切りの 2 文字を合わせて 38 文字になる。
 
--   **長さの上限（H-04）:** 1024 文字のままとする（`internal/fixprguard/relay_token.go:24`）。91 文字に近い値へ下げると、変更前の 762 文字の識別子が `token-stale` でなく、終了コード `2` で拒否される。
+-   **使う文字:** ASCII の英数字・`.`・`-`・`_` である。`_` は変更後に加わる文字で、識別子の文字の確かめ（`internal/fixprguard/relay_token.go:183`）に加える。どれも、引用符なしでシェルに渡せる。版が先頭にあるので、識別子が `-` で始まって、オプションと読まれることはない。
+-   **厳密な読み取り:** 2 と 3 は、決まった文字数で、余りのビットが 0 のものだけを受け付ける（`base64.RawURLEncoding.Strict()`）。`encoding/base64` は改行を読み飛ばすが、改行は先に文字の確かめで拒否される。1 つの値の書き方が 1 通りに決まるので、要約値は文字列のまま比べられる。形の誤りは、終了コード `2` で拒否する。
+-   **プロンプトの識別子への戻し方:** 2 を読んだ 8 バイトを 16 進で書き、`relay-` を付けて `RelayPromptID` にする。8 バイトから `RelayPromptID` を作る処理は、`newRelayPromptID` と同じ関数にまとめる。利用者は、`relay-prompt` の出力の `promptId` で、識別子がどのプロンプトのものかを確かめられる。
+-   **要約値の計算:** 記録の要約値を計算して書く関数は 1 つだけとし、書くときと確かめるときの両方で使う。切り詰める長さと書き方が、2 か所でずれないようにするためである。
+
+-   **長さの上限（H-04）:** 1024 文字のままとする（`internal/fixprguard/relay_token.go:24`）。38 文字に近い値へ下げると、変更前の 762 文字の識別子が `token-stale` でなく、終了コード `2` で拒否される。
 -   **古い識別子:** 版は、ほかの値より先に見る。版が `rt` と数字の形で `rt2` でなければ、`token-stale` で止まる。今の読み方と同じである（`internal/fixprguard/relay_token.go:116`）。
 -   **版を上げる規則:** 基準値の記録の形か、記録が持つ基準値の版を変えるときは、識別子の版も上げる。この規則を、識別子の版の定数のコメントに書く（AC-10）。基準値の版の定数のコメントからも、この規則を指す。基準値の版だけを変える人が、識別子の版の定数を見ないことがあるためである。今は、基準値の版が違う識別子を `ParseRelayToken` が `token-stale` で止めている（`internal/fixprguard/relay_token.go:131`）が、変更後の識別子は基準値の版を持たないので、この確かめはなくなり、規則がその代わりになる。規則を守り忘れても、版の違う記録は形の確かめで `record-changed` になり、受け入れられない。
 -   **不透明さ:** 識別子の形は、利用者向けの文書にも手順にも書かない。
@@ -285,11 +291,11 @@ classDiagram
 `Baseline` と `RelayPromptID` は今の型で、変えない。図には、ここで関係するメソッドだけを示した。
 
 ```go
-// RelayToken is the take identifier: a prompt ID and the SHA-256 of the
-// prompt's baseline record. It holds no baseline.
+// RelayToken is the take identifier: a prompt ID and the truncated SHA-256
+// of the prompt's baseline record. It holds no baseline.
 type RelayToken struct {
 	relayPrompt RelayPromptID
-	recordSum   string
+	recordSum   string // base64url of the digest's first 16 bytes
 }
 
 // relayBaselineRecord is a baseline record's values with the prompt it
@@ -398,8 +404,8 @@ type RelayBaselineError struct {
 
 | 文書 | 直す場所 | 要件 |
 |---|---|---|
-| `.claude/commands/relayreview.md` | 「Inspecting the result」の、プロンプトのファイルを照合する相手。「Stops and finishing」に `record-changed` の項目を足し、`git-state-changed` の項目に、`baseline` がない場合の対処を足す。`--protocol` の番号 | AC-14、AC-17 |
-| `docs/dev/guides/fixprguard_guide.md` | 1 章の、状態のファイルを持たないという段落。5 章の「受け渡しのレビューのサブコマンド」と、`relay-prompt`・`relay-take` の節。`relay-changes` など、結果のフェーズのほかのサブコマンドの節のうち、確かめる順を述べた文。7.1 と 7.2.7。8 章の表の `record-changed`・`prompt-changed`・`git-state-changed`・`git-failed` の行。`record-changed` の行では、調べる対象に `.git` の指す先も挙げる。8.1 の、`baseline` を使う手順と、プロンプトごとの記録が消える時期。`--protocol` の番号 | AC-15、AC-17 |
+| `.claude/commands/relayreview.md` | 引数の識別子に許す文字に `_` を加える。「Inspecting the result」の、プロンプトのファイルを照合する相手。「Stops and finishing」に `record-changed` の項目を足し、`git-state-changed` の項目に、`baseline` がない場合の対処を足す。`--protocol` の番号 | AC-14、AC-17 |
+| `docs/dev/guides/fixprguard_guide.md` | 1 章の、状態のファイルを持たないという段落。5 章の「受け渡しのレビューのサブコマンド」（識別子に使う文字を含む）と、`relay-prompt`・`relay-take` の節。`relay-changes` など、結果のフェーズのほかのサブコマンドの節のうち、確かめる順を述べた文。7.1 と 7.2.7。8 章の表の `record-changed`・`prompt-changed`・`git-state-changed`・`git-failed` の行。`record-changed` の行では、調べる対象に `.git` の指す先も挙げる。8.1 の、`baseline` を使う手順と、プロンプトごとの記録が消える時期。`--protocol` の番号 | AC-15、AC-17 |
 | `--protocol` を書いているほかのコマンドの定義（`fixpr.md`・`runpr.md`・`_lib/pr-review-request.md` など） | `fixprguard` の `--protocol` の番号 | AC-17 |
 | `docs/dev/conventions/dev_tools.md` | Rule 2 | AC-16 |
 | `CLAUDE.md` | 「Declare, don't infer」の、受け渡しのレビューの例外 | AC-18 |
@@ -407,7 +413,7 @@ type RelayBaselineError struct {
 | ADR-0014、ADR-0060 | 「食い違い」の項目を消す | AC-20 |
 | `docs/dev/conventions/package_reference.md` | `internal/fixprguard` の行に、`RelayBaselineError` を足す | （規約に従う更新） |
 
-`relayreview.md` が確かめる識別子の長さの範囲（1〜1024 文字）は変えない。91 文字に狭めると、識別子の形を手順に書くことになり、古い識別子も `token-stale` に届かなくなる。
+`relayreview.md` が確かめる識別子の長さの範囲（1〜1024 文字）は変えない。38 文字に狭めると、識別子の形を手順に書くことになり、古い識別子も `token-stale` に届かなくなる。
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
@@ -504,7 +510,7 @@ flowchart LR
 
 | 攻撃 | 守り |
 |---|---|
-| 記録の基準値を、書き換えた後の状態に合わせる | 要約値が識別子と合わず、`record-changed` で止まる |
+| 記録の基準値を、書き換えた後の状態に合わせる | 要約値が識別子と合わず、`record-changed` で止まる。要約値が合う別の記録を見つけるには、およそ 2^128 回の試行がかかる（要件の 1 章「識別子の符号化と長さ」） |
 | 別のプロンプトの記録に差し替える | 同上 |
 | 記録をリンク・FIFO・大きなファイルに置き換える | リンクをたどらず、待たされずに開き、種類を確かめ、上限までしか読まない |
 | 確かめた後に記録を書き換える | 1 回読んだバイト列だけを使うので、判定に影響しない |
@@ -518,7 +524,7 @@ flowchart LR
 次の危険は、要件の 4.2 と ADR-0060 の「結果」で受け入れたものである。
 
 -   **変わった部分を示せないこと:** 記録が消されたり書き換えられたりした場合や、`.git` が記録のない場所を指す場合は、ツールは状態の変化を `record-changed` としか示せない。攻撃がなくても、メインのチェックアウトを移したときなどに同じ停止になる。プロンプトを作り直す前に状態を調べることを、手順で求める（AC-14）。
--   **記録から組み立てた識別子:** 記録の名前と SHA-256 が分かれば、ツールを走らせずに識別子を作れる。この識別子は、書き換えられた記録とも一致する。ツールは見分けられないので、組み立てることを手順で禁じる（AC-14）。
+-   **記録から組み立てた識別子:** 記録の名前と中身が分かれば、ツールを走らせずに識別子を作れる。この識別子は、書き換えられた記録とも一致する。ツールは見分けられないので、組み立てることを手順で禁じる（AC-14）。
 -   **レビュアーが示した識別子:** 利用者がそれを使うと、守りは働かない。今と同じ危険で、`relayreview.md` は、プロンプトのフェーズの表示からだけ写すよう案内している。
 
 ## 6. 処理フロー詳細 (Processing Flow Details)
@@ -537,7 +543,7 @@ flowchart TD
     O -->|"いいえ"| RC["record-changed"]
     O -->|"はい"| Z{"上限以下か"}
     Z -->|"いいえ"| RC
-    Z -->|"はい"| H{"SHA-256 が<br>識別子と同じか"}
+    Z -->|"はい"| H{"要約値が<br>識別子と同じか"}
     H -->|"いいえ"| RC
     H -->|"はい"| F{"書く形と<br>バイト単位で同じか"}
     F -->|"いいえ"| RC
@@ -565,7 +571,7 @@ flowchart TD
 
 ### 7.1. 単体テスト
 
--   **識別子:** 作った識別子が 91 文字で、決まった文字だけからなり、読み戻せること。形の誤りは不正な入力になり、別の版は `token-stale` になること。変更前の形の 762 文字の識別子が `token-stale` になること。
+-   **識別子:** 作った識別子が 38 文字で、決まった文字だけからなり、元のプロンプトの識別子と要約値に読み戻せること。`-` と `_` の両方が現れる値でも確かめる。余りのビットが 0 でない値と、文字数の違う値が、不正な入力になること。形の誤りは不正な入力になり、別の版は `token-stale` になること。変更前の形の 762 文字の識別子が `token-stale` になること。
 -   **記録の確かめ:** AC-06 の条件ごとに `ErrRecordChanged` になること。要約値だけが違う入力と、要約値は合うが形が違う入力を分け、それぞれの確かめを単独で働かせる。上限を超えた記録は、上限の確かめがなくても、要約値か形の確かめで止まる。そのため、上限の確かめは、サブコマンドのテストで、標準エラーの語が `unreadable` であることから確かめる。
 -   **場所を決められないとき:** `.git` を壊すと、`GitStateError`（`config`）になり、基準値が添えられないこと。
 -   **型の固定:** `construction_test.go` の表で、値を作れる場所と読める場所を固定する。
