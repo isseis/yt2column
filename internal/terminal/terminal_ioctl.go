@@ -40,6 +40,9 @@ func readSettings(fd uintptr) (settings, error) {
 	if err := ioctl(fd, requestGetSettings, unsafe.Pointer(&s)); err != nil { //nolint:gosec // the OS fills a Termios for this request
 		return settings{}, fmt.Errorf("%w: %w", ErrNotTerminal, err)
 	}
+	// Not a setting but the effect of a Ctrl-O typed earlier. Putting it back
+	// would hide everything written after Restore.
+	s.Lflag &^= outputDiscarded
 	return s, nil
 }
 
@@ -51,6 +54,7 @@ func writeSettings(fd uintptr, s settings) error {
 
 // keySettings derives the single-key settings from saved.
 //   - ICANON and ECHO off: keys arrive without a line end and are not shown.
+//   - ECHONL off: on macOS it shows a line end even without ICANON.
 //   - IXON off: Ctrl-S arrives as a key instead of stopping the output.
 //   - IEXTEN off: on macOS it lets Ctrl-O discard the output, and Ctrl-V hide
 //     the next key, a Ctrl-C included.
@@ -58,7 +62,7 @@ func writeSettings(fd uintptr, s settings) error {
 //   - VMIN 0 with VTIME: a read returns when keys arrive or the time is up.
 func keySettings(saved settings) settings {
 	s := saved
-	s.Lflag &^= syscall.ICANON | syscall.ECHO | syscall.IEXTEN
+	s.Lflag &^= syscall.ICANON | syscall.ECHO | syscall.ECHONL | syscall.IEXTEN
 	s.Iflag &^= syscall.IXON
 	s.Cc[syscall.VMIN] = 0
 	s.Cc[syscall.VTIME] = keyWaitTenths

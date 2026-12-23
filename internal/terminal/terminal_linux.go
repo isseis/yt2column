@@ -12,6 +12,7 @@ const (
 	requestFlush       = 0x540b // TCFLSH
 	flowResume         = 1      // TCOON
 	flushInput         = 0      // TCIFLUSH
+	outputDiscarded    = 0      // Linux does not discard output on Ctrl-O
 )
 
 // resumeOutput resumes output stopped by tcflow. Output stopped by Ctrl-S

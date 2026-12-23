@@ -75,7 +75,7 @@ func OpenPTY(t *testing.T) *PTY {
 	// whether the code under test resumes it.
 	s := p.Settings(t)
 	s.Iflag &^= syscall.IXANY
-	control(t, p.Slave, requestSetSettings, unsafe.Pointer(&s)) //nolint:gosec // the OS reads a Termios for this request
+	p.SetSettings(t, s)
 	p.SetSize(t, startColumns, startRows)
 	return p
 }
@@ -135,6 +135,12 @@ func (p *PTY) Settings(t *testing.T) syscall.Termios {
 	var s syscall.Termios
 	control(t, p.Slave, requestGetSettings, unsafe.Pointer(&s)) //nolint:gosec // the OS fills a Termios for this request
 	return s
+}
+
+// SetSettings changes the terminal's settings, as stty does.
+func (p *PTY) SetSettings(t *testing.T, s syscall.Termios) {
+	t.Helper()
+	control(t, p.Slave, requestSetSettings, unsafe.Pointer(&s)) //nolint:gosec // the OS reads a Termios for this request
 }
 
 // SetSize changes the size, as resizing the window does.

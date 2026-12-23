@@ -63,9 +63,7 @@
 -   **(b) の確かめの時期:** ステップ 1-1 の (b) を、PR-6 の最初（ステップ 5-4）に移した。PR-6 は、[#1477](https://github.com/isseis/yt2column/issues/1477) の修正が `main` に入り、人が `chief` を入れ直した後に始める。
     -   理由、採らなかった案、失うもの: 設計の「実装の際に決めたこと（2026-12-23）」に書いた。
     -   ADR: なし。確かめの時期はタスクの中で閉じるためである。
--   **端末のパッケージの細部（人に尋ねていない。PR のレビューで確かめる）:**
-    -   キーを読む間は、設計 3.3 の設定に加えて `IEXTEN` も切る。macOS では、残すと Ctrl-O で出力が捨てられ、Ctrl-V が次のキーを隠すためである。
-    -   Linux で対応するのは amd64 と arm64 だけとし、ほかでは `ErrUnsupported` を返す。端末の設定の番号が CPU の種類によって違い、CI と設計の確かめがこの 2 つだけのためである。
+-   **端末の設定と対応する Linux:** 設計 3.3 の変更（`IEXTEN` を外すこと、Linux を amd64 と arm64 に限ること）に、ステップ 2-1 を合わせた。理由は設計と要件の「実装の際に決めたこと（2026-12-23）」に書いた。
     -   ADR: なし。タスクの中で閉じるためである。
 
 ### 1.4. 既存コード調査結果
@@ -130,13 +128,13 @@
 
 -   **変えるファイル:** `internal/terminal/terminal.go`・`terminal_ioctl.go`（macOS と Linux に共通）・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go`、`docs/dev/conventions/package_reference.md`
 -   [x] 設計 3.3 の型と関数を作る。`unsafe` はこのパッケージの中だけで使い、`//nolint:gosec` は、使う行ごとに理由を付けて置く。ファイルの単位では置かない。
--   [x] macOS と Linux 以外では `ErrUnsupported` を返す。
+-   [x] macOS と Linux（amd64 と arm64）以外では `ErrUnsupported` を返す。
 -   [x] `package_reference.md` に `internal/terminal` の行を足す。
 -   **完了の条件:** `GOOS=linux`（amd64・arm64）、`GOOS=darwin`、ほかの OS を 1 つ選んだ `go vet` が、`./internal/terminal` に対して通る。
 
 #### ステップ 2-2：疑似端末のテスト
 
--   **変えるファイル:** `internal/terminal/testutil/` の疑似端末の補助（共通のファイルと、macOS と Linux のファイル）、`internal/terminal/terminal_test.go`、`internal/pipeline/pipeline_test.go`、`docs/dev/conventions/package_reference.md`
+-   **変えるファイル:** `internal/terminal/testutil/` の疑似端末の補助（共通のファイルと、macOS と Linux のファイル）、`internal/terminal/terminal_test.go`・`terminal_darwin_test.go`、`internal/pipeline/pipeline_test.go`、`docs/dev/conventions/package_reference.md`
 -   [x] 疑似端末を作る補助を、標準ライブラリだけで macOS と Linux に向けて書く。ステップ 5-3 の `internal/chief` のテストも使うので、`testutil/` に置き、各ファイルの先頭を `//go:build test` にする。OS はファイル名の接尾辞で分ける。
     -   開いた端末は、開いた所で `t.Cleanup` に閉じる処理を登録する。
     -   `unsafe` を使う行には、ステップ 2-1 と同じく、行ごとに理由を付けた `//nolint:gosec` を置く。
@@ -232,7 +230,7 @@
 
 -   **変えるファイル:** `internal/chief/staff_view_input.go`・`staff_view_input_test.go`、`staff_view.go`
 -   [ ] 描き直しの繰り返し（代替画面、1 秒ごと、1 回の書き込み）と、終わりの表示を作る。時計と書き込み先は渡せるようにする。
--   [ ] キーの読み取りの繰り返しは、`ReadKeys` が待たずに 0 か失敗を返しても、CPU を使い続けないように間を置く。端末が切れた後と、背面での読み取りでは、すぐに戻るためである。
+-   [ ] キーの読み取りの繰り返しは、`ReadKeys` が待たずに 0 か失敗を返しても、CPU を使い続けないように間を置く。端末が切れた後と、`SIGTTIN` を無視した背面での読み取りでは、すぐに戻るためである。
 -   [ ] 設計 3.9 の「答えの入力」のとおり、キーの解釈と、答えを受け付ける条件を作る。
 -   [ ] 次の入力を確かめる: 問いの前の入力、まとめて貼り付けた番号と改行、矢印キー、Ctrl-D、`1,3`、選択肢にない番号、自由に書く選択肢の番号、問いの入れ替わり、同じ問いの描き直し、答えを受け付けない間の入力。
 -   [ ] 終わったとき、止まったとき、拒んだとき、失敗したときのそれぞれで、`finish` が代替画面を閉じた後に、最後の一覧、理由、対処、記録の扱いを普通の出力に残すことを確かめる。
@@ -387,7 +385,9 @@
 
 **判定理由**: ステップ 5-4 は信頼の境界の確かめで、セキュリティの関門に当たるため。軽いモデルでは、読めない値を通す側に倒すことや、キーが届いたか分からないときに送り直せる作りにすることが起きやすい。
 
-**自動送信**: auto
+**自動送信**: hold
+
+自動送信を `hold` にするのは、[#1477](https://github.com/isseis/yt2column/issues/1477) の修正が `main` に入り、人が `chief` を入れ直してから始めるためである（ステップ 5-4）。
 
 - [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [ ] PR を作成した
@@ -644,7 +644,7 @@ PR-8 の説明に、マージの前に動いているワークフローを終え
 | PR-3 | 4-1 / 4-2 / 4-3 | 固定文、画面の表示、答えの入力 | standard+high-review | auto |
 | PR-4 | 4-4 / 4-5 | `ghci` の知らない値、状況の読み取り | standard+high-review | auto |
 | PR-5 | 5-1 / 5-2 / 5-3 | 子プロセスのグループ、残っている作業、シグナルと一時停止 | high | auto |
-| PR-6 | 5-4 / 5-5 / 5-6 | 起動できる者の確かめ、送信を途中で止める口、staff の中継 | high | auto |
+| PR-6 | 5-4 / 5-5 / 5-6 | 起動できる者の確かめ、送信を途中で止める口、staff の中継 | high | hold |
 | PR-7 | 5-7 / 5-8 / 5-9 | 1 つのプロセスの進行、解く操作、結合のテスト | high | auto |
 | PR-8 | 5-10 / 5-11 / 5-12 | 入口の切り替え、古い形の撤去、許可の規則、記録の版、プロトコル番号 | high | auto |
 | PR-9 | 5-13 / 5-14 | chief の側の撤去、プロトコル番号 | high | hold |
@@ -824,4 +824,4 @@ Diff record (AC-54):
 ## 変更履歴
 
 - 2026-12-23 承認（isseis、#1473）
-- 2026-12-23 セッション中の再承認：pane を閉じたときの後始末の決定に、ステップ 1-1 の完了の条件、利用ガイドの説明、実地の確かめを合わせ、(b) の確かめを PR-6 の最初に移した（isseis、#未記入）
+- 2026-12-23 セッション中の再承認：pane を閉じたときの後始末の決定に、ステップ 1-1 の完了の条件、利用ガイドの説明、実地の確かめを合わせ、(b) の確かめを PR-6 の最初に移して PR-6 の自動送信を `hold` にし、端末の設定と対応する Linux の変更を合わせた（isseis、#未記入）

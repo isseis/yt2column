@@ -10,6 +10,8 @@ const (
 	requestSetSettings = syscall.TIOCSETA
 	// flushRead is FREAD of <sys/fcntl.h>: TIOCFLUSH drops the input queue.
 	flushRead = 1
+	// outputDiscarded is set while Ctrl-O discards the output.
+	outputDiscarded = syscall.FLUSHO
 )
 
 // resumeOutput resumes output stopped by Ctrl-S or by tcflow.
