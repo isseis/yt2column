@@ -17,7 +17,7 @@
 **実装原則:**
 
 -   変えるのは `02_architecture.md` §2.1 の表の箇所と、そのテスト、サンプルの README、本計画書の記録だけである。
--   採ったサンプルが `02_architecture.md` §3 と違うときは、縦線を除き、実装を止めて人に相談する。
+-   採ったサンプルが `02_architecture.md` §3 と縦線の有無のほかに違うときは、実装を止めて人に相談する。
 -   エージェントは pane に入力せず、`chief` をビルドもインストールもしない。
 -   テストを書いた後、対象を壊してテストが失敗することを確かめ、結果をコミットメッセージに書く。
 
@@ -30,6 +30,7 @@
 -   **画面のテスト:** `internal/chief/screen_test.go` の `claudeScreenWants`・`claudeFruitSingle`、`TestPickerQuestionRelayable`、`TestClaudeCursorOnChat`、`TestParseScreenOptionDescriptions`、`TestParseScreenRejectsNonMatching`、`TestQuestionShapesNotSampled` が、2.1.322 の問いの形に依存する。`internal/chief/samples_test.go` の `screenRows` は、サンプルの一覧を持つ。
 -   **中継のテスト:** `internal/chief/relay_test.go` の `TestRelayRefusesOption` は、選択肢 4 と 5 を自分で書く答えと `Chat about this` として使う。`TestNoCheckValueForUnrelayable` と `TestRelayRefusesTabbedQuestion` は、サンプルの名前を並べる。
 -   **サンプルを名前で読むほかのテスト:** `internal/chief` の `snapshot_test.go`・`output_test.go`・`staff_test.go`・`send_test.go`・`reset_test.go`・`removal_test.go`・`autosend_test.go`・`conflict_test.go`・`wait_test.go`・`maintask_test.go`。サンプルの名前と問いの内容を保つので、変更が必要なのは、`Chat about this` に依存する箇所があったときだけである。
+-   **マージの質問のサンプルにある要約の行を読むテスト:** `screen_test.go` の `TestReadRunprNext` と `TestReadScreenNext` は、`claude-merge-question.ansi` の問いの上に `NEXT: /mkarch 0123` の行があることを求める。
 -   **transcript:** `internal/chief/transcript_test.go:261` と `internal/chief/screen_test.go:890` の表が `claude-answer-select.jsonl` を読む。
 -   **プロトコル番号:** `internal/chief/records.go:29` の `const Protocol = 17`、`.claude/commands/chief.md` と `.claude/commands/staff.md` の `--protocol`、`docs/dev/guides/chief_guide.md` の 2 章の表。一致は `cmd/chief/docs_test.go` の `TestDocumentedProtocolMatches` と `TestGuideProtocolMatchesTool` が確かめる。
 -   **テストの補助:** 新しい補助のファイルは必要ない。
@@ -47,25 +48,25 @@
 
 -   **変更対象ファイル:** `internal/chief/testdata/screens/` の `02_architecture.md` §3.6 のファイル、`internal/chief/testdata/README.md`
 -   **作業内容:**
-    -   [ ] 人に、使い捨ての workspace に Claude Code の pane を用意してもらい、pane の ID を聞く。Claude Code と Herdr の版を記録する。
-    -   [ ] 人に渡す依頼の文を用意する。§3.6 の画面を順に出すためのもので、既存のサンプルと同じ問いの内容にする。マージの質問は、`.claude/commands/runpr.md` の step 4 の item 3 の文と選択肢にする。
+    -   [ ] 人に、§9 のとおり用意した採取用の pane の ID を聞く。Claude Code と Herdr の版を記録する。
+    -   [ ] 人に渡す依頼の文を用意する。§3.6 の画面を順に出すためのもので、既存のサンプルと同じ問いの内容にする。マージの質問は、`.claude/commands/runpr.md` の step 4 の item 3 の文と選択肢にし、問いの上に、今のサンプルと同じ要約の行（`NEXT: /mkarch 0123` を含む）を出させる。
     -   [ ] 人が画面を 1 つ出すたびに、`herdr agent read <pane> --format ansi --source visible --lines 200` で読んで保存する。
     -   [ ] 各画面を `02_architecture.md` §3 の形と比べる。縦線のほかに違いがあれば、止まって人に相談する。
     -   [ ] README の「置き換えたもの」の規則で値を置き換え、目でも読んで、採った人を特定できる値が残っていないことを確かめる。
-    -   [ ] README に、採った日、版、採り方、各サンプルの説明を書く（AC-02）。
+    -   [ ] README に、採った日、版、採り方、各サンプルの説明を書く（AC-02）。2.1.322 の問いを指す説明（採った版、複数を選ぶ問いの `Submit` のタブ、`Type something.`）も直す。
 -   **完了条件:** 12 のサンプルと README の記録がある。
 
 #### ステップ 1-2: 読み取りとテスト
 
--   **変更対象ファイル:** `internal/chief/screen_claude.go`、`internal/chief/screen_test.go`、`internal/chief/samples_test.go`、`internal/chief/relay_test.go`（ほかのテストは、`Chat about this` に依存する箇所があったときだけ）
+-   **変更対象ファイル:** `internal/chief/screen_claude.go`、`internal/chief/screen_test.go`、`internal/chief/samples_test.go`、`internal/chief/relay_test.go`、`internal/chief/screen.go`（コメントだけ）。ほかのテストは、`Chat about this` に依存する箇所があったときだけ変える
 -   **作業内容:**
-    -   [ ] 問いの読み取りを `02_architecture.md` §3.1〜§3.4 の形に置き換え、使わなくなった定数、正規表現、関数を消す。ファイルの先頭のコメントの版も直す。
+    -   [ ] 問いの読み取りを `02_architecture.md` §3.1〜§3.4 の形に置き換え、使わなくなった定数、正規表現、関数を消す。ファイルの先頭のコメントの版と、`screen.go` の選択肢 `Chat about this` に触れたコメントも直す。
     -   [ ] `claudeScreenWants` と `screenRows` を、すべてのサンプルに合わせる。期待する値は画面から書く。
-    -   [ ] `TestParseScreenRejectsNonMatching` の Claude Code の問いの場合を、AC-09 の各項目の場合に置き換える。
-    -   [ ] `TestQuestionShapesNotSampled` に、Claude Code の 10 以上の番号の場合を足し、折り返したマージの質問の場合を今の形に合わせる。
+    -   [ ] `TestParseScreenRejectsNonMatching` の Claude Code の問いのケースを、AC-09 の各項目のケースに置き換える。
+    -   [ ] `TestQuestionShapesNotSampled` に、Claude Code の 10 以上の番号のケースを足し、折り返したマージの質問のケースを今の形に合わせる。
     -   [ ] `TestClaudeCursorOnChat` を、自分で書く答えの選択肢に選択の位置がある場合のテストに書き換え、名前もそれに合わせる。
     -   [ ] `TestPickerQuestionRelayable`、`TestParseScreenOptionDescriptions`、`TestRelayRefusesOption` を今の形に合わせる。`TestNoCheckValueForUnrelayable` と `TestRelayRefusesTabbedQuestion` に、足したサンプルを加える。
-    -   [ ] 壊しての確かめを行い、結果をコミットメッセージに書く。
+    -   [ ] 壊し確認を行い、結果をコミットメッセージに書く。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
 
 #### ステップ 1-3: プロトコル番号と文書
@@ -73,7 +74,7 @@
 -   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`
 -   **作業内容:**
     -   [ ] `git fetch origin main` の後、`origin/main` の `Protocol` の値 + 1 に定数を上げ、2 つの定義のすべての `--protocol` とガイドの 2 章の表をそろえる（AC-14・AC-15）。
-    -   [ ] ガイドの 1 章の「エージェント」の行の、画面を確かめた Claude Code の版を、サンプルを採った版にする（AC-16）。
+    -   [ ] ガイドの 1 章の「エージェント」の行の、Claude Code の版を分けて書く。問いの画面にはサンプルを採った版を書き、入力待ちの画面は今書いてある版のままにする（AC-16）。
 -   **完了条件:** `make doc-guard` が通る。
 
 #### ステップ 1-4: 実地の確認
@@ -84,11 +85,11 @@
     -   [ ] 人に次の操作を頼んで待つ。
         1.  動いている `/chief` と `/staff` を止める。
         2.  この worktree で `make install-chief` を実行する。
-        3.  採取用の pane に、1 つを選ぶ問いを出させる。
-        4.  この worktree の、採取用とは別の workspace の Claude Code の pane で `/chief once` を実行し、選択の位置にない選択肢を選んで中継する。
+        3.  採取用の pane に、1 つを選ぶ問いを出させ、選択肢が普通の色で描かれるまで待つ。
+        4.  `/runplan` を実行している workspace に Claude Code の pane をもう 1 つ開き、そこで `/chief once` を実行し、選択の位置にない選択肢を選んで中継する。chief の workspace をタスクの workspace と分ける規則（chief 利用ガイドの 1 章）の、この確認のときだけの例外とする。
     -   [ ] 採取用の pane の画面と transcript を読み、選んだ選択肢が答えになったことを確かめる（AC-12）。
     -   [ ] 問いの呼び出しと答えの 2 行をサンプルとして置き、値を置き換え、README に採り方を書く。`claude-answer-select.jsonl` とのメンバーの違いも README に書く。
-    -   [ ] サンプルを 2 つのテストの表に足し、人の入力がないと読むことを確かめる（AC-13）。人の入力と読むときは、止まって人に相談する。
+    -   [ ] サンプルを 2 つのテストの表に足し、人の入力を含まないと読まれることを確かめる（AC-13）。人の入力と読むときは、止まって人に相談する。
     -   [ ] §7 の「実地の確認の記録」を埋める。
 -   **完了条件:** 記録とサンプルがあり、テストが通る。
 
@@ -122,12 +123,12 @@
 
 -   **ユニットテスト:** `02_architecture.md` §7.1 のとおり。どれも `make test` で走る。
 -   **統合テスト:** 自動のものは足さない。本物の Herdr と Claude Code での確認は、ステップ 1-4 で人と行う。
--   **後方互換:** 入力待ちの画面と OpenCode の画面の期待する読み取りを変えずに、既存のテストが通ることで確かめる。
+-   **後方互換:** 入力待ちの画面、権限の確認、OpenCode の画面の既存のサンプルの期待する読み取りを変えずに、既存のテストが通ることで確かめる。
 
 ## 5. リスク管理 (Risk Management)
 
 -   **採取の時点の版で、画面の形がまた変わっている:** ステップ 1-1 で設計の形と比べ、違えば止まって相談する。
--   **問いが出た直後のキーが受け取られない:** 2.1.357 は、問いを出した直後の短い間、選択肢をすべて薄い色で描く。この間のキーを受け取らない可能性があるが、確かめていない。chief は、キーの後に pane が問いを離れなければ中継の失敗として示すので、答えたとは示さない。実地の確認で起きたら、記録して人に相談する。
+-   **問いが出た直後のキーが受け取られない:** 2.1.357 は、問いを出した直後の短い間、選択肢をすべて薄い色で描く。この間に送ったキーは受け付けられない可能性があるが、確かめていない。chief は、キーを送った後も pane が問いの画面のままなら、中継の失敗として示し、その workspace への送信を止める。もう一度中継するには、人が停止を解く必要がある。実地の確認では、選択肢が普通の色になってから中継する。それでも起きたら、記録して人に相談する。
 -   **ブランチの chief が入っている間、`main` の定義の `/chief` が使えない:** 番号が違うので拒まれる。人は、実地の確認の間だけほかの `/chief` と `/staff` を止める。マージまで `main` の chief を使うときは、`main` から入れ直す。
 
 ## 6. 実装チェックリスト (Implementation Checklist)
@@ -155,15 +156,15 @@
 | AC-07 | 折り返した問いの文 | `test` | `screen_test.go::TestParseScreenSamples`、`screen_test.go::TestQuestionShapesNotSampled` | 1-2 |
 | AC-08 | 折り返した選択肢と説明のない選択肢 | `test` | `screen_test.go::TestParseScreenSamples`、`screen_test.go::TestParseScreenOptionDescriptions` | 1-2 |
 | AC-09 | サンプルにない形を拒む | `test` | `screen_test.go::TestParseScreenRejectsNonMatching`、`screen_test.go::TestQuestionShapesNotSampled` | 1-2 |
-| AC-10 | 入力待ちと OpenCode の画面の読み取り | `test` | `screen_test.go::TestParseScreenSamples`（期待する値を変えない） | 1-2 |
+| AC-10 | 入力待ち、権限の確認、OpenCode の画面の読み取り | `test` | `screen_test.go::TestParseScreenSamples`（期待する値を変えない） | 1-2 |
 | AC-11 | 番号のキーの送信と、送らない場合 | `test` | `relay_test.go::TestRelaySendsChosenOption`、`relay_test.go::TestRelayRefusesOption`、`relay_test.go::TestRelayRefusesTabbedQuestion` | 1-2 |
-| AC-12 | 本物の問いへの中継 | `test`, `manual` | `transcript_test.go::TestAnswerIsHumanInput`（中継した答えのサンプルの場合）。操作と結果は下の記録を PR のレビューで読む | 1-4 |
+| AC-12 | 本物の問いへの中継 | `test`, `manual` | 選んだ選択肢が答えになった証拠は下の記録に残し、PR のレビューで読む。`transcript_test.go::TestAnswerIsHumanInput`（中継した答えのサンプルの場合）は、答えの行の形だけを確かめる | 1-4 |
 | AC-13 | 中継した答えの行のサンプルと読み取り | `test` | `transcript_test.go::TestAnswerIsHumanInput` | 1-4 |
-| AC-14 | プロトコル番号が `origin/main` の値 + 1 | `static` | マージのときの `mergepr` の確かめ | 1-3 |
+| AC-14 | プロトコル番号が `origin/main` の値 + 1 | `static` | マージのときの `mergepr` の確認 | 1-3 |
 | AC-15 | 定義とガイドの番号が等しい | `test` | `cmd/chief/docs_test.go::TestDocumentedProtocolMatches`、`cmd/chief/docs_test.go::TestGuideProtocolMatchesTool` | 1-3 |
-| AC-16 | ガイドの版の記載 | `manual` | 文書の文だけの基準なので、PR のレビューで README の版と比べて読む | 1-3 |
+| AC-16 | ガイドの版の記載 | `manual` | 文書の文章だけを定める基準なので、PR のレビューで、サンプルの README に書いた版と比べて読む | 1-3 |
 
-**実地の確認の記録**（ステップ 1-4 で埋める）
+**実地の確認の記録:** ステップ 1-4 で埋める。
 
 | 項目 | 記録 |
 |---|---|
@@ -182,6 +183,7 @@
 ## 9. 次のステップ (Next Steps)
 
 1.  3 つの文書の PR をレビューし、`/runpr` で承認してマージする。
-2.  人が、使い捨ての workspace に Claude Code の pane を用意し、`/runplan 0173` を実行する。
-3.  実装の PR のマージの後、人が `main` を更新し、`make install-chief` で chief を入れ直す。
-4.  #1396 の PR-6 を再開する。
+2.  人が、このリポジトリの使い捨ての worktree を作り、それを開いた採取用の workspace を用意する。Claude Code の pane は、その worktree の最上位で 1 つだけ起動する。chief が中継できるのは、このリポジトリの worktree を開いていて、同じ worktree を開く workspace がほかにない workspace だけだからである。
+3.  別の worktree と workspace で `/runplan 0173` を実行する。
+4.  実装の PR のマージの後、人が `main` を更新し、`make install-chief` で chief を入れ直す。
+5.  #1396 の PR-6 を再開する。
