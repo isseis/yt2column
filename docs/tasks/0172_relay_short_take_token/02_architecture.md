@@ -31,7 +31,7 @@
 -   **確かめる場所（H-02）:** 記録は、コマンドの入口（`cmd/fixprguard`）でなく、`internal/fixprguard` の各サブコマンドの処理の中で確かめる。要件 AC-05 は、引数で渡した文のファイルを確かめた後に記録を確かめることを求めており、その文のファイルは `internal/fixprguard` の中で読むためである（`internal/fixprguard/relay_finish.go:171`、`internal/fixprguard/relay_section.go:146`）。
 -   **止まったときの `baseline` の渡し方（H-02）:** 確かめた基準値は、`internal/fixprguard` がエラーに添えて返す。今は `cmd/fixprguard` が識別子から基準値を取り出してエラーに添えている（`cmd/fixprguard/relay.go:25`）。変更後の識別子は基準値を持たないので、この方法は使えない。添える場所は 1 つの関数にまとめ、サブコマンドごとの付け忘れを防ぐ（3.3）。
 -   **記録を書く順（H-05）:** 基準値の記録を先に書き、`-begin` の記録を最後に書く。申し送りの候補案は逆の順だった。`-begin` の記録は、取り込んでいないプロンプトがあることの印でもある（`internal/fixprguard/relay_prompt.go:369`）。最後に書けば、2 つの記録を書く間に強制終了しても、取り込めないプロンプトが、取り込んでいないプロンプトとして数えられることはない。
--   **`record-changed` の診断:** 標準エラーの 1 行の診断には、当たった条件を表す決まった語を添える（4.2）。要件 AC-07 の「出力」は標準出力の JSON を指すと読み、そこには `stop` の種類だけを示す。診断の語は、ほかの停止と同じく、調べる人のためのものである。手順の案内は、この語によって変えない。
+-   **`record-changed` の診断:** 標準エラーの 1 行の診断には、当たった条件を表す決まった語を添える（4.2）。要件 AC-07 の「出力」は標準出力の JSON を指すと読み、そこには `stop` の種類だけを示す。診断の語は、ほかの停止と同じく、調べる人のためのものである。手順の案内は、この語によって変えない。この読み方は要件に明記がなく、人の回答もないので、本書のレビューで確かめてもらう。
 
 ### 1.3. 概念モデル
 
@@ -399,7 +399,7 @@ type RelayBaselineError struct {
 | 文書 | 直す場所 | 要件 |
 |---|---|---|
 | `.claude/commands/relayreview.md` | 「Inspecting the result」の、プロンプトのファイルを照合する相手。「Stops and finishing」に `record-changed` の項目を足し、`git-state-changed` の項目に、`baseline` がない場合の対処を足す。`--protocol` の番号 | AC-14、AC-17 |
-| `docs/dev/guides/fixprguard_guide.md` | 1 章の、状態のファイルを持たないという段落。5 章の「受け渡しのレビューのサブコマンド」と `relay-prompt`・`relay-take` の節。7.1 と 7.2.7。8 章の表の `record-changed`・`prompt-changed`・`git-state-changed`・`git-failed` の行。`record-changed` の行では、調べる対象に `.git` の指す先も挙げる。8.1 の、`baseline` を使う手順と、プロンプトごとの記録が消える時期。`--protocol` の番号 | AC-15、AC-17 |
+| `docs/dev/guides/fixprguard_guide.md` | 1 章の、状態のファイルを持たないという段落。5 章の「受け渡しのレビューのサブコマンド」と、`relay-prompt`・`relay-take` の節。`relay-changes` など、結果のフェーズのほかのサブコマンドの節のうち、確かめる順を述べた文。7.1 と 7.2.7。8 章の表の `record-changed`・`prompt-changed`・`git-state-changed`・`git-failed` の行。`record-changed` の行では、調べる対象に `.git` の指す先も挙げる。8.1 の、`baseline` を使う手順と、プロンプトごとの記録が消える時期。`--protocol` の番号 | AC-15、AC-17 |
 | `--protocol` を書いているほかのコマンドの定義（`fixpr.md`・`runpr.md`・`_lib/pr-review-request.md` など） | `fixprguard` の `--protocol` の番号 | AC-17 |
 | `docs/dev/conventions/dev_tools.md` | Rule 2 | AC-16 |
 | `CLAUDE.md` | 「Declare, don't infer」の、受け渡しのレビューの例外 | AC-18 |
@@ -566,7 +566,7 @@ flowchart TD
 ### 7.1. 単体テスト
 
 -   **識別子:** 作った識別子が 91 文字で、決まった文字だけからなり、読み戻せること。形の誤りは不正な入力になり、別の版は `token-stale` になること。変更前の形の 762 文字の識別子が `token-stale` になること。
--   **記録の確かめ:** AC-06 の条件ごとに `ErrRecordChanged` になること。要約値だけが違う入力と、要約値は合うが形が違う入力を分け、それぞれの確かめを単独で働かせる。
+-   **記録の確かめ:** AC-06 の条件ごとに `ErrRecordChanged` になること。要約値だけが違う入力と、要約値は合うが形が違う入力を分け、それぞれの確かめを単独で働かせる。上限を超えた記録は、上限の確かめがなくても、要約値か形の確かめで止まる。そのため、上限の確かめは、サブコマンドのテストで、標準エラーの語が `unreadable` であることから確かめる。
 -   **場所を決められないとき:** `.git` を壊すと、`GitStateError`（`config`）になり、基準値が添えられないこと。
 -   **型の固定:** `construction_test.go` の表で、値を作れる場所と読める場所を固定する。
 
@@ -582,7 +582,7 @@ flowchart TD
 
 ### 7.3. セキュリティのテスト
 
--   **場所の付け替え（H-03）:** 記録のコピーを含む別の git のディレクトリに `.git` を向けると、記録の確かめは通り、`git-state-changed`（`config`）で止まること。コピーを含まないディレクトリに向けると、`record-changed` で止まること。
+-   **場所の付け替え（H-03）:** 記録のコピーを含む別の git のディレクトリに `.git` を向けると、`git-state-changed`（`config`）で止まり、出力が `baseline` を持つこと。`baseline` があることで、場所を決められない停止と見分け、記録の確かめを通ったことを示す。コピーを含まないディレクトリに向けると、`record-changed` で止まること。
 -   **出力の漏れ:** `record-changed` の標準出力が `protocol` と `stop` だけを持ち、標準エラーに記録の中身とパスが出ないこと。
 
 ### 7.4. 直す既存のテスト
