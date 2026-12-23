@@ -429,6 +429,63 @@ func TestWriteLengthWarning(t *testing.T) {
 		}
 	})
 
+	// The first tier is covered above. The longer tiers check their own limit
+	// and target, with templates that reference none of the tier values.
+	const overrideMark = "mark-override-template"
+	const materialOnly = overrideMark + " {{.Title}} {{.ChannelName}} {{.Description}} {{.Transcript}}"
+	for i, tier := range lengthTiers[1:] {
+		for _, over := range []int{0, 1} {
+			t.Run(fmt.Sprintf("tier %d/over by %d with shorten off", i+2, over), func(t *testing.T) {
+				body := bodyOfLength(markGenBody, tier.maxBodyChars+over)
+				gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, body), Model: markOutModel}))
+				w := mustNew(t, gen, Options{})
+
+				a, err := w.Write(context.Background(), tierTranscript(tier))
+				if err != nil {
+					t.Fatalf("Write error = %v, want nil", err)
+				}
+				if over == 0 {
+					requireNoLengthWarning(t, a)
+					return
+				}
+				requireLengthWarning(t, a, tier.maxBodyChars)
+			})
+		}
+		t.Run(fmt.Sprintf("tier %d/material only overrides", i+2), func(t *testing.T) {
+			over := bodyOfLength(markGenBody, tier.maxBodyChars+1)
+			gen := newStepClient(t,
+				stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, over), Model: markOutModel}),
+				stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, over), Model: markShortenModel}),
+			)
+			w := mustNew(t, gen, Options{
+				SystemTemplatePath: writeOverrideFile(t, materialOnly),
+				UserTemplatePath:   writeOverrideFile(t, materialOnly),
+				Shorten:            ShortenOptions{Enabled: true},
+			})
+
+			a, err := w.Write(context.Background(), tierTranscript(tier))
+			if err != nil {
+				t.Fatalf("Write error = %v, want nil", err)
+			}
+			requireLengthWarning(t, a, tier.maxBodyChars)
+			if len(gen.Calls) != 2 {
+				t.Fatalf("generation client called %d times, want 2", len(gen.Calls))
+			}
+			generation := gen.Calls[0].Request
+			for side, prompt := range map[string]string{"system": generation.SystemPrompt, "user": generation.UserPrompt} {
+				if !strings.Contains(prompt, overrideMark) {
+					t.Errorf("%s prompt is not the override template", side)
+				}
+			}
+			shorten := gen.Calls[1].Request.SystemPrompt + gen.Calls[1].Request.UserPrompt
+			for _, want := range []string{strconv.Itoa(tier.targetBodyChars), strconv.Itoa(tier.maxBodyChars)} {
+				if !strings.Contains(shorten, want) {
+					t.Errorf("shorten prompt does not contain %q", want)
+				}
+			}
+		})
+	}
+
 	t.Run("failure after an over-limit body is still a failure", func(t *testing.T) {
 		gen := newStepClient(t,
 			stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
@@ -446,62 +503,6 @@ func TestWriteLengthWarning(t *testing.T) {
 			t.Errorf("Write article = %+v, want the zero value", a)
 		}
 	})
-}
-
-// TestWriteLengthWarningByTier checks that the final length check uses the
-// limit of the transcript's tier, also when the templates reference none of the
-// tier values.
-func TestWriteLengthWarningByTier(t *testing.T) {
-	const materialOnly = "{{.Title}} {{.ChannelName}} {{.Description}} {{.Transcript}}"
-	for i, tier := range lengthTiers {
-		for name, override := range map[string]bool{"default templates": false, "material only overrides": true} {
-			for _, over := range []int{0, 1} {
-				t.Run(fmt.Sprintf("tier %d/%s/over by %d", i+1, name, over), func(t *testing.T) {
-					body := bodyOfLength(markGenBody, tier.maxBodyChars+over)
-					gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, body), Model: markOutModel}))
-					opts := Options{}
-					if override {
-						opts.SystemTemplatePath = writeOverrideFile(t, materialOnly)
-						opts.UserTemplatePath = writeOverrideFile(t, materialOnly)
-					}
-					w := mustNew(t, gen, opts)
-
-					a, err := w.Write(context.Background(), tierTranscript(tier))
-					if err != nil {
-						t.Fatalf("Write error = %v, want nil", err)
-					}
-					if over == 0 {
-						requireNoLengthWarning(t, a)
-						return
-					}
-					requireLengthWarning(t, a, tier.maxBodyChars)
-				})
-			}
-		}
-		t.Run(fmt.Sprintf("tier %d/material only overrides still shorten", i+1), func(t *testing.T) {
-			gen := newStepClient(t,
-				stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, bodyOfLength(markGenBody, tier.maxBodyChars+1)), Model: markOutModel}),
-				stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, markShortBody), Model: markShortenModel}),
-			)
-			w := mustNew(t, gen, Options{
-				SystemTemplatePath: writeOverrideFile(t, materialOnly),
-				UserTemplatePath:   writeOverrideFile(t, materialOnly),
-				Shorten:            ShortenOptions{Enabled: true},
-			})
-
-			a, err := w.Write(context.Background(), tierTranscript(tier))
-			if err != nil {
-				t.Fatalf("Write error = %v, want nil", err)
-			}
-			requireNoLengthWarning(t, a)
-			if len(gen.Calls) != 2 {
-				t.Fatalf("generation client called %d times, want 2", len(gen.Calls))
-			}
-			if prompt := gen.Calls[1].Request.UserPrompt; !strings.Contains(prompt, strconv.Itoa(tier.targetBodyChars)) {
-				t.Errorf("shorten prompt = %q, want the target %d", prompt, tier.targetBodyChars)
-			}
-		})
-	}
 }
 
 func TestWriteReviewApplies(t *testing.T) {

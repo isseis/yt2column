@@ -567,11 +567,9 @@ func TestResumeFinalLengthCheck(t *testing.T) {
 		}
 		requireNoLengthWarning(t, a)
 	})
-}
 
-// TestResumeFinalLengthCheckByTier checks that a run resumed after any stage
-// checks the reused body against the limit of its transcript's tier.
-func TestResumeFinalLengthCheckByTier(t *testing.T) {
+	// The first tier is covered above; the longer tiers check their own limit
+	// after each stage a run can resume from.
 	stages := []struct {
 		resume Stage
 		chain  func(body string) ArtifactChain
@@ -592,10 +590,10 @@ func TestResumeFinalLengthCheckByTier(t *testing.T) {
 			return chain
 		}},
 	}
-	for i, tier := range lengthTiers {
+	for i, tier := range lengthTiers[1:] {
 		for _, stage := range stages {
 			for _, over := range []int{0, 1} {
-				t.Run(fmt.Sprintf("tier %d/after %v/over by %d", i+1, stage.resume, over), func(t *testing.T) {
+				t.Run(fmt.Sprintf("tier %d/after %v/over by %d", i+2, stage.resume, over), func(t *testing.T) {
 					body := bodyOfLength(markGenBody, tier.maxBodyChars+over)
 					store := &fakeArtifactStore{loadResult: stage.chain(body)}
 					// Shorten is off, so no run here calls an LLM.
