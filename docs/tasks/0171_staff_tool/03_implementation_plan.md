@@ -414,6 +414,7 @@
 -   **変えるファイル:** `internal/chief/staff.go`・`staff_test.go`、`staff_text.go`・`staff_text_test.go`
 -   [ ] `ReleaseStaff` を、今の `StaffRelease` の隣に、設計 6.5 の順に作る。
 -   [ ] AC-19 の拒否の各場合で記録のファイルが 1 つも変わらないこと、会話を確かめる案内が書き込みの前に出ること、途中の失敗の後にもう一度の実行で解けることを確かめる。
+-   [ ] 依頼の終わりを待つ記録がある状態で解くと、その記録のセッションと打った入力が、依頼の終わりの記録に写ることを確かめる。
 -   [ ] エージェントのいる pane から呼ばれたときに、staff 稼働中があっても拒み、記録を変えず、`gh` と `git fetch` を呼ばないことを確かめる。
 -   **完了の条件:** 今の `TestStaffRelease`・`TestStaffReleaseEdges`・`TestStaffReleaseRecordedPaneInAnotherWorktree` の場合についても、ステップ 5-7 と同じ一覧がある。
 
@@ -450,6 +451,7 @@
 -   **変えるファイル:** `cmd/chief/staff.go`・`main.go`・`main_test.go`・`docs_test.go`、`internal/chief/staff.go`・`staff_ancestry.go`・`staff_send.go`・`staff_records.go`・`staff_text.go`・`routing.go`・`output.go` と各テスト、`staff_next_test.go`・`staff_integration_test.go`・`staff_doc_test.go`・`staff_world_test.go`・`construction_test.go`、`.claude/commands/_context.md`・`staff.md`、`.claude/settings.json`、`internal/devguard/skills_docs_test.go`、`docs/dev/chief_architecture.md`
 -   [ ] `chief staff` の引数の解釈と終了コードを設計 3.1・4.3 のとおりに作り、`signalrun` の外に出す。入口は、ツール自身のプロセス ID を `Env` に入れる（ステップ 5-4 の項目）。
     -   引数の誤りでは何も読まないこと、端末でないときは `runpr` も `release` も Herdr を読まず状態のディレクトリも作らないこと、終了コードの 5 つの値を確かめる。
+    -   使い方の誤りとツールの失敗の説明も `staff_text.go` に置き、`cmd/chief` はその関数から受け取る（設計 3.9）。`TestStaffUsageErrors` と `TestStaffExitCodes` で、標準エラー出力の説明がその文と一致することを確かめる。
     -   PR の番号の境界は、今の `TestRunUsageErrors` の `staff-start` の行と `TestRunStaffSubcommands` の 9 桁の番号の受け付けから、`TestStaffUsageErrors` に移す。
     -   `TestRunStaffSubcommands` は消す。確かめられない呼び出し元を拒んで `3` で終わる場合は、`TestStaffExitCodes` に移す。端末でないことによる拒否も `3` なので、偽の端末を渡し、拒んだ種類も確かめる。
 -   [ ] `chief_architecture.md` に `chief staff` の終了コードの表を置き、`TestArchitectureValuesMatchTool` でコードの値と比べる。ほかのサブコマンドの表は 4 つの値のまま変えない。
@@ -654,7 +656,7 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 | PR-8 と PR-9 の間に、残った `staff-pane.json` の pane で別のエージェントが動く | chief が、プロセスの不一致としてその workspace に送らない。誤って送ることはない | 入れ替えの手順に、その場合は `staff-pane.json` を人が消してよいことを書く（ステップ 5-12）。PR-9 でなくなる |
 | PR-8 か PR-9 の前に、`main` でプロトコル番号が上がる | マージの確かめで止まる | `mergepr_guide.md` の 7 章のとおり `origin/main` を取り込み、番号を合わせ直す |
 | PR-9 の実地の確かめで staff に不具合が見つかる | PR-9 を staff で進められない | `chief staff release` で解き、PR-9 は `/runpr` を直接使って進める。直す変更は、計画の外の単独の PR として PR-10 より前に出す。送信、シグナル、記録に触れる直しは、`standard+high-review` に当たるものとして、PR を開く前に高いモデルのレビュー（`/weakreview`）を通す。確かめ直しはステップ 6-2 のとおりである |
-| 上の不具合の直しと確かめ直しで、日程が延びる | PR-10 とタスクの完了が遅れる。PR-9 までの PR は遅れない | 待つことは 1.3 で受け入れている。待つ長さは、確かめ直しに使う PR がいつ現れるかで決まり、前もって見積もれない。そのため、日数の余裕は置かず、PR-10 の時期を固定しない |
+| 上の不具合の直しと確かめ直しで、日程が延びる | M4 の終わり、PR-10、タスクの完了が遅れる。その間、利用ガイドには、答え方、止まった理由ごとの対処、残った古い記録の対処がまだない。PR-9 までの PR は遅れない | 止まった理由ごとの対処と残った古い記録の対処は、ガイドがなくても staff の画面に出る（ステップ 4-1・5-11）。待つことを受け入れるかは、1.3 の「計画の中で決めたこと」の 1 つとして、本書の PR のレビューで確かめる。待つ長さは、確かめ直しに使う PR がいつ現れるかで決まり、前もって見積もれない。そのため、日数の余裕は置かず、PR-10 の時期を固定しない |
 | 切り替えを取り消す | 新しい版の記録が残り、古い `/staff` が起動しない | 設計 8 章の「入れ替えの手順」のとおり、PR-8 を 1 つのコミットとして取り消す。PR-9 が入っていれば先に取り消す。取り消す PR でも、プロトコル番号は前の値に戻さず、文書が渡す番号とともに `main` の値 + 1 にする（番号は下げられず、`mergepr` がマージの前に確かめる） |
 
 ## 6. 実装チェックリスト (Implementation Checklist)
@@ -693,7 +695,7 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 | AC-14・AC-15 | 5-2・5-3・5-7・5-9 | `test`: `staff_work_test.go::TestStaffRecordFate`、`staff_test.go::TestRunStaffKeepsRecordsItCannotRelease`、`TestRunStaffStoppedBeforeActive`、`staff_signal_pty_test.go::TestStaffSignals`、`staff_integration_test.go::TestStaffIntegrationInterruptThenRelease` |
 | AC-16 | 5-2・5-5・5-6・5-7 | `test`: `send_test.go::TestSendHaltsBetweenInputs`、`staff_test.go::TestRunStaffInterruptedDuringSend`、`staff_relay_test.go::TestStaffRelayInterruptedDuringKey` |
 | AC-16a | 4-3・5-3・5-5・5-7・5-9 | `test`: `staff_view_input_test.go::TestStaffInput`、`staff_signal_pty_test.go::TestStaffSuspend`、`staff_test.go::TestRunStaffSuspended`、`staff_integration_test.go::TestStaffIntegrationSuspendDuringSend` |
-| AC-17・AC-18 | 5-8 | `test`: `staff_test.go::TestReleaseStaff` |
+| AC-17・AC-18 | 5-8 | `test`: `staff_test.go::TestReleaseStaff`（待ちの記録のセッションと入力が、終わりの記録に写ることを含む） |
 | AC-19 | 5-8 | `test`: `staff_test.go::TestReleaseStaffRefusals` |
 | AC-20 | 5-8 | `test`: `staff_test.go::TestReleaseStaffShowsUnknownSessionFirst` |
 | AC-21 | 3-2・5-6 | `test`: 今の `relay_test.go::TestNoCheckValueForUnrelayable`、`staff_relay_test.go::TestStaffRelaySendsChosenOption` |
@@ -719,7 +721,7 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 | AC-43 | 3-1・5-7 | `test`: `staff_test.go::TestRunStaffOutputsCarryNoWorkerText`（今の `TestStaffOutputsCarryNoWorkerText` を写す）。`static`: `construction_test.go::TestAboveTextIsReadOnlyByTheView` |
 | AC-44 | 4-2 | `test`: `staff_view_test.go::TestStaffViewWidths` |
 | AC-45 | 4-3・5-3 | `test`: `staff_view_input_test.go::TestStaffViewFinish`、`staff_signal_pty_test.go::TestStaffSignals`（終わった後の出力） |
-| AC-46 | 4-1・5-10 | `test`: `staff_text_test.go::TestStaffTextCoversEveryKind`。`static`: `staff_text_test.go::TestJapaneseLiteralsLiveInStaffText`（`internal/chief` の staff のファイルと `cmd/chief/staff.go` を調べる） |
+| AC-46 | 4-1・5-10 | `test`: `staff_text_test.go::TestStaffTextCoversEveryKind`。使い方の誤りとツールの失敗の文は `cmd/chief/main_test.go::TestStaffUsageErrors`・`TestStaffExitCodes`。`static`: `staff_text_test.go::TestJapaneseLiteralsLiveInStaffText`（`internal/chief` の staff のファイルと `cmd/chief/staff.go` を調べる） |
 | AC-47・AC-48 | 4-5・5-9・5-12 | `test`: `network_test.go::TestStaffRunsOnlyReadsInTheRightPlaces`、`TestRecorderPassesOnlyTheFixedCIRead`。`manual`: `CLAUDE.md` の承認の文 |
 | AC-49 | 5-12 | `manual`: `CLAUDE.md` と `AGENTS.md` の文を PR のレビューで読む |
 | AC-50 | 5-6 | `test`: `herdr_test.go::TestStaffPaneWriterRefuses`、`construction_test.go::TestGuardedTypesAreBuiltOnlyByTheirConstructors` |
