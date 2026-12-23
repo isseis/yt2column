@@ -1050,6 +1050,9 @@ func lengthTierRows(t *testing.T, expr ast.Expr) [][]int64 {
 		}
 		for _, guide := range compositeElts(t, fields["sections"]) {
 			g := keyedFields(t, guide)
+			if len(g) != 3 {
+				t.Fatalf("lengthTiers row %d has a section guide with %d fields, want 3: the README table may miss one", i+1, len(g))
+			}
 			for _, name := range []string{"count", "minChars", "maxChars"} {
 				row = append(row, intLiteral(t, g[name]))
 			}
