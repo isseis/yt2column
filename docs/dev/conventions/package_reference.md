@@ -114,6 +114,7 @@ add a kind here or to widen one of these definitions.
 | `internal/signalrun` | `Run` calls a program's main function under a context that the first subscribed signal cancels; a second signal terminates the process. |
 | `internal/strictjson` | Extracts values from JSON documents that passed strict checks: `ParseArray`, `Object.CollectOnly`, `Object.CollectExactCase`, `Object.Has`, `Value.AsBool`, `Value.IsNull`, `Value.AsNonNegativeInt64`. The rejected inputs: [0003 design §3.5](../../tasks/0003_deepseek_llm_client/02_architecture.md). Shared by `internal/ytdlpsource`, `internal/llm/deepseek`, `internal/llm/claude`, `internal/llm/openai`, `internal/writer`, `internal/artifact`, `internal/extjob`, `internal/fixprguard`, `internal/coveragecompare`, `internal/chief`, `internal/numreserve`, `internal/ciskip`, `internal/ghci`, `internal/mergepr`, `internal/fixprroute`, and `internal/decide` |
 | `internal/tasknaming` | The name forms of task branches, task directories, and ADR files, and the four-digit number they carry: `Number` (`String`, `Int`), `ParseNumber`, `ParseBranch`, `ParseTaskDir`, `BranchMatchesTaskDir`, `ParseADRFile`; `ErrInvalid`. Shared by `internal/chief`, `internal/numreserve`, `internal/fixprroute`, `internal/decide`, and the ADR guard test. |
+| `internal/terminal` | Reads and changes the settings of the terminal a tool was started in, on macOS and Linux (amd64 and arm64): `Open`, `Terminal` (`EnterKeyMode`, `ReadKeys`, `Restore`, `ReadSize`, `ForegroundGroup`), `Size`, `ErrNotTerminal`, `ErrUnsupported`. Design: [0171 design](../../tasks/0171_staff_tool/02_architecture.md) section 3.3. |
 
 ## Development Tools
 
@@ -163,6 +164,7 @@ add a kind here or to widen one of these definitions.
 | `internal/pricing/testutil` | Formats a stage's estimated cost as one log line: `CostSummary`. |
 | `internal/publisher/testutil` | Test double `FakePublisher` for the publisher and the pipeline. |
 | `internal/sentineltestutil` | Counts the exported sentinel errors a package declares in its Go source, so the guard tests of several packages count them one way: `ExportedErrNames`. |
+| `internal/terminal/testutil` | Pseudo-terminals for tests on macOS and Linux (amd64 and arm64): `OpenPTY`, `PTY`, `WaitFor`, and a process that stands in for a shell and moves a program between the foreground and the background (`RunChild`, `PTY.StartShell`, `Shell`, `Event`, `EventKind`). |
 | `internal/snapshottest` | Test-only. Builds an expensive directory state once per test process and copies it into each test's own directory, so tests do not rebuild it: `Store`, `Kind`, `Load`, `Snapshot.CopyTo`, `Snapshot.Value`. |
 | `internal/transcript/testutil` | Test fixtures the other packages share: `FakeTranscriptSource` and fake `yt-dlp` scripts. |
 | `internal/udstest` | Short directories and listeners for tests that use Unix domain sockets: `Dir`, `Listen`. |
