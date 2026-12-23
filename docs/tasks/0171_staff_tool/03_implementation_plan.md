@@ -79,7 +79,7 @@
 
 | 場所 | 内容 | 本書での扱い |
 |---|---|---|
-| `internal/chief/staff_doc_test.go` | 止まった理由の一覧（`staffStopNames`）を `chief_architecture.md` と `staff.md` の表と比べる | 止まった理由 2 つは PR-7 で、2 つの表と一緒に足す（ステップ 5-7） |
+| `internal/chief/staff_doc_test.go` | 止まった理由の一覧（`staffStopNames`）を `chief_architecture.md` と `staff.md` の表と比べる | 止まった理由 2 つは PR-7 で、テストが比べる 3 つの表（`chief_architecture.md` の 5.4.37 と 6.4.3、`staff.md`）と一緒に足す（ステップ 5-7） |
 | `internal/chief/herdr_test.go` `TestStaffPaneWriterRefuses` | staff の書き手の関数が `Prompt` だけであること | キーを送る関数を足す PR-6 で直す（ステップ 5-6） |
 | `internal/chief/routing.go:209-210` | 表に知らない行があると、表の全体を拒む | `staff` の行と読み取りを PR-8 で一緒に消す（ステップ 5-10） |
 | `internal/chief/staff_records.go:981` | `privatefile.Replace` のただ 1 つの呼び出し元。書くのは古い `staff-start` と `staff-release` だけ（`staff.go:512`・`:2125`） | PR-9 で関数ごと消す（ステップ 5-13） |
@@ -453,8 +453,9 @@
     -   PR の番号の境界は、今の `TestRunUsageErrors` の `staff-start` の行と `TestRunStaffSubcommands` の 9 桁の番号の受け付けから、`TestStaffUsageErrors` に移す。
     -   `TestRunStaffSubcommands` は消す。確かめられない呼び出し元を拒んで `3` で終わる場合は、`TestStaffExitCodes` に移す。端末でないことによる拒否も `3` なので、偽の端末を渡し、拒んだ種類も確かめる。
 -   [ ] `chief_architecture.md` に `chief staff` の終了コードの表を置き、`TestArchitectureValuesMatchTool` でコードの値と比べる。ほかのサブコマンドの表は 4 つの値のまま変えない。
--   [ ] `staff-start`・`staff-next`・`staff-release`、それらの出力の型、`pollCaller`、`resumableStaffWait`、今の 3 つの確かめと `staffCaller` の使わなくなる項目を消す。消した名前は `TestRunUsageErrors` の行で拒否を確かめる。
+-   [ ] `staff-start`・`staff-next`・`staff-release`、それらの出力の型、`pollCaller`、呼び出しをまたいで待ちを続ける処理、今の 3 つの確かめと `staffCaller` の使わなくなる項目を消す。消した名前は `TestRunUsageErrors` の行で拒否を確かめる。`resumableStaffWait` は残す。解く操作の `closeUnfinishedAssignments` が、終わりのない依頼のセッションと打った入力を待ちの記録から写すのに使うためである（`internal/chief/staff.go:2162`）。
 -   [ ] 古い形だけを確かめるテストを消す。対象は、ステップ 5-4・5-7・5-8・5-9 の一覧で、写した先か、なくなる理由があるものである。`staff_doc_test.go` の `TestStaffNextOutputNamesDocumented` は消し、止まった理由の一覧と文書の比較は `TestStaffRecordNamesDocumented` に残す。
+-   [ ] ステップ 4-1 で足した `TestJapaneseLiteralsLiveInStaffText` の対象に `cmd/chief/staff.go` を足し、このファイルに日本語の文字列を置くと失敗することを確かめる。
 -   [ ] `staff.md` を消し、これを読むテスト（`TestStaffDefinitionNamesToolValues`・`TestStaffDefinitionInvocations`）を消す。止まった理由のすべてに対処があることは、ステップ 4-1 の固定文のテストが引き継ぐ。`TestDocumentedInvocationsParse` の staff の分岐も消す。
 -   [ ] 送り先の表の `staff` の行と、この行だけに関わる説明を消し、`routing.go` の `StaffRoute`、`guardedTypes` の項目、`TestRoutingStaffRow` を消す。`TestRoutingChiefRowsUnchanged` は残し、ほかの行の期待値を変えない。
 -   [ ] `.claude/settings.json` を AC-13 のとおりに直す。`docs_test.go` の設定のテストを、`ask` に `chief` の staff の規則がないことと、`deny` が、`chief staff` となくなる 3 つのサブコマンドの計 4 つに、引数がある場合もない場合も当たることを確かめる形に直す。
