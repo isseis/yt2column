@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：受け渡しの識別子を、16 進の 91 文字から、base64url と 128 ビットの要約値による 38 文字に変えた。引数の要約値と照合する読み方に、要約値の長さの条件を加えた |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 概要 (Overview)
 
@@ -182,3 +182,4 @@
 
 - 2026-12-23 承認（isseis、#1474）
 - 2026-12-23 draft への戻し：受け渡しの識別子を、16 進の 91 文字から、base64url と 128 ビットの要約値による 38 文字に変えた。引数の要約値と照合する読み方に、要約値の長さの条件を加えた（#1479）
+- 2026-12-23 承認（isseis、#1479）

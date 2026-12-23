@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -651,3 +651,7 @@ flowchart TD
 | H-03 | 候補案のとおり、2 つの失敗を別のエラーにした（4.1）。`.git` が別のディレクトリを指すときは、記録のコピーがあれば続く比べで、なければ `record-changed` で止まる（5.2、7.3） |
 | H-04 | 識別子の上限は変えない。記録の上限は 1024 バイトとした（3.1、3.2.3） |
 | H-05 | 候補案と逆に、`-begin` の記録を最後に書く。失敗したときに消すものを決めた（1.2、3.5） |
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1479）
