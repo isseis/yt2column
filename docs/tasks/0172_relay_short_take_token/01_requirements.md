@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-23 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -172,3 +172,7 @@
 | 基準値 | プロンプトを作ったときの git の状態の要約値などの組。止まったときの出力の `baseline`（`rb4` で始まる値） |
 | 基準値の記録 | このタスクで加える。`relay-prompt` が git のディレクトリに書き、結果のフェーズが要約値を確かめてから読むファイル |
 | 記録のファイル | 今ある `-begin`・`-stop` の記録。監視の対象のファイルごとの状態を書いた、利用者が照合に使うファイルで、ツールは判定に使わない。基準値の記録とは別のものである |
+
+## 変更履歴
+
+- 2026-12-23 承認（isseis、#1474）
