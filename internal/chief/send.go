@@ -272,8 +272,10 @@ const (
 )
 
 // sendRecorder writes the records of one send: chief's send record and
-// stop, or staff's assignment record. The send path calls it and writes no
-// record itself.
+// stop, or staff's assignment record. The send path and the relay call it and
+// write no record themselves. For a relay, the "input" is its one key: fail
+// runs when the key may have reached the pane, end when the agent left the
+// question, and typed is never called.
 type sendRecorder interface {
 	// begin runs after the check before the first input passed and before
 	// that input; an error sends nothing.

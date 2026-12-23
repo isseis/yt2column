@@ -37,8 +37,8 @@ func TestAboveText(t *testing.T) {
 	}{
 		{"claude-merge-question.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  詳細: /tmp/runpr.Ab12Cd/merge-1.md", "どうしますか（第 1 回。要約と詳細ファイルを確認のうえ）\n"},
 		{"claude-question-single.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Cherry' (A small red fruit). Do not run any other tool and do not write files.", "1. Apple"},
-		{"claude-question-tabs-review.ansi", claude, "", "", "Review your answers"},
-		{"claude-permission-warning.ansi", claude, "", "     Remote Login stat…", "Do you want to proceed?"},
+		{"claude-question-tabs-review.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Tea' (Hot), 'Juice' (Cold), 'Water' (Plain). No other tools.", "Review your answers"},
+		{"claude-permission-warning.ansi", claude, "⏺\u00a0User answered Claude's questions:", "     Remote Login stat…", "Do you want to proceed?"},
 		{"opencode-merge-question.ansi", openCode, "  ┃", "     → Asked 1 question", "Questions"},
 		{"opencode-question-single.ansi", openCode, "  ┃", "     → Asked 1 question", "Questions"},
 		{"opencode-question-tabs-review.ansi", openCode, "  ┃", "     → Asked 2 questions", "Fruit: Banana"},
@@ -50,10 +50,10 @@ func TestAboveText(t *testing.T) {
 			if state != abovePresent || len(rows) == 0 {
 				t.Fatalf("state = %v with %d rows, want present", state, len(rows))
 			}
-			if c.first != "" && rows[0] != c.first {
+			if rows[0] != c.first {
 				t.Errorf("first row = %q, want %q", rows[0], c.first)
 			}
-			if c.last != "" && rows[len(rows)-1] != c.last {
+			if rows[len(rows)-1] != c.last {
 				t.Errorf("last row = %q, want %q", rows[len(rows)-1], c.last)
 			}
 			if joined := strings.Join(rows, "\n") + "\n"; strings.Contains(joined, c.inside) {

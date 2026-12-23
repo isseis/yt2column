@@ -165,9 +165,9 @@ const (
 )
 
 // relayResult is an outcome and its reason. failure also holds the pane's
-// state and screen that chief shows. It is nil only for relayLeft with the
-// end record written; a failure with relayLeft means the key was sent but the
-// record could not be written.
+// state and screen that chief shows. In a result relayQuestion returns, it is
+// nil only for relayLeft with the end record written; a failure with
+// relayLeft means the key was sent but the record could not be written.
 type relayResult struct {
 	outcome relayOutcome
 	failure *checkFailure
@@ -216,6 +216,11 @@ func relayOption(a Agent, q Question, number int) (option Option, found bool, fa
 // question took this answer.
 func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, check CheckValue, option int, rec sendRecorder, w relayKeyWriter) relayResult {
 	a, q := target.agent, target.question
+	// The judgment below is of target's question, so it must be the one the
+	// check value was made from.
+	if checkValue(a, q) != check {
+		return notRelayed(relayMismatch, a, NotSentCheckMismatch, "the pane changed after its question was matched")
+	}
 	if _, _, failure := relayOption(a, q, option); failure != nil {
 		return relayResult{outcome: relayRefused, failure: failure}
 	}

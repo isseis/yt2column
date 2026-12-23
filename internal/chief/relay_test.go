@@ -690,8 +690,8 @@ func TestRelayFailureWritesStopBeforeEnd(t *testing.T) {
 // recordingRecorder is a sendRecorder that keeps the names of its calls and
 // returns the errors it was given.
 type recordingRecorder struct {
-	calls            []string
-	beginErr, endErr error
+	calls                      []string
+	beginErr, abortErr, endErr error
 }
 
 func (r *recordingRecorder) begin(context.Context) error {
@@ -701,7 +701,7 @@ func (r *recordingRecorder) begin(context.Context) error {
 
 func (r *recordingRecorder) abort(context.Context, NotSentReason, string) error {
 	r.calls = append(r.calls, "abort")
-	return nil
+	return r.abortErr
 }
 
 func (r *recordingRecorder) typed(context.Context, SentStep, string) error {
@@ -742,9 +742,13 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 		reason  NotSentReason
 		calls   []string
 		keys    int
+		detail  string // a part of the failure's detail
+		// stale gives the target another question than the check value's.
+		stale bool
 	}{
-		"changed question": {option: 1, check: "other", outcome: relayMismatch, reason: NotSentCheckMismatch},
-		"no such option":   {option: 9, outcome: relayRefused, reason: NotSentBadOption},
+		"changed question":           {option: 1, check: "other", outcome: relayMismatch, reason: NotSentCheckMismatch},
+		"target of another question": {option: 1, stale: true, outcome: relayMismatch, reason: NotSentCheckMismatch},
+		"no such option":             {option: 9, outcome: relayRefused, reason: NotSentBadOption},
 		"begin fails": {
 			option: 1, rec: recordingRecorder{beginErr: errors.New("full")},
 			outcome: relayRefused, reason: NotSentUnreadable, calls: []string{"begin"},
@@ -752,6 +756,10 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 		"writer refuses": {
 			option: 1, writer: sent(errWriteRefused),
 			outcome: relayRefused, reason: NotSentUnreadable, calls: []string{"begin", "abort"},
+		},
+		"writer refuses, abort not written": {
+			option: 1, writer: sent(errWriteRefused), rec: recordingRecorder{abortErr: errors.New("the disk is full")},
+			outcome: relayRefused, reason: NotSentUnreadable, calls: []string{"begin", "abort"}, detail: "the disk is full",
 		},
 		"writer fails": {
 			option: 1, writer: sent(errors.New("herdr failed")),
@@ -787,6 +795,9 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 			if check == "" {
 				check = checkValue(now, *q)
 			}
+			if c.stale {
+				target.question.Text += " (earlier)"
+			}
 			var writer relayKeyWriter = c.writer
 			if c.writer == nil {
 				w, err := NewPaneWriter(deps.Cmds, PaneID{id: worldChiefPane}, "wc")
@@ -805,6 +816,9 @@ func TestRelayQuestionOutcomes(t *testing.T) {
 				t.Errorf("failure = %+v, want none", got.failure)
 			case c.reason != NotSentUnknown && (got.failure == nil || got.failure.reason != c.reason):
 				t.Errorf("failure = %+v, want reason %v", got.failure, c.reason)
+			}
+			if c.detail != "" && (got.failure == nil || !strings.Contains(got.failure.detail, c.detail)) {
+				t.Errorf("failure = %+v, want a detail with %q", got.failure, c.detail)
 			}
 			if !slices.Equal(rec.calls, c.calls) {
 				t.Errorf("recorder calls = %v, want %v", rec.calls, c.calls)
@@ -841,5 +855,41 @@ func TestRelayEndUnwritten(t *testing.T) {
 	}
 	if stop, err := recs.Stopped(); err != nil || stop == nil {
 		t.Errorf("stop = %+v, %v; want one", stop, err)
+	}
+}
+
+// TestRelayReadsOnlyPanesAtTheWorktreeRoot checks the pane guard: a question
+// is matched only in a pane of a known agent at the worktree's root, and no
+// other pane is read.
+func TestRelayReadsOnlyPanesAtTheWorktreeRoot(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	p := sw.questionPane("claude", "claude-question-single.ansi")
+	deps := sw.finish()
+	check := sw.checkOf(p)
+	listed, err := parseAgentGet(agentGetOutput(p.fakeAgent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	find := func(a Agent) bool {
+		sc := sendContext{deps: deps, herdr: NewHerdr(deps.Cmds), ws: TaskWorkspace{Worktree: p.Dir, Agents: []Agent{a}}}
+		_, found, readFailed := sc.findRelayTarget(context.Background(), check)
+		if readFailed {
+			t.Error("a read failed")
+		}
+		return found
+	}
+	if !find(listed) {
+		t.Fatal("the pane at the root was not matched")
+	}
+	reads := len(sw.rec.recorded())
+	below, unknown := listed, listed
+	below.Dir += "/sub"
+	unknown.Kind = paneinput.AgentUnknown
+	if find(below) || find(unknown) {
+		t.Error("a guarded pane was matched")
+	}
+	if got := len(sw.rec.recorded()); got != reads {
+		t.Errorf("a guarded pane was read: %d calls after %d", got, reads)
 	}
 }
