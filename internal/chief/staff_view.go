@@ -109,8 +109,11 @@ type staffEnding struct {
 // method except finish returns without waiting.
 type staffFrontend interface {
 	progress(p staffProgressState)
-	// ask replaces the question shown. For a question with the same number
-	// it keeps the input typed so far.
+	// ask replaces the question shown. It keeps the input typed so far only
+	// when the number, the pane, the question, its options, and the notice
+	// are unchanged. A question shown again after an answer has a new
+	// number: an answer settles the question it was typed for, and no more
+	// input is taken for it.
 	ask(q staffQuestion)
 	// withdraw removes the question and discards the input typed so far.
 	withdraw()
@@ -161,6 +164,10 @@ const (
 	secondsPerHour   = secondsPerMinute * minutesPerHour
 )
 
+// aboveMinLines is the room kept for the text above an answerable question:
+// at least one line saying what is not shown.
+const aboveMinLines = 1
+
 // The sizes used when the terminal's size cannot be read, and the narrowest
 // width a question can be answered at.
 const (
@@ -202,20 +209,18 @@ func buildStaffFrame(s staffScreenState, size terminal.Size, sizeRead bool, now 
 	var q questionLines
 	if s.question != nil {
 		q = buildQuestion(s, cols, readable)
-		if q.answerable {
-			// One more line says how much of the text above was left out.
-			need := len(q.lines)
-			if aboveState, lines := s.question.above.displayRows(); aboveState == abovePresent && len(lines) > 0 {
-				need++
-			}
-			if need > rows || cols < minQuestionColumn {
-				q = tooSmallQuestion(s.question, cols)
-			}
+		// One more line is for the text above, or what was left out of it.
+		if q.answerable && (len(q.lines)+aboveMinLines > rows || cols < minQuestionColumn) {
+			q = tooSmallQuestion(s.question, cols)
 		}
 	}
 
 	rest := max(rows-len(q.lines), 0)
-	list = fitList(list, active, rest, cols)
+	reserved := 0
+	if s.question != nil && q.answerable {
+		reserved = aboveMinLines
+	}
+	list = fitList(list, active, rest-reserved, cols)
 	rest = max(rest-len(list), 0)
 	var above []string
 	if s.question != nil && q.answerable {
@@ -264,7 +269,7 @@ func rowLine(number int, r staffRow, current bool, nameWidth, cols int, now time
 	name := fmt.Sprintf("%d. ", number) + padText(r.name, nameWidth)
 	var dest, round, elapsed string
 	if !current && r.agent != "" {
-		dest = fmt.Sprintf(staffTextAgentModel, Sanitize(r.agent), Sanitize(r.model))
+		dest = fmt.Sprintf(staffTextAgentModel, oneLine(r.agent), oneLine(r.model))
 	}
 	switch {
 	case r.limit > 0 && r.rounds > 0:
@@ -306,7 +311,7 @@ func joinParts(parts []string) string {
 func rowDetail(r staffRow) string {
 	var parts []string
 	if r.agent != "" {
-		parts = append(parts, fmt.Sprintf(staffTextDestination, Sanitize(r.agent), Sanitize(r.model)))
+		parts = append(parts, fmt.Sprintf(staffTextDestination, oneLine(r.agent), oneLine(r.model)))
 	}
 	if t := staffPhaseText(r.phase); t != "" {
 		parts = append(parts, staffTextPhase+t)
@@ -348,18 +353,25 @@ type questionLines struct {
 	chosen     int
 }
 
-// buildQuestion builds the block of s.question.
-func buildQuestion(s staffScreenState, cols int, sizeRead bool) questionLines {
-	q := s.question
-	pane := q.pane.String()
+// questionHeadLines builds the lines every question block starts with: whose
+// question it is, how many others wait, and why it is shown again.
+func questionHeadLines(q *staffQuestion, cols int) []string {
 	lines := []string{""}
-	lines = append(lines, wrapText(fmt.Sprintf(staffTextQuestionFrom, pane, staffAgentText(q.agent)), cols)...)
+	lines = append(lines, wrapText(fmt.Sprintf(staffTextQuestionFrom, q.pane.String(), staffAgentText(q.agent)), cols)...)
 	if q.remaining > 0 {
 		lines = append(lines, wrapText(fmt.Sprintf(staffTextRemaining, q.remaining), cols)...)
 	}
 	if t := staffNoticeText(q.notice); t != "" {
 		lines = append(lines, wrapText(t, cols)...)
 	}
+	return lines
+}
+
+// buildQuestion builds the block of s.question.
+func buildQuestion(s staffScreenState, cols int, sizeRead bool) questionLines {
+	q := s.question
+	pane := q.pane.String()
+	lines := questionHeadLines(q, cols)
 	if !q.relayable {
 		lines = append(lines, wrapText(fmt.Sprintf(staffTextAnswerThere, pane, relayBlockText(q.blocked)), cols)...)
 		return questionLines{lines: lines}
@@ -375,6 +387,9 @@ func buildQuestion(s staffScreenState, cols int, sizeRead bool) questionLines {
 		if o.Description != "" {
 			lines = append(lines, markedLines(staffTextMarkQuestion, strings.Repeat(" ", len(label)), o.Description, cols)...)
 		}
+		if !o.Relayable {
+			lines = append(lines, wrapText(staffTextNotRelayable, cols)...)
+		}
 	}
 	lines = append(lines, wrapText(staffTextNumberRule, cols)...)
 	lines = append(lines, wrapText(fmt.Sprintf(staffTextFreeAnswer, pane), cols)...)
@@ -386,23 +401,25 @@ func buildQuestion(s staffScreenState, cols int, sizeRead bool) questionLines {
 	}
 	entry := Sanitize(string(s.entry))
 	lines = append(lines, cutText(staffTextPrompt+CapHead(entry, maxShownEntry).Text, cols))
-	// The room for the chosen label is kept whether or not one is chosen, so
-	// typing never makes a question that fit stop fitting.
-	room := 1
+	// The room for the chosen label or the refusal is kept whether or not one
+	// is shown, so typing never makes a question that fit stop fitting.
+	notOption := wrapText(staffTextNotOption, cols)
+	room := len(notOption)
+	option := entryOption(s.entry, q)
 	var chosen []string
 	for _, o := range q.question.Options {
 		if !o.Relayable {
 			continue
 		}
-		label := wrapText(fmt.Sprintf(staffTextChosen, o.Number, Sanitize(o.Label)), cols)
+		label := markedLines(staffTextMarkQuestion, fmt.Sprintf(staffTextChosenLead, o.Number), o.Label, cols)
+		label = append(label, wrapText(staffTextSendHint, cols)...)
 		room = max(room, len(label))
-		if string(s.entry) == fmt.Sprint(o.Number) {
+		if o.Number == option {
 			chosen, out.chosen = label, o.Number
 		}
 	}
 	if len(chosen) == 0 && len(s.entry) > 0 {
-		chosen = wrapText(staffTextNotOption, cols)
-		room = max(room, len(chosen))
+		chosen = notOption
 	}
 	lines = append(lines, chosen...)
 	for range room - len(chosen) {
@@ -416,8 +433,7 @@ func buildQuestion(s staffScreenState, cols int, sizeRead bool) questionLines {
 // no option is shown, so the human cannot choose one that was left out.
 func tooSmallQuestion(q *staffQuestion, cols int) questionLines {
 	pane := q.pane.String()
-	lines := []string{""}
-	lines = append(lines, wrapText(fmt.Sprintf(staffTextQuestionFrom, pane, staffAgentText(q.agent)), cols)...)
+	lines := questionHeadLines(q, cols)
 	lines = append(lines, wrapText(fmt.Sprintf(staffTextTooSmall, pane), cols)...)
 	return questionLines{lines: lines}
 }
@@ -432,10 +448,10 @@ func aboveLines(a aboveText, cols, limit int) []string {
 	state, texts := a.displayRows()
 	switch state {
 	case aboveEmpty:
-		return wrapText(staffTextAboveEmpty, cols)
+		return wholeOrCut(staffTextAboveEmpty, cols, limit)
 	case abovePresent:
 	default:
-		return wrapText(staffTextAboveMissing, cols)
+		return wholeOrCut(staffTextAboveMissing, cols, limit)
 	}
 	var marked []string
 	for _, t := range texts {
@@ -447,10 +463,33 @@ func aboveLines(a aboveText, cols, limit int) []string {
 	}
 	keep := limit - len(heading) - 1
 	if keep <= 0 {
-		return wrapText(fmt.Sprintf(staffTextAboveOmitted, len(marked)), cols)[:1]
+		return []string{cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)), cols)}
 	}
 	note := cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)-keep), cols)
 	return slices.Concat(heading, []string{note}, marked[len(marked)-keep:])
+}
+
+// wholeOrCut wraps a fixed text, or cuts it to one line when it does not fit
+// limit lines.
+func wholeOrCut(text string, cols, limit int) []string {
+	if wrapped := wrapText(text, cols); len(wrapped) <= limit {
+		return wrapped
+	}
+	return []string{cutText(text, cols)}
+}
+
+// oneLine sanitizes a value from outside and makes it one line, so it cannot
+// start a line that looks like staff's own.
+func oneLine(text string) string {
+	var b strings.Builder
+	for u := range sanitizeUnits(text) {
+		if u.kind == unitNewline || u.kind == unitTab {
+			b.WriteString(" ")
+			continue
+		}
+		b.WriteString(u.text)
+	}
+	return b.String()
 }
 
 // markedLines wraps untrusted text into lines that each start with mark; the
@@ -555,16 +594,16 @@ func endingLines(end staffEnding, p staffProgressState, cols int, now time.Time)
 		return append(out, staffTextEndReleased)
 	case StaffExitRefused:
 		out = append(out, staffTextEndRefused)
-		return append(out, refusalLines(end.refusal)...)
+		return append(out, refusalLines(end.refusal, cols)...)
 	case StaffExitStopped:
 		out = append(out, staffTextEndStopped,
 			staffTextStopReason+staffStopText(end.stop).reason,
-			staffTextStopRemedy+staffRemedyText(end.stop, end.remedy))
+			staffTextStopRemedy+staffRemedyText(end.stop, end.remedy, p.pr))
 	default:
 		out = append(out, staffTextEndFailure)
 	}
 	if end.detail != "" {
-		out = append(out, staffTextDetail+Sanitize(end.detail))
+		out = append(out, markedLines(staffTextMarkAbove, staffTextDetail, end.detail, cols)...)
 	}
 	if len(end.remaining) > 0 {
 		out = append(out, staffTextWorkPanes+paneList(end.remaining))
@@ -582,13 +621,13 @@ func endingLines(end staffEnding, p staffProgressState, cols int, now time.Time)
 
 // refusalLines builds the reason of a refusal; a nil one says nothing was
 // read.
-func refusalLines(r *staffRefusal) []string {
+func refusalLines(r *staffRefusal, cols int) []string {
 	if r == nil {
 		return []string{staffRefusalText(staffRefusalUnverified)}
 	}
 	out := []string{staffRefusalText(r.kind)}
 	for _, f := range r.failed {
-		out = append(out, fmt.Sprintf(staffTextCondition, f.Condition, staffConditionText(f.Condition), Sanitize(f.Reason)))
+		out = append(out, fmt.Sprintf(staffTextCondition, f.Condition, staffConditionText(f.Condition), oneLine(f.Reason)))
 	}
 	if len(r.unchecked) > 0 {
 		var names []string
@@ -598,13 +637,13 @@ func refusalLines(r *staffRefusal) []string {
 		out = append(out, staffTextUnchecked+strings.Join(names, staffTextSeparator))
 	}
 	for _, path := range r.paths {
-		out = append(out, staffTextFile+Sanitize(path))
+		out = append(out, markedLines(staffTextMarkAbove, staffTextFile, path, cols)...)
 	}
 	if len(r.panes) > 0 {
 		out = append(out, staffTextBusyPane+paneList(r.panes))
 	}
 	if r.detail != "" {
-		out = append(out, staffTextDetail+Sanitize(r.detail))
+		out = append(out, markedLines(staffTextMarkAbove, staffTextDetail, r.detail, cols)...)
 	}
 	return out
 }

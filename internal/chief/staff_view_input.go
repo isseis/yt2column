@@ -78,15 +78,18 @@ type staffView struct {
 	mu       sync.Mutex
 	current  staffProgressState
 	question *staffQuestion
+	// generation changes whenever the question to answer changes.
+	generation int
 
 	answerCh chan staffAnswer
 	stop     chan struct{}
 	done     chan struct{}
-	finished bool
+	opened   bool
+	finish1  sync.Once
 
 	// The rest belongs to the loop.
 	entry       []byte
-	entryID     int // the question the entry answers, 0 for none
+	entryGen    int // the generation of the question the entry answers
 	sending     bool
 	escape      escapeState
 	discardAll  bool // drop every key until the queue was seen empty
@@ -117,6 +120,7 @@ func (v *staffView) open() error {
 		_ = v.term.Restore()
 		return err
 	}
+	v.opened = true
 	_, _ = io.WriteString(v.out, enterAltScreen)
 	return nil
 }
@@ -152,12 +156,16 @@ func (v *staffView) ask(q staffQuestion) {
 	q.question.Options = slices.Clone(q.question.Options)
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if v.question == nil || !sameStaffQuestion(*v.question, q) {
+		v.generation++
+	}
 	v.question = &q
 }
 
 func (v *staffView) withdraw() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.generation++
 	v.question = nil
 }
 
@@ -167,10 +175,10 @@ func (v *staffView) answers() <-chan staffAnswer { return v.answerCh }
 // and writes the last list and the result as ordinary output. Write errors are
 // ignored: a terminal that is gone gets nothing.
 func (v *staffView) finish(end staffEnding) {
-	if v.finished {
-		return
-	}
-	v.finished = true
+	v.finish1.Do(func() { v.close(end) })
+}
+
+func (v *staffView) close(end staffEnding) {
 	close(v.stop)
 	if v.done != nil {
 		<-v.done
@@ -179,8 +187,11 @@ func (v *staffView) finish(end staffEnding) {
 	if err != nil || size.Columns <= 0 {
 		size.Columns = fallbackColumns
 	}
-	_, _ = io.WriteString(v.out, leaveAltScreen)
-	_ = v.term.Restore()
+	// A view that never opened the screen has nothing to leave or restore.
+	if v.opened {
+		_, _ = io.WriteString(v.out, leaveAltScreen)
+		_ = v.term.Restore()
+	}
 	v.mu.Lock()
 	p := v.current
 	v.mu.Unlock()
@@ -197,15 +208,16 @@ func (v *staffView) step() {
 	size, sizeErr := v.term.ReadSize()
 	v.mu.Lock()
 	state := staffScreenState{progress: v.current}
+	generation := v.generation
 	if v.question != nil {
 		q := *v.question
 		state.question = &q
 	}
 	v.mu.Unlock()
 
-	id := staffQuestionID(state.question)
-	if id != v.entryID {
-		v.entryID, v.entry, v.sending = id, nil, false
+	if generation != v.entryGen {
+		v.entryGen, v.entry, v.sending = generation, nil, false
+		v.escape = escapeNone
 		v.discardAll = true
 	}
 	state.entry, state.sending = v.entry, v.sending
@@ -220,6 +232,8 @@ func (v *staffView) step() {
 	if err != nil || n == 0 {
 		if err == nil {
 			v.discardAll, v.dropEnter = false, false
+			// A lone ESC is not the start of a sequence.
+			v.escape = escapeNone
 		}
 		if v.now().Sub(now) < staffQuickRead {
 			v.sleep(staffReadPause)
@@ -266,12 +280,12 @@ func (v *staffView) draw(frame staffFrame, now time.Time) {
 func (v *staffView) keys(chunk []byte) {
 	v.mu.Lock()
 	var q *staffQuestion
-	if v.question != nil {
+	if v.question != nil && v.generation == v.entryGen {
 		copied := *v.question
 		q = &copied
 	}
 	v.mu.Unlock()
-	if v.discardAll || !v.answerable || v.sending || staffQuestionID(q) != v.entryID || q == nil {
+	if v.discardAll || !v.answerable || v.sending || q == nil {
 		return
 	}
 	for _, c := range chunk {
@@ -365,10 +379,10 @@ func entryOption(entry []byte, q *staffQuestion) int {
 	return 0
 }
 
-// staffQuestionID is the number of the question shown, 0 for none.
-func staffQuestionID(q *staffQuestion) int {
-	if q == nil {
-		return 0
-	}
-	return q.id
+// sameStaffQuestion reports whether b asks for the answer a asked for, so
+// input typed for a may stay.
+func sameStaffQuestion(a, b staffQuestion) bool {
+	return a.id == b.id && a.pane == b.pane && a.agent == b.agent && a.relayable == b.relayable &&
+		a.blocked == b.blocked && a.notice == b.notice && a.question.Text == b.question.Text &&
+		slices.Equal(a.question.Options, b.question.Options)
 }

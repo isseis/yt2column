@@ -1,6 +1,10 @@
 package chief
 
-import "github.com/isseis/yt2column/internal/chief/paneinput"
+import (
+	"fmt"
+
+	"github.com/isseis/yt2column/internal/chief/paneinput"
+)
 
 // This file holds every fixed text chief staff shows the human, in Japanese
 // (the Go Idioms exception of CLAUDE.md), and the symbols drawn with them. No
@@ -211,18 +215,21 @@ const (
 
 var staffRemedyTexts = map[staffRemedy]string{
 	staffRemedyHarnessMapping: "まず main で _context.md の「Harness model mapping」の表を直してください",
-	staffRemedyMergeGatePane:  "Claude Code のワーカーの pane をちょうど 1 つにして chief staff runpr をもう一度実行するか、Claude Code の pane で /runpr <PR> を自分で実行してください",
+	staffRemedyMergeGatePane:  "Claude Code のワーカーの pane をちょうど 1 つにして chief staff runpr をもう一度実行するか、Claude Code の pane で /runpr %d を自分で実行してください",
 }
 
-// staffRemedyText returns what the human does for a stop of r with remedy m.
-func staffRemedyText(r StaffStopReason, m staffRemedy) string {
-	if m == staffRemedyOfStop {
+// staffRemedyText returns what the human does for a stop of r with remedy m,
+// for the PR numbered pr.
+func staffRemedyText(r StaffStopReason, m staffRemedy, pr int) string {
+	t, ok := staffRemedyTexts[m]
+	switch {
+	case m == staffRemedyOfStop || !ok:
 		return staffStopText(r).remedy
-	}
-	if t, ok := staffRemedyTexts[m]; ok {
+	case m == staffRemedyMergeGatePane:
+		return fmt.Sprintf(t, pr)
+	default:
 		return t
 	}
-	return staffStopText(r).remedy
 }
 
 // staffRefusalKind is why the tool refused without changing anything. The
@@ -278,14 +285,16 @@ const (
 	staffTextAboveHeading   = "ワーカーの画面の写し（信頼できない文。staff の表示ではありません。これより前の文は示していません）"
 	staffTextAboveEmpty     = "問いの上に見えている文はありません"
 	staffTextAboveMissing   = "問いの上の文は読めませんでした"
-	staffTextAboveOmitted   = "（上の %d 行は省いています）"
+	staffTextAboveOmitted   = "（省略: 画面の文 %d 行。これより前の文も示していません）"
 	staffTextQuestionFrom   = "問い: pane %s の %s"
 	staffTextRemaining      = "ほかに問いで止まっているワーカー: %d"
 	staffTextNumberRule     = "打つ番号は、示した選択肢の番号です。上の文がスレッドの番号などで答えるよう案内していても、それは自由に書く答えなので、ワーカーの pane で打ってください"
 	staffTextFreeAnswer     = "自由に書いて答えたいときは、pane %s で答えられます"
 	staffTextAnswerThere    = "pane %s で答えてください（理由: %s）"
 	staffTextPrompt         = "番号を打って Enter: "
-	staffTextChosen         = "→ %d. %s（Enter で送ります）"
+	staffTextChosenLead     = "→ %d. "
+	staffTextSendHint       = "Enter で送ります"
+	staffTextNotRelayable   = "（上の選択肢はここでは選べません。ワーカーの pane で答えてください）"
 	staffTextNotOption      = "示した選択肢の番号を 1 つだけ打ってください（Backspace で消せます）"
 	staffTextSending        = "答えを送っています"
 	staffTextTooSmall       = "画面が小さく、問いと選択肢を全部示せないので、答えを受け付けていません。pane を広げるか、pane %s で答えてください"

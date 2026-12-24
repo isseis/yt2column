@@ -18,24 +18,36 @@ type fakeStaffTerm struct {
 	size     terminal.Size
 	entered  int
 	restored int
+	enterErr error
+	onRead   func() // runs inside one read
 }
 
-func (f *fakeStaffTerm) EnterKeyMode() error { f.entered++; return nil }
+func (f *fakeStaffTerm) EnterKeyMode() error { f.entered++; return f.enterErr }
 func (f *fakeStaffTerm) Restore() error      { f.restored++; return nil }
 func (f *fakeStaffTerm) ReadSize() (terminal.Size, error) {
 	return f.size, nil
 }
 
 func (f *fakeStaffTerm) ReadKeys(p []byte) (int, error) {
+	if hook := f.onRead; hook != nil {
+		f.onRead = nil
+		hook()
+	}
 	n := copy(p, f.next)
 	f.next = f.next[n:]
 	return n, f.readErr
 }
 
-// writeLog records every write.
-type writeLog struct{ writes []string }
+// writeLog records every write; with err set every write fails.
+type writeLog struct {
+	writes []string
+	err    error
+}
 
 func (w *writeLog) Write(p []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
 	w.writes = append(w.writes, string(p))
 	return len(p), nil
 }
@@ -239,6 +251,85 @@ func TestStaffInputDiscarded(t *testing.T) {
 			t.Errorf("answer %d from keys typed before nothing was accepted", got)
 		}
 	})
+	t.Run("a new question while the old one is on screen", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		next := staffTestQuestion()
+		next.id = 2
+		h.view.ask(next)
+		h.read("2", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d from keys typed before the new question was written", got)
+		}
+	})
+	t.Run("the question changes during a read", func(t *testing.T) {
+		t.Parallel()
+		for name, change := range map[string]func(*staffView){
+			"replaced":  func(v *staffView) { q := staffTestQuestion(); q.id = 2; v.ask(q) },
+			"withdrawn": func(v *staffView) { v.withdraw() },
+		} {
+			h := shownQuestion(t)
+			h.read("1", "")
+			h.term.onRead = func() { change(h.view) }
+			h.read("\r")
+			if got := h.answer(); got != 0 {
+				t.Errorf("%s: answer %d for a question no longer shown", name, got)
+			}
+		}
+	})
+	t.Run("the options change under one number", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "")
+		changed := staffTestQuestion()
+		changed.question.Options[0].Label = "Delete everything"
+		h.view.ask(changed)
+		h.read("\r", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d for a label typed before it changed", got)
+		}
+	})
+	t.Run("asked again with a notice", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "", "\r")
+		if h.answer() != 1 {
+			t.Fatal("no answer")
+		}
+		again := staffTestQuestion()
+		again.notice = staffNoticeLockBusy
+		h.view.ask(again)
+		h.read("", "1", "", "\r")
+		if got := h.answer(); got != 1 {
+			t.Errorf("answer %d after the question was asked again, want 1", got)
+		}
+	})
+	t.Run("the screen could not be written", func(t *testing.T) {
+		t.Parallel()
+		h := newStaffViewHarness(t)
+		h.out.err = errors.New("gone")
+		h.view.ask(staffTestQuestion())
+		h.read("", "1", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d to a question never written", got)
+		}
+	})
+	t.Run("small, then large", func(t *testing.T) {
+		t.Parallel()
+		h := newStaffViewHarness(t)
+		h.term.size.Rows = 5
+		h.view.ask(staffTestQuestion())
+		h.read("")
+		h.term.size.Rows = 40
+		h.read("1", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d from a key queued before the question fit", got)
+		}
+		h.read("1", "", "\r")
+		if got := h.answer(); got != 1 {
+			t.Errorf("answer %d once the screen is wide again, want 1", got)
+		}
+	})
 	t.Run("after an answer", func(t *testing.T) {
 		t.Parallel()
 		h := shownQuestion(t)
@@ -251,6 +342,22 @@ func TestStaffInputDiscarded(t *testing.T) {
 			t.Errorf("a second answer %d to one question", got)
 		}
 	})
+}
+
+// TestStaffViewOpenFails: a terminal that cannot be set is restored, and
+// finish then leaves it alone.
+func TestStaffViewOpenFails(t *testing.T) {
+	t.Parallel()
+	term := &fakeStaffTerm{enterErr: errors.New("no terminal")}
+	out := &writeLog{}
+	view := newStaffView(term, out, func() time.Time { return staffTestNow }, func(time.Duration) {})
+	if err := view.start(); !errors.Is(err, term.enterErr) {
+		t.Fatalf("start: %v", err)
+	}
+	view.finish(staffEnding{})
+	if term.restored != 1 || len(out.writes) != 1 || strings.Contains(out.writes[0], leaveAltScreen) {
+		t.Errorf("restored %d, writes %q", term.restored, out.writes)
+	}
 }
 
 // TestStaffViewRedraw: the screen is opened once, redrawn in one write when
@@ -308,7 +415,7 @@ func TestStaffViewFinish(t *testing.T) {
 		},
 		"stopped with its own remedy": {
 			staffEnding{exit: StaffExitStopped, stop: StaffStopNoPane, remedy: staffRemedyMergeGatePane, record: staffRecordReleased},
-			[]string{staffRemedyTexts[staffRemedyMergeGatePane]},
+			[]string{"/runpr 1234 を自分で"},
 		},
 		"refused": {
 			staffEnding{exit: StaffExitRefused, refusal: &staffRefusal{

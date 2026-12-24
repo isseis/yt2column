@@ -73,9 +73,9 @@ func TestRunprWorkflowTransitions(t *testing.T) {
 	}
 }
 
-// TestRunprWorkflowDisplay: the display list names every declared step once,
+// TestStepDisplayListsEveryStep: the display list names every declared step once,
 // each with a name and content.
-func TestRunprWorkflowDisplay(t *testing.T) {
+func TestStepDisplayListsEveryStep(t *testing.T) {
 	t.Parallel()
 	w := runprWorkflow()
 	seen := map[WorkflowStep]int{}

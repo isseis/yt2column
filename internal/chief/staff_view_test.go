@@ -153,11 +153,14 @@ func TestStaffViewQuestion(t *testing.T) {
 		}
 		all := strings.Join(got.lines, "\n")
 		if chosen != 0 {
-			assertHas(t, all, "→ 2. Beta")
+			assertHas(t, all, "→ 2. ", "Beta", staffTextSendHint)
 		} else {
 			assertHas(t, all, staffTextNotOption)
 		}
 	}
+	assertHas(t, all, staffTextNotRelayable)
+	busy := staffTestFrame(staffScreenState{question: &q}, 80, 8)
+	assertHas(t, strings.Join(busy.lines, "\n"), "ワーカー: 2", "問いが変わった")
 	sending := staffTestFrame(staffScreenState{question: &q, sending: true}, 200, 40)
 	assertHas(t, strings.Join(sending.lines, "\n"), staffTextSending)
 	if sending.answerable {
@@ -202,9 +205,126 @@ func TestStaffViewMarksUntrustedLines(t *testing.T) {
 	}
 	short := staffTestFrame(staffScreenState{progress: staffTestProgress(), question: &q}, 100, 30)
 	all := strings.Join(short.lines, "\n")
-	assertHas(t, all, "above-"+strings.Repeat("i", 40), "行は省いています")
+	assertHas(t, all, "above-"+strings.Repeat("i", 40), "省略")
 	if strings.Contains(all, "above-i\n") || len(short.lines) > 30 {
 		t.Errorf("the far line stayed, or the screen is too tall (%d):\n%s", len(short.lines), all)
+	}
+}
+
+// TestStaffViewChosenLabelIsMarked: the line that shows the chosen option
+// keeps the mark on every line its label wraps to.
+func TestStaffViewChosenLabelIsMarked(t *testing.T) {
+	t.Parallel()
+	q := staffTestQuestion()
+	q.question.Options[0].Label = "ok" + strings.Repeat(" ", 40) + "forged" + strings.Repeat("y", 40)
+	got := staffTestFrame(staffScreenState{question: &q, entry: []byte("1")}, 40, 60)
+	if got.chosen != 1 {
+		t.Fatalf("chosen %d", got.chosen)
+	}
+	start := 0
+	for i, l := range got.lines {
+		if strings.Contains(l, "→ 1.") {
+			start = i
+		}
+	}
+	marked := 0
+	for _, l := range got.lines[start:] {
+		if strings.Contains(l, "forged") || strings.Contains(l, "yyy") {
+			marked++
+			if !strings.HasPrefix(l, staffTextMarkQuestion) {
+				t.Errorf("a line of the chosen label has no mark: %q", l)
+			}
+		}
+	}
+	if start == 0 || marked < 2 {
+		t.Errorf("the label was not wrapped: %q", got.lines)
+	}
+}
+
+// TestStaffViewAboveOmissionIsSaid: at every height that accepts an answer,
+// the text above the question is shown or said to be left out.
+func TestStaffViewAboveOmissionIsSaid(t *testing.T) {
+	t.Parallel()
+	q := staffTestQuestion()
+	empty := q
+	empty.above = aboveText{state: aboveEmpty}
+	for name, tc := range map[string]struct {
+		q    staffQuestion
+		want []string
+	}{
+		"present": {q, []string{"second line above", "省略"}},
+		"empty":   {empty, []string{"問いの上に見え"}},
+	} {
+		for _, cols := range []int{30, 100} {
+			accepted := 0
+			for rows := 1; rows <= 60; rows++ {
+				got := staffTestFrame(staffScreenState{progress: staffTestProgress(), question: &tc.q}, cols, rows)
+				if !got.answerable {
+					continue
+				}
+				accepted++
+				all := strings.Join(got.lines, "\n")
+				if len(got.lines) > rows {
+					t.Errorf("%s %dx%d: %d lines", name, cols, rows, len(got.lines))
+				}
+				said := false
+				for _, w := range tc.want {
+					said = said || strings.Contains(all, w)
+				}
+				if !said {
+					t.Errorf("%s %dx%d: nothing about the text above:\n%s", name, cols, rows, all)
+				}
+			}
+			if accepted == 0 {
+				t.Errorf("%s: width %d never accepts an answer", name, cols)
+			}
+		}
+	}
+}
+
+// TestStaffViewTypingKeepsFit: an entry never turns an answerable screen into
+// one that is not.
+func TestStaffViewTypingKeepsFit(t *testing.T) {
+	t.Parallel()
+	q := staffTestQuestion()
+	for _, cols := range []int{20, 30, 80} {
+		for rows := 1; rows <= 60; rows++ {
+			before := staffTestFrame(staffScreenState{question: &q}, cols, rows).answerable
+			for _, entry := range []string{"1", "7", "1,3"} {
+				got := staffTestFrame(staffScreenState{question: &q, entry: []byte(entry)}, cols, rows)
+				if got.answerable != before {
+					t.Errorf("%dx%d entry %q: answerable %v, was %v", cols, rows, entry, got.answerable, before)
+				}
+			}
+		}
+	}
+}
+
+// TestStaffViewEndingKeepsExternalText: text from outside cannot start a line
+// that looks like staff's own.
+func TestStaffViewEndingKeepsExternalText(t *testing.T) {
+	t.Parallel()
+	forged := "x\nforged-line"
+	for _, end := range []staffEnding{
+		{exit: StaffExitFailure, detail: forged},
+		{exit: StaffExitRefused, refusal: &staffRefusal{
+			detail: forged, paths: []string{forged},
+			failed: []StaffStartFailure{{Condition: 1, Reason: forged}},
+		}},
+	} {
+		got := endingLines(end, staffTestProgress(), 80, staffTestNow)
+		seen := false
+		for _, l := range got {
+			if strings.Contains(l, "forged-line") {
+				seen = true
+			}
+			if strings.HasPrefix(l, "forged-line") || strings.ContainsAny(l, "\n\r") {
+				t.Errorf("external text made its own line: %q", l)
+			}
+		}
+		if !seen {
+			t.Errorf("the text was not shown: %q", got)
+		}
 	}
 }
 
