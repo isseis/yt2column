@@ -52,8 +52,9 @@ func relayBaselineName(id RelayPromptID) string {
 // outside the baseline, and the baseline. The take phase gets one only from
 // openRelayBaseline, which checked it against the token, so holding one means
 // its values are as trustworthy as the argument the user passed. Only
-// newRelayBaselineRecord builds one, and only the prompt phase and
-// openRelayBaseline call it. The zero value is not usable.
+// newRelayBaselineRecord builds one; the prompt phase calls it with the state
+// it read, and parseRelayBaseline with content openRelayBaseline checked. The
+// zero value is not usable.
 type relayBaselineRecord struct {
 	recordPrompt RelayPromptID
 	promptDigest string
@@ -158,7 +159,8 @@ func (w *Worktree) openRelayBaseline(token RelayToken) (relayBaselineRecord, err
 }
 
 // parseRelayBaseline reads a record's values back, reporting false for bytes
-// that are not what content writes for them.
+// that are not what content writes for them. It does not check the digest:
+// only openRelayBaseline calls it, after the digest matched the token's.
 func parseRelayBaseline(prompt RelayPromptID, content []byte) (relayBaselineRecord, bool) {
 	line := strings.TrimSuffix(string(content), "\n")
 	fields := strings.SplitN(line, ".", relayBaselineFields)

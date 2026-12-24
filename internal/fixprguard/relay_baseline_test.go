@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -59,28 +58,31 @@ func TestOpenRelayBaseline(t *testing.T) {
 	type row struct {
 		name  string
 		token RelayToken
+		// word is the diagnostic's last word, which the guide documents.
+		word  string
 		place func(t *testing.T, name string)
 	}
 	formOnly := func(name, content string) row {
-		return row{"form_" + name, newRelayToken(k.prompt.PromptID, relayRecordSum([]byte(content))), put(content)}
+		return row{"form_" + name, newRelayToken(k.prompt.PromptID, relayRecordSum([]byte(content))), recordMismatch, put(content)}
 	}
 	for _, tc := range []row{
-		{"missing", k.prompt.Token, func(*testing.T, string) {}},
-		{"link", k.prompt.Token, func(t *testing.T, name string) {
+		{"missing", k.prompt.Token, recordMissing, func(*testing.T, string) {}},
+		{"link", k.prompt.Token, recordUnreadable, func(t *testing.T, name string) {
 			target := filepath.Join(t.TempDir(), "copy")
 			writeFile(t, target, good)
 			symlink(t, target, name)
 		}},
-		{"directory", k.prompt.Token, mkdir},
-		{"fifo", k.prompt.Token, func(t *testing.T, name string) {
-			if err := syscall.Mkfifo(name, 0o600); err != nil {
-				t.Fatal(err)
-			}
+		{"directory", k.prompt.Token, recordUnreadable, mkdir},
+		{"fifo", k.prompt.Token, recordUnreadable, mkfifo},
+		{"no_permission", k.prompt.Token, recordUnreadable, func(t *testing.T, name string) {
+			requireNonRoot(t)
+			writeFile(t, name, good)
+			chmodForTest(t, name, 0)
 		}},
 		// The form is kept, so only the digest can refuse these.
-		{"first_value_altered", k.prompt.Token, put(changeDigit(good))},
-		{"last_value_altered", k.prompt.Token, put(alterLastValue(good))},
-		{"digest_last_character", newRelayToken(k.prompt.PromptID, sum[:len(sum)-1]+last), put(good)},
+		{"first_value_altered", k.prompt.Token, recordMismatch, put(changeDigit(good))},
+		{"last_value_altered", k.prompt.Token, recordMismatch, put(alterLastValue(good))},
+		{"digest_last_character", newRelayToken(k.prompt.PromptID, sum[:len(sum)-1]+last), recordMismatch, put(good)},
 		formOnly("empty", ""),
 		formOnly("no_line_end", strings.TrimSuffix(good, "\n")),
 		formOnly("two_line_ends", good+"\n"),
@@ -99,6 +101,9 @@ func TestOpenRelayBaseline(t *testing.T) {
 			_, err := k.w.openRelayBaseline(tc.token)
 			if !errors.Is(err, ErrRecordChanged) || errors.Is(err, ErrGitFailed) || errors.Is(err, ErrInvalidInput) {
 				t.Errorf("openRelayBaseline = %v, want ErrRecordChanged alone", err)
+			}
+			if err != nil && !strings.HasSuffix(err.Error(), ": "+tc.word) {
+				t.Errorf("openRelayBaseline = %v, want the word %q", err, tc.word)
 			}
 		})
 	}

@@ -552,7 +552,7 @@ file's or the PR description's text.
 |---|---|---|
 | No commit; the fix stays in the work tree | `relay-finish`'s message check, the build checks, or `judged-set-changed` before the commit | The rule. Fix the message or the failure and run again from `relay-changes`. |
 | `relay-finish` stopped after its commit | `judged-set-changed` or `git-state-changed` after the commit | Examine that commit and undo it, as for `finish` in `fixprguard_guide.md`, chapter 8. |
-| Only the fix commit | `relay-record` failed (not `git-state-changed`), or the session ended | The `relay-record` call to run after the cause is removed, then the `relay-section --check`, `relay-push`, and `relay-section` calls. When the session that ran `relay-take` ended, its output is gone and `relay-take` cannot run again (`head-drift`), so do not write the section file: use the undo at the end of this cell. Otherwise, when there is no section file, write it first with the record commit written `未作成`, and show that after `relay-record` the user replaces `未作成` with the first 12 characters of its `commit`, and passes that `commit` to `relay-push --commit` and the last `relay-section --expect-head`, before `relay-section --check`. Or undo the commit with `git reset --keep <promptHead>` and run the take phase again with the same token. |
+| Only the fix commit | `relay-record` failed (not `git-state-changed` or `record-changed`), or the session ended | The `relay-record` call to run after the cause is removed, then the `relay-section --check`, `relay-push`, and `relay-section` calls. When the session that ran `relay-take` ended, its output is gone and `relay-take` cannot run again (`head-drift`), so do not write the section file: use the undo at the end of this cell. Otherwise, when there is no section file, write it first with the record commit written `未作成`, and show that after `relay-record` the user replaces `未作成` with the first 12 characters of its `commit`, and passes that `commit` to `relay-push --commit` and the last `relay-section --expect-head`, before `relay-section --check`. Or undo the commit with `git reset --keep <promptHead>` and run the take phase again with the same token. |
 | Fix and record commits, not pushed | `relay-section --check` or `relay-push`'s checks | The rule or condition, the commits not pushed, the section file's path, and the `relay-section --check`, `relay-push`, and `relay-section` calls to run after the cause is removed (the check again first, since the cause may be the PR description). Or the same undo and run again. |
 | Not known whether the push arrived | `relay-push`'s push failed | The user checks the head branch with `git ls-remote origin <head-branch>`: at the record commit, run `relay-section` with the record commit as `--expect-head`; at the prompt's head, run `relay-push` again. |
 | Pushed | `relay-section` after the push | The commits pushed, the section file's path, and the `relay-section` call with the record commit as `--expect-head`. |
@@ -570,14 +570,18 @@ file's or the PR description's text.
   `git-state-changed` row of its chapter 8; (2) remove the change not
   intended; (3) when the state is back to the baseline's, call again with
   the same token from the step that stopped; (4) only when it cannot be put
-  back, make a new prompt after the examination. When the stop has no
-  `baseline`, the tool could not find the git directory: examine what `.git`
-  is and points at first, and check the watched files by section 8.1's steps
-  for a missing record, since there is no baseline to compare with.
+  back, make a new prompt after the examination. When a stop of
+  the take phase has no `baseline`, the tool could not find the git
+  directory: first check that the command ran at the top of the work tree the
+  prompt was made in, and call it again from there when it did not. Otherwise
+  examine what `.git` is and points at, and check the watched files by
+  section 8.1's steps for a missing record, since there is no baseline to
+  compare with.
 - **`record-changed`:** the baseline record the token names is missing,
   cannot be read, or is another one; the diagnostic's last word says which
-  (`missing`, `unreadable`, or `mismatch`). No state was compared. Show the
-  user, in this order:
+  (`missing`, `unreadable`, or `mismatch`). No state was compared. This item
+  replaces the table's next step: the same token passes again only in the
+  case of item 1. Before any undo above, show the user, in this order:
   1. **What to check first.** Whether the token is the one the prompt phase's
      report shows, and whether the command ran at the top of the work tree
      the prompt was made in. When either is wrong, correct it and call again
