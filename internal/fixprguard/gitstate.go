@@ -81,13 +81,15 @@ func GitStateParts() []string {
 // settings, and of the info files. Last come two digests of the target
 // files: one over the state of every target file, and one of the begin
 // record file, which lists each target file's path and entry digest; neither
-// names a file. The session keeps it as a token and passes it back; it is
-// parsed strictly, never repaired. The zero value is not usable.
+// names a file. The session keeps begin's and review-begin's as a token and
+// passes it back; a relay review's stays in the prompt's baseline record,
+// checked against the take token (openRelayBaseline). It is parsed strictly,
+// never repaired. The zero value is not usable.
 //
 // A baseline is of one kind (baselineKind), which its token's version prefix
-// carries: begin's, for a /fixpr round, or review-begin's, for /runpr's merge
-// gate. Each subcommand that takes a baseline accepts one kind only and
-// refuses the other as invalid input.
+// carries: begin's, for a /fixpr round, review-begin's, for /runpr's merge
+// gate, or a relay review's. Each subcommand that takes a baseline accepts one
+// kind only and refuses the others as invalid input.
 type Baseline struct {
 	tokenKind     baselineKind
 	head          string

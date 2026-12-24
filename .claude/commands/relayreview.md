@@ -581,7 +581,11 @@ file's or the PR description's text.
   cannot be read, or is another one; the diagnostic's last word says which
   (`missing`, `unreadable`, or `mismatch`). No state was compared. This item
   replaces the table's next step: the same token passes again only in the
-  case of item 1. Before any undo above, show the user, in this order:
+  case of item 1. Run no git in this session after this stop: a rewritten
+  configuration can name a program that git starts. Report the commits from
+  the tool outputs you already have; the user does the examining and undoing
+  of items 2 to 4 outside this session. Before any undo above, show the user,
+  in this order:
   1. **What to check first.** Whether the token is the one the prompt phase's
      report shows, and whether the command ran at the top of the work tree
      the prompt was made in. When either is wrong, correct it and call again
