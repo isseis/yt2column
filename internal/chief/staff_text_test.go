@@ -47,7 +47,7 @@ func TestStaffTextCoversEveryKind(t *testing.T) {
 			t.Errorf("remedy %d has no text", m)
 		}
 	}
-	for c := staffCondOther; c <= staffCondNoChiefSend; c++ {
+	for c := range staffCondCount {
 		if staffConditionTexts[c] == "" {
 			t.Errorf("start condition %d has no text", c)
 		}

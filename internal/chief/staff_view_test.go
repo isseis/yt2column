@@ -104,8 +104,9 @@ func TestStaffViewWidths(t *testing.T) {
 			}
 			n++
 		}
-		// The omissions only grow, and in the order of parts.
-		if cols >= 22 {
+		// The omissions only grow, and in the order of parts, while the
+		// mark and word fit.
+		if cols >= len("  x ")+stateWordWidth() {
 			for i, p := range parts[n:] {
 				if !strings.Contains(line, p) {
 					t.Errorf("width %d: %q was dropped before %q: %q", cols, p, parts[n+i], line)
@@ -146,21 +147,19 @@ func TestStaffViewQuestion(t *testing.T) {
 	if !got.answerable || got.chosen != 0 {
 		t.Errorf("answerable=%v chosen=%d, want true and none", got.answerable, got.chosen)
 	}
-	for entry, chosen := range map[string]int{"2": 2, "3": 0, "7": 0, "1,3": 0} {
+	assertHas(t, all, staffTextNotRelayable)
+	chosen := staffTestFrame(staffScreenState{question: &q, entry: []byte("2")}, 200, 40)
+	assertHas(t, strings.Join(chosen.lines, "\n"), "→ 2. Beta", staffTextSendHint)
+	if chosen.chosen != 2 {
+		t.Errorf("chosen %d, want 2", chosen.chosen)
+	}
+	for _, entry := range []string{"3", "7", "1,3"} {
 		got := staffTestFrame(staffScreenState{question: &q, entry: []byte(entry)}, 200, 40)
-		if got.chosen != chosen {
-			t.Errorf("entry %q: chosen %d, want %d", entry, got.chosen, chosen)
-		}
-		all := strings.Join(got.lines, "\n")
-		if chosen != 0 {
-			assertHas(t, all, "→ 2. ", "Beta", staffTextSendHint)
-		} else {
-			assertHas(t, all, staffTextNotOption)
+		assertHas(t, strings.Join(got.lines, "\n"), staffTextNotOption)
+		if got.chosen != 0 {
+			t.Errorf("entry %q: chosen %d, want none", entry, got.chosen)
 		}
 	}
-	assertHas(t, all, staffTextNotRelayable)
-	busy := staffTestFrame(staffScreenState{question: &q}, 80, 8)
-	assertHas(t, strings.Join(busy.lines, "\n"), "ワーカー: 2", "問いが変わった")
 	sending := staffTestFrame(staffScreenState{question: &q, sending: true}, 200, 40)
 	assertHas(t, strings.Join(sending.lines, "\n"), staffTextSending)
 	if sending.answerable {
@@ -248,12 +247,15 @@ func TestStaffViewAboveOmissionIsSaid(t *testing.T) {
 	q := staffTestQuestion()
 	empty := q
 	empty.above = aboveText{state: aboveEmpty}
+	unread := q
+	unread.above = aboveText{}
 	for name, tc := range map[string]struct {
 		q    staffQuestion
 		want []string
 	}{
 		"present": {q, []string{"second line above", "行は未表示"}},
 		"empty":   {empty, []string{"問いの上に見え"}},
+		"unread":  {unread, []string{"問いの上の文は読"}},
 	} {
 		for _, cols := range []int{30, 100} {
 			accepted := 0
@@ -313,17 +315,19 @@ func TestStaffViewEndingKeepsExternalText(t *testing.T) {
 		}},
 	} {
 		got := endingLines(end, staffTestProgress(), 80, staffTestNow)
-		seen := false
+		seen := 0
 		for _, l := range got {
-			if strings.Contains(l, "forged-line") {
-				seen = true
-			}
+			seen += strings.Count(l, "forged-line")
 			if strings.HasPrefix(l, "forged-line") || strings.ContainsAny(l, "\n\r") {
 				t.Errorf("external text made its own line: %q", l)
 			}
 		}
-		if !seen {
-			t.Errorf("the text was not shown: %q", got)
+		want := 1
+		if end.refusal != nil {
+			want = 3 // the reason, the file, and the detail
+		}
+		if seen != want {
+			t.Errorf("the text was shown %d times, want %d: %q", seen, want, got)
 		}
 	}
 }
@@ -337,7 +341,7 @@ func TestStaffViewBlockedQuestion(t *testing.T) {
 		q.relayable, q.blocked = false, k
 		got := staffTestFrame(staffScreenState{question: &q, entry: []byte("1")}, 200, 40)
 		all := strings.Join(got.lines, "\n")
-		assertHas(t, all, relayBlockText(k), "pane w1-2 で答えてください")
+		assertHas(t, all, relayBlockTexts[k], "pane w1-2 で答えてください")
 		if got.answerable || got.chosen != 0 || strings.Contains(all, "Alpha") {
 			t.Errorf("block %d: answerable=%v chosen=%d:\n%s", k, got.answerable, got.chosen, all)
 		}
@@ -350,9 +354,10 @@ func TestStaffViewTooSmall(t *testing.T) {
 	t.Parallel()
 	q := staffTestQuestion()
 	state := staffScreenState{progress: staffTestProgress(), question: &q, entry: []byte("1")}
+	q.notice = staffNoticeQuestionChanged
 	small := staffTestFrame(state, 80, 8)
 	all := strings.Join(small.lines, "\n")
-	assertHas(t, all, "画面が小さく")
+	assertHas(t, all, "画面が小さく", "ワーカー: 2", "問いが変わった")
 	if small.answerable || small.chosen != 0 || strings.Contains(all, "Alpha") {
 		t.Errorf("a small screen: answerable=%v chosen=%d:\n%s", small.answerable, small.chosen, all)
 	}

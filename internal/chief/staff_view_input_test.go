@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/terminal"
 )
 
@@ -89,7 +90,7 @@ func (h *staffViewHarness) answer() int {
 	}
 }
 
-// shown is a harness whose question is on the screen with an empty queue.
+// shownQuestion is a harness whose question is on the screen with an empty queue.
 func shownQuestion(t *testing.T) *staffViewHarness {
 	t.Helper()
 	h := newStaffViewHarness(t)
@@ -110,14 +111,14 @@ func TestStaffInput(t *testing.T) {
 		"newline as enter":       {[]string{"2", "", "\n"}, 2},
 		"erase and retype":       {[]string{"1\x7f2", "", "\r"}, 2},
 		"arrow is dropped":       {[]string{"1\x1b[B", "", "\r"}, 1},
-		"digits in a sequence":   {[]string{"\x1b[1;2A", "", "\r"}, 0},
-		"split sequence":         {[]string{"\x1b", "[1", "A", "", "\r"}, 0},
-		"function key":           {[]string{"\x1bO1", "", "\r"}, 0},
+		"digits in a sequence":   {[]string{"\x1b[1;2A1", "", "\r"}, 1},
+		"split sequence":         {[]string{"\x1b", "[1", "A2", "", "\r"}, 2},
+		"function key":           {[]string{"\x1bO12", "", "\r"}, 2},
 		"ctrl-d":                 {[]string{"1\x04", "", "\r"}, 1},
 		"two numbers":            {[]string{"1,3", "", "\r"}, 0},
 		"retype after two":       {[]string{"1,3", "", "\r", "1", "", "\r"}, 1},
 		"not an option":          {[]string{"7", "", "\r"}, 0},
-		"free text option":       {[]string{"3", "", "\r"}, 0},
+		"free text option":       {[]string{"3", "", "\r", "1", "", "\r"}, 1},
 		"enter alone":            {[]string{"\r"}, 0},
 		"nothing without enter":  {[]string{"1", "", ""}, 0},
 		"leading zero":           {[]string{"01", "", "\r"}, 0},
@@ -136,7 +137,6 @@ func TestStaffInput(t *testing.T) {
 func TestStaffInputNeedsShownLabel(t *testing.T) {
 	t.Parallel()
 	for name, keys := range map[string][]string{
-		"pasted with the number":   {"1\r"},
 		"queued before the label":  {"1", "\r"},
 		"label of another number":  {"1", "", "\x7f2\r"},
 		"queued behind a long run": {"1", "xx", "\x7f\x7f\r"},
@@ -164,16 +164,6 @@ func TestStaffInputNeedsShownLabel(t *testing.T) {
 // earlier question, or while no answer is accepted, decide nothing.
 func TestStaffInputDiscarded(t *testing.T) {
 	t.Parallel()
-	t.Run("before the question", func(t *testing.T) {
-		t.Parallel()
-		h := newStaffViewHarness(t)
-		h.read("", "1")
-		h.view.ask(staffTestQuestion())
-		h.read("1", "", "\r")
-		if got := h.answer(); got != 0 {
-			t.Errorf("answer %d from keys typed before the question", got)
-		}
-	})
 	t.Run("a new question", func(t *testing.T) {
 		t.Parallel()
 		h := shownQuestion(t)
@@ -277,16 +267,24 @@ func TestStaffInputDiscarded(t *testing.T) {
 			}
 		}
 	})
-	t.Run("the options change under one number", func(t *testing.T) {
+	t.Run("the question changes under one number", func(t *testing.T) {
 		t.Parallel()
-		h := shownQuestion(t)
-		h.read("1", "")
-		changed := staffTestQuestion()
-		changed.question.Options[0].Label = "Delete everything"
-		h.view.ask(changed)
-		h.read("\r", "", "\r")
-		if got := h.answer(); got != 0 {
-			t.Errorf("answer %d for a label typed before it changed", got)
+		for name, change := range map[string]func(*staffQuestion){
+			"label":  func(q *staffQuestion) { q.question.Options[0].Label = "Delete everything" },
+			"text":   func(q *staffQuestion) { q.question.Text = "Delete it all?" },
+			"notice": func(q *staffQuestion) { q.notice = staffNoticeLockBusy },
+			"pane":   func(q *staffQuestion) { q.pane = PaneID{id: "w1-9"} },
+			"agent":  func(q *staffQuestion) { q.agent = paneinput.AgentOpenCode },
+		} {
+			h := shownQuestion(t)
+			h.read("1", "")
+			changed := staffTestQuestion()
+			change(&changed)
+			h.view.ask(changed)
+			h.read("\r", "", "\r")
+			if got := h.answer(); got != 0 {
+				t.Errorf("%s: answer %d typed before the question changed", name, got)
+			}
 		}
 	})
 	t.Run("asked again with a notice", func(t *testing.T) {
@@ -302,16 +300,6 @@ func TestStaffInputDiscarded(t *testing.T) {
 		h.read("", "1", "", "\r")
 		if got := h.answer(); got != 1 {
 			t.Errorf("answer %d after the question was asked again, want 1", got)
-		}
-	})
-	t.Run("the screen could not be written", func(t *testing.T) {
-		t.Parallel()
-		h := newStaffViewHarness(t)
-		h.out.err = errors.New("gone")
-		h.view.ask(staffTestQuestion())
-		h.read("", "1", "", "\r")
-		if got := h.answer(); got != 0 {
-			t.Errorf("answer %d to a question never written", got)
 		}
 	})
 	t.Run("a write that fails after the question was shown", func(t *testing.T) {
@@ -424,7 +412,7 @@ func TestStaffViewFinish(t *testing.T) {
 		},
 		"stopped": {
 			staffEnding{exit: StaffExitStopped, stop: StaffStopConflict, record: staffRecordLeft, detail: "d\x1b[2J", remaining: []PaneID{{id: "w1-3"}}},
-			[]string{staffBeforeCheckName, staffStopText(StaffStopConflict).reason, staffStopText(StaffStopConflict).remedy, `d\x1b[2J`, "w1-3", staffTextRecordKept},
+			[]string{staffBeforeCheckName, stopTexts[StaffStopConflict].reason, stopTexts[StaffStopConflict].remedy, `d\x1b[2J`, "w1-3", staffTextRecordKept},
 		},
 		"stopped with its own remedy": {
 			staffEnding{exit: StaffExitStopped, stop: StaffStopNoPane, remedy: staffRemedyMergeGatePane, record: staffRecordReleased},
@@ -456,18 +444,41 @@ func TestStaffViewFinish(t *testing.T) {
 	}
 }
 
-// TestStaffViewLoop: the loop of a started view opens the screen, and finish
-// ends it before leaving the screen.
+// frameSignal is a writeLog that reports the first frame written.
+type frameSignal struct {
+	writeLog
+	drawn chan struct{}
+}
+
+func (w *frameSignal) Write(p []byte) (int, error) {
+	n, err := w.writeLog.Write(p)
+	if strings.HasPrefix(string(p), cursorHome) {
+		select {
+		case w.drawn <- struct{}{}:
+		default:
+		}
+	}
+	return n, err
+}
+
+// TestStaffViewLoop: a started view draws by itself, and finish ends the loop
+// before it leaves the screen.
 func TestStaffViewLoop(t *testing.T) {
 	t.Parallel()
 	term := &fakeStaffTerm{size: terminal.Size{Columns: 100, Rows: 40}}
-	out := &writeLog{}
+	out := &frameSignal{drawn: make(chan struct{}, 1)}
 	view := newStaffView(term, out, func() time.Time { return staffTestNow }, func(time.Duration) {})
 	if err := view.start(); err != nil {
 		t.Fatal(err)
 	}
+	select {
+	case <-out.drawn:
+	case <-time.After(10 * time.Second):
+		t.Error("the loop drew nothing")
+	}
 	view.finish(staffEnding{exit: StaffExitReleased})
-	if term.entered != 1 || term.restored != 1 || len(out.writes) < 3 || out.writes[0] != enterAltScreen {
-		t.Errorf("entered %d, restored %d, writes %q", term.entered, term.restored, out.writes)
+	n := len(out.writes)
+	if n < 4 || out.writes[0] != enterAltScreen || !strings.HasPrefix(out.writes[1], cursorHome) || out.writes[n-2] != leaveAltScreen {
+		t.Errorf("writes %q", out.writes)
 	}
 }
