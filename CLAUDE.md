@@ -1554,7 +1554,8 @@ Only the conventions a linter does not check are worth stating:
   stop reasons and remedies, start conditions, refusal reasons, the words of
   the question, and the last output, which the tool shows to the human in
   Japanese. Reason: the same as the status table exception, the words are the
-  text the tool shows. Boundary: no other staff file of `internal/chief`
+  text the tool shows. Scope: that file, and the same words in the tests of
+  the staff files. Boundary: no other non-test staff file of `internal/chief`
   holds a literal outside ASCII (`TestJapaneseLiteralsLiveInStaffText`); a
   staff file asks this one for a text by a declared kind; comments and
   identifiers stay English.
