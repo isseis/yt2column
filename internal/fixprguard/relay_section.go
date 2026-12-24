@@ -23,8 +23,10 @@ type RelayPushRequest struct {
 	Commit       string
 }
 
-// RelayPush pushes a relay review's record commit. Contract: right before
-// the push, the git state matches the token's baseline with HEAD Commit, a
+// RelayPush pushes a relay review's record commit. Contract: the baseline
+// record the token names is opened first (openRelayBaseline), before any git
+// or gh, and every later error carries its baseline (*RelayBaselineError);
+// right before the push, the git state matches that baseline with HEAD Commit, a
 // record commit (an empty commit whose only parent is a commit whose only
 // parent is the prompt's head) and the push target at the prompt's head
 // (relayGitStateStop sorts a difference); the handoff files read back and the
@@ -40,22 +42,29 @@ func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushReque
 	if !gitstate.ValidObjectID(req.Commit) {
 		return PushResult{}, fmt.Errorf("%w: commit", ErrInvalidInput)
 	}
-	base := req.Token.Baseline()
+	return withRelayBaseline(w, req.Token, func(record relayBaselineRecord) (PushResult, error) {
+		return w.relayPushWith(ctx, gh, req, record)
+	})
+}
+
+// relayPushWith is RelayPush after the baseline record is checked.
+func (w *Worktree) relayPushWith(ctx context.Context, gh *GitHub, req RelayPushRequest, record relayBaselineRecord) (PushResult, error) {
+	base := record.baseline()
 	rule := headRule{kind: headRelayRecorded, commit: req.Commit, remote: base.head}
-	if _, err := w.compareRelayState(ctx, req.Token, rule, checkWithRemote); err != nil {
+	if _, err := w.compareRelayState(ctx, record, rule, checkWithRemote); err != nil {
 		return PushResult{}, err
 	}
-	checked, err := w.readRelayChecked(ctx, req.PR.number, req.Token, req.ResultDigest)
+	checked, err := w.readRelayChecked(ctx, req.PR.number, record, req.ResultDigest)
 	if err != nil {
 		return PushResult{}, err
 	}
-	if err := w.checkRelayCommits(ctx, req.PR.number, req.Token, checked, req.Commit); err != nil {
+	if err := w.checkRelayCommits(ctx, req.PR.number, record.prompt(), checked, req.Commit); err != nil {
 		return PushResult{}, err
 	}
 	if _, err := relayPRCheck(ctx, gh, req.PR, base, checked.values, base.head); err != nil {
 		return PushResult{}, err
 	}
-	state, err := w.compareRelayState(ctx, req.Token, rule, checkWithRemote)
+	state, err := w.compareRelayState(ctx, record, rule, checkWithRemote)
 	if err != nil {
 		return PushResult{}, err
 	}
@@ -67,11 +76,12 @@ func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushReque
 
 // checkRelayCommits checks the messages of the two commits relay-push is to
 // push or write the section after, whose shape the head rule checked:
-// record's parent, the fix commit (checkFixMessage, whose numbers must be
-// well-formed findings, as relay-record requires), and record's
+// commit's parent, the fix commit (checkFixMessage, whose numbers must be
+// well-formed findings, as relay-record requires), and commit's, the record
+// commit,
 // (checkRecordMessage), whose fixed findings must be the fix commit's.
-func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token RelayToken, checked relayChecked, record string) error {
-	_, parents, message, err := w.commitObject(ctx, record)
+func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, prompt RelayPromptID, checked relayChecked, commit string) error {
+	_, parents, message, err := w.commitObject(ctx, commit)
 	if err != nil {
 		return err
 	}
@@ -82,11 +92,11 @@ func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token Rel
 	if err != nil {
 		return err
 	}
-	fixed, err := checkFixMessage(fixMessage, pr, token.PromptID(), checked.result.findings)
+	fixed, err := checkFixMessage(fixMessage, pr, prompt, checked.result.findings)
 	if err != nil {
 		return err
 	}
-	return checkRecordMessage(message, token, checked, fixed)
+	return checkRecordMessage(message, prompt, checked, fixed)
 }
 
 // RelaySectionHeading is the line that starts the relay review's section of
@@ -121,7 +131,9 @@ type RelaySectionResult struct {
 // nothing written:
 //  1. the section file and the correction file pass readTextFile,
 //     checkRelayText, and hold no line starting with '#' (ErrInvalidInput);
-//  2. the git state matches the token's baseline with HEAD the prompt's head
+//     then the baseline record the token names is opened (openRelayBaseline),
+//     whose baseline every later error carries (*RelayBaselineError);
+//  2. the git state matches that baseline with HEAD the prompt's head
 //     or a record commit on it and the push target at ExpectHead
 //     (relayGitStateStop sorts a difference); ExpectHead is the prompt's head
 //     or HEAD's record commit, and, when Check is false and HEAD is a record
@@ -138,8 +150,10 @@ type RelaySectionResult struct {
 //     commit step 2 accepted (ErrHeadDrift), with Check too.
 //
 // With Check it returns there. Otherwise it writes the description, the body
-// alone on standard input, and then removes the prompt's three records, so the
-// prompt no longer counts as open; another prompt's records are untouched.
+// alone on standard input, and then removes the prompt's begin, stop, and
+// take records, so the prompt no longer counts as open; its baseline record
+// stays, so the same token can be taken again, and another prompt's records
+// are untouched.
 // Bytes outside the replaced subsection and the added paragraph are kept. A
 // reviewer's edit between the read and the write is overwritten, as with
 // append-pr.
@@ -151,11 +165,19 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 	if err != nil {
 		return RelaySectionResult{}, err
 	}
-	base := req.Token.Baseline()
+	return withRelayBaseline(w, req.Token, func(record relayBaselineRecord) (RelaySectionResult, error) {
+		return w.relaySectionWith(ctx, gh, req, text, correction, record)
+	})
+}
+
+// relaySectionWith is RelaySection after its files, whose contents text and
+// correction hold, and the baseline record are checked.
+func (w *Worktree) relaySectionWith(ctx context.Context, gh *GitHub, req RelaySectionRequest, text, correction string, record relayBaselineRecord) (RelaySectionResult, error) {
+	base := record.baseline()
 	rule := headRule{kind: headRelayRecorded, remote: req.ExpectHead, orAnchor: true}
 	head := ""
 	checkState := func() error {
-		state, err := w.compareRelayState(ctx, req.Token, rule, checkWithRemote)
+		state, err := w.compareRelayState(ctx, record, rule, checkWithRemote)
 		if err != nil {
 			return err
 		}
@@ -165,14 +187,14 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 	if err := checkState(); err != nil {
 		return RelaySectionResult{}, err
 	}
-	checked, err := w.readRelayChecked(ctx, req.PR.number, req.Token, req.ResultDigest)
+	checked, err := w.readRelayChecked(ctx, req.PR.number, record, req.ResultDigest)
 	if err != nil {
 		return RelaySectionResult{}, err
 	}
 	// A record commit HEAD is at must be this prompt's, not another
 	// prompt's on the same head.
 	if head != base.head {
-		if err := w.checkRelayCommits(ctx, req.PR.number, req.Token, checked, head); err != nil {
+		if err := w.checkRelayCommits(ctx, req.PR.number, record.prompt(), checked, head); err != nil {
 			return RelaySectionResult{}, err
 		}
 	}
@@ -186,7 +208,7 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 	if checkPostText(current) != nil {
 		return RelaySectionResult{}, ErrCurrentBodyMention
 	}
-	body, err := relaySectionEdit(current, req.Token.PromptID(), text, correction)
+	body, err := relaySectionEdit(current, record.prompt(), text, correction)
 	if err != nil {
 		return RelaySectionResult{}, err
 	}
@@ -212,7 +234,7 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 	if _, err := gh.runGH(ctx, []byte(body), "pr", "edit", req.PR.number.String(), "--body-file", "-"); err != nil {
 		return RelaySectionResult{}, ghFailure("pr edit", err)
 	}
-	if err := w.removeRelayRecords(req.Token.PromptID()); err != nil {
+	if err := w.removeRelayRecords(record.prompt()); err != nil {
 		return RelaySectionResult{}, err
 	}
 	return RelaySectionResult{Protocol: Protocol, Written: true}, nil

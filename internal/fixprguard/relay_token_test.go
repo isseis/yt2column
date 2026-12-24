@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -55,36 +54,26 @@ func TestRelayPromptID(t *testing.T) {
 	}
 }
 
-// mustRelayToken takes a relay baseline and the state outside it of r and
-// returns a take token for them, with a fixed prompt ID and prompt digest.
-func mustRelayToken(t *testing.T, r *testRepo) RelayToken {
-	t.Helper()
-	w, _ := newTestWorktree(t, r.Dir, r.Home)
-	base, err := w.baselineOf(t.Context(), baselineRelay)
-	if err != nil {
-		t.Fatalf("baselineOf: %v", err)
-	}
-	extra, err := w.relayExtra(t.Context())
-	if err != nil {
-		t.Fatalf("relayExtra: %v", err)
-	}
-	prompt, err := ParseRelayPromptID("relay-0123456789abcdef")
+// TestRelayTokenRoundTrip: a token is 38 characters of the fixed set, holds
+// the prompt ID's random bytes and the digest, and parses back to them. The
+// values hold both '-' and '_', which base64url alone writes.
+func TestRelayTokenRoundTrip(t *testing.T) {
+	t.Parallel()
+	prompt, err := ParseRelayPromptID("relay-fbefbefffffffbef")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newRelayToken(prompt, strings.Repeat("a", digestLength), extra, base)
-}
-
-func TestRelayTokenRoundTrip(t *testing.T) {
-	t.Parallel()
-	r := newTestRepo(t)
-	token := mustRelayToken(t, r)
-	parsed, err := ParseRelayToken(token.String())
+	const want = "rt2.----____--8.----____----____----_w"
+	token := newRelayToken(prompt, "----____----____----_w")
+	if got := token.String(); got != want || len(got) != 38 {
+		t.Fatalf("String = %q, want %q", got, want)
+	}
+	parsed, err := ParseRelayToken(want)
 	if err != nil {
 		t.Fatalf("ParseRelayToken: %v", err)
 	}
-	if parsed != token {
-		t.Errorf("round trip changed the token: %q", parsed.String())
+	if parsed != token || parsed.PromptID() != prompt {
+		t.Errorf("round trip = %q of prompt %s", parsed.String(), parsed.PromptID())
 	}
 	if got := (RelayToken{}).String(); got != "" {
 		t.Errorf("zero token String = %q, want empty", got)
@@ -93,17 +82,20 @@ func TestRelayTokenRoundTrip(t *testing.T) {
 
 func TestRelayTokenMalformed(t *testing.T) {
 	t.Parallel()
-	r := newTestRepo(t)
-	token := mustRelayToken(t, r).String()
-	fields := strings.Split(token, ".")
-	with := func(i int, v string) string {
-		f := slices.Clone(fields)
-		f[i] = v
-		return strings.Join(f, ".")
+	const prompt, sum = "ASNFZ4mrze8", "AAAAAAAAAAAAAAAAAAAAAA"
+	if _, err := ParseRelayToken("rt2." + prompt + "." + sum); err != nil {
+		t.Fatalf("the token the rows change is refused: %v", err)
 	}
-	// The baseline begin takes, in place of the relay baseline.
-	roundBase := strings.Join(fields[relayTokenFields:], ".")
-	roundBase = baselineVersion + strings.TrimPrefix(roundBase, relayBaselineVersion)
+	// The form before this version: the prompt ID, three digests, and the
+	// whole baseline.
+	digest, oid := strings.Repeat("a", 64), strings.Repeat("1", 40)
+	old := strings.Join([]string{
+		"rt1", "relay-0123456789abcdef", digest, digest, digest,
+		"rb4", oid, digest, oid, digest, digest, digest, digest, digest, digest,
+	}, ".")
+	if len(old) != 762 {
+		t.Fatalf("the earlier form is %d characters, want 762", len(old))
+	}
 	for _, tc := range []struct {
 		name  string
 		token string
@@ -114,21 +106,25 @@ func TestRelayTokenMalformed(t *testing.T) {
 		// the length or the character check rejects it as malformed.
 		{"over_the_length_cap", "rt0." + strings.Repeat("a", maxRelayTokenLength), ErrInvalidInput},
 		{"space", "rt0.relay 0123456789abcdef", ErrInvalidInput},
-		{"underscore", "rt0.relay_0123456789abcdef", ErrInvalidInput},
-		{"unknown_version_shape", with(0, "xx1"), ErrInvalidInput},
-		{"older_version", with(0, "rt0"), ErrTokenStale},
-		{"newer_version", with(0, "rt2"), ErrTokenStale},
-		{"older_version_other_shape", "rt0.relay-0123456789abcdef", ErrTokenStale},
-		{"older_baseline_version", with(relayTokenFields, "rb3"), ErrTokenStale},
-		{"newer_baseline_version_shape", strings.Join(append(slices.Clone(fields[:relayTokenFields]), "rb5", "x"), "."), ErrTokenStale},
-		{"begin_baseline", strings.Join(append(slices.Clone(fields[:relayTokenFields]), roundBase), "."), ErrInvalidInput},
-		{"no_baseline", strings.Join(fields[:relayTokenFields], "."), ErrInvalidInput},
-		{"prompt_id", with(1, "relay-0123"), ErrInvalidInput},
-		{"prompt_digest_short", with(2, fields[2][1:]), ErrInvalidInput},
-		{"replace_digest_upper_case", with(3, strings.ToUpper(fields[3])), ErrInvalidInput},
-		{"ops_digest_not_hex", with(4, strings.Repeat("g", digestLength)), ErrInvalidInput},
-		{"baseline_field_missing", strings.Join(fields[:len(fields)-1], "."), ErrInvalidInput},
-		{"baseline_head_short", with(relayTokenFields+1, fields[relayTokenFields+1][1:]), ErrInvalidInput},
+		{"padding", "rt0." + prompt + "=." + sum, ErrInvalidInput},
+		{"standard_alphabet", "rt0.+" + prompt[1:] + "." + sum, ErrInvalidInput},
+		// The decoder skips a line break, so only the character check sees it.
+		{"line_break", "rt2." + prompt + "\n." + sum, ErrInvalidInput},
+		{"unknown_version_shape", "xx1." + prompt + "." + sum, ErrInvalidInput},
+		{"earlier_form", old, ErrTokenStale},
+		{"older_version_other_shape", "rt0.x", ErrTokenStale},
+		{"newer_version", "rt3." + prompt + "." + sum, ErrTokenStale},
+		{"field_missing", "rt2." + prompt, ErrInvalidInput},
+		{"field_added", "rt2." + prompt + "." + sum + "." + sum, ErrInvalidInput},
+		// Each decodes, to one byte fewer or more than the field holds.
+		{"prompt_short", "rt2.AAAAAAAAAA." + sum, ErrInvalidInput},
+		{"prompt_long", "rt2.AAAAAAAAAAAA." + sum, ErrInvalidInput},
+		{"digest_short", "rt2." + prompt + "." + sum[:20], ErrInvalidInput},
+		{"digest_long", "rt2." + prompt + "." + sum + "A", ErrInvalidInput},
+		// The last characters below differ from the accepted ones in the bits
+		// no byte uses.
+		{"prompt_trailing_bits", "rt2.ASNFZ4mrze9." + sum, ErrInvalidInput},
+		{"digest_trailing_bits", "rt2." + prompt + "." + sum[:21] + "B", ErrInvalidInput},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -2,6 +2,7 @@ package fixprguard
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -13,19 +14,28 @@ import (
 const (
 	// relayTokenVersion prefixes a take token, so a token of another shape
 	// or of another version of the tool is told apart rather than misread.
-	// When the token's fields change, it changes.
-	relayTokenVersion = "rt1"
+	// It changes when the token's fields change, and also when the form of the
+	// baseline record or the version of the baseline the record holds
+	// (relayBaselineVersion) changes: the token carries neither, so only this
+	// version tells a token made before such a change as stale.
+	relayTokenVersion = "rt2"
 	// relayTokenVersionPrefix starts every take token version, this one's and
 	// the ones before and after it, so a token of another version is stale,
 	// not malformed.
 	relayTokenVersionPrefix = "rt"
 	// maxRelayTokenLength bounds a take token. The token is an argument the
-	// user copies, so it stays well under any shell's limit.
+	// user copies, so it stays well under any shell's limit. It is far above
+	// this version's length, so a longer token of an earlier version is still
+	// read as far as its version and reported as stale, not malformed.
 	maxRelayTokenLength = 1024
-	// relayTokenFields is the number of "."-separated fields of a take token
-	// before its baseline: the version, the prompt ID, the prompt file's
-	// digest, and the two digests of the git state outside the baseline.
-	relayTokenFields = 5
+	// relayTokenFields is the number of "."-separated fields of a take token:
+	// the version, the random bytes of the prompt ID, and the digest of the
+	// prompt's baseline record.
+	relayTokenFields = 3
+	// relayRecordSumBytes is the length of the digest of a baseline record a
+	// take token holds: 128 bits of its SHA-256, so finding another record
+	// that matches takes about 2^128 tries.
+	relayRecordSumBytes = 16
 
 	// relayPromptIDPrefix starts every prompt ID.
 	relayPromptIDPrefix = "relay-"
@@ -51,7 +61,7 @@ const (
 // RelayPromptID names one prompt of a relay review: relayPromptIDPrefix
 // followed by relayPromptIDHexLength lowercase hex digits drawn from a
 // cryptographic random source. The zero value is not usable; only
-// ParseRelayPromptID and newRelayPromptID build one.
+// ParseRelayPromptID and relayPromptIDOf build one.
 type RelayPromptID struct {
 	promptIDValue string
 }
@@ -73,7 +83,13 @@ func newRelayPromptID(rand io.Reader) (RelayPromptID, error) {
 	if _, err := io.ReadFull(rand, buf); err != nil {
 		return RelayPromptID{}, fmt.Errorf("read prompt ID: %w", err)
 	}
-	return RelayPromptID{promptIDValue: relayPromptIDPrefix + hex.EncodeToString(buf)}, nil
+	return relayPromptIDOf(buf), nil
+}
+
+// relayPromptIDOf is the prompt ID of random, relayPromptIDRandBytes bytes a
+// caller drew or read from a take token.
+func relayPromptIDOf(random []byte) RelayPromptID {
+	return RelayPromptID{promptIDValue: relayPromptIDPrefix + hex.EncodeToString(random)}
 }
 
 // String returns the prompt ID; it is empty for the zero value.
@@ -90,29 +106,28 @@ type relayExtraState struct {
 }
 
 // RelayToken is the take identifier the prompt phase prints and the take
-// phase receives as an argument: the prompt ID, the SHA-256 of the prompt
-// file, the baseline of the git state, and the digests of the git state
-// outside the baseline. Callers treat it as opaque: only ParseRelayToken
+// phase receives as an argument: a prompt ID and the truncated SHA-256 of the
+// prompt's baseline record. It holds no baseline, so a git state cannot be
+// compared with a token alone: the record it names must be opened and checked
+// first (openRelayBaseline). Callers treat it as opaque: only ParseRelayToken
 // reads it, and only newRelayToken builds one. The zero value is not usable.
 type RelayToken struct {
-	relayPrompt  RelayPromptID
-	promptDigest string
-	extraState   relayExtraState
-	relayBase    Baseline
+	relayPrompt RelayPromptID
+	recordSum   string
 }
 
 // newRelayToken is the only constructor; ParseRelayToken and the prompt
-// phase use it.
-func newRelayToken(prompt RelayPromptID, promptDigest string, extra relayExtraState, base Baseline) RelayToken {
-	return RelayToken{relayPrompt: prompt, promptDigest: promptDigest, extraState: extra, relayBase: base}
+// phase use it. recordSum is relayRecordSum's result, or a value of its form.
+func newRelayToken(prompt RelayPromptID, recordSum string) RelayToken {
+	return RelayToken{relayPrompt: prompt, recordSum: recordSum}
 }
 
 // ParseRelayToken parses a take token. A token that is too long, holds a
-// character other than ASCII letters, digits, '.' and '-', or is not in the
-// shape of this version is ErrInvalidInput, rejected before any git or gh
-// runs. A token of another take token version, or whose baseline is of
-// another version than this tool's, is ErrTokenStale: it was made by another
-// build of the tool and cannot be compared.
+// character other than ASCII letters, digits, '.', '-' and '_', or is not in
+// the shape of this version is ErrInvalidInput, rejected before any git or gh
+// runs. The version is read before the other fields: a token of another take
+// token version is ErrTokenStale whatever its shape, as it was made by
+// another build of the tool.
 func ParseRelayToken(s string) (RelayToken, error) {
 	if s == "" || len(s) > maxRelayTokenLength || !relayTokenChars(s) {
 		return RelayToken{}, fmt.Errorf("%w: take token characters", ErrInvalidInput)
@@ -125,29 +140,26 @@ func ParseRelayToken(s string) (RelayToken, error) {
 	default:
 		return RelayToken{}, fmt.Errorf("%w: take token shape", ErrInvalidInput)
 	}
-	if len(fields) <= relayTokenFields {
+	if len(fields) != relayTokenFields {
 		return RelayToken{}, fmt.Errorf("%w: take token shape", ErrInvalidInput)
 	}
-	if v := fields[relayTokenFields]; v != relayBaselineVersion {
-		if versionLike(v, relayBaselineVersionPrefix) {
-			return RelayToken{}, fmt.Errorf("%w: baseline version", ErrTokenStale)
-		}
-		return RelayToken{}, fmt.Errorf("%w: take token shape", ErrInvalidInput)
+	random, ok := decodeRelayField(fields[1], relayPromptIDRandBytes)
+	if !ok {
+		return RelayToken{}, fmt.Errorf("%w: take token prompt", ErrInvalidInput)
 	}
-	prompt, err := ParseRelayPromptID(fields[1])
-	if err != nil {
-		return RelayToken{}, err
+	if _, ok := decodeRelayField(fields[2], relayRecordSumBytes); !ok {
+		return RelayToken{}, fmt.Errorf("%w: take token digest", ErrInvalidInput)
 	}
-	for _, d := range fields[2:relayTokenFields] {
-		if !validHex(d, digestLength) {
-			return RelayToken{}, fmt.Errorf("%w: take token digest", ErrInvalidInput)
-		}
-	}
-	base, err := parseBaseline(strings.Join(fields[relayTokenFields:], "."), baselineRelay)
-	if err != nil {
-		return RelayToken{}, err
-	}
-	return newRelayToken(prompt, fields[2], relayExtraState{replace: fields[3], ops: fields[4]}, base), nil
+	return newRelayToken(relayPromptIDOf(random), fields[2]), nil
+}
+
+// decodeRelayField decodes a token field that holds exactly n bytes in
+// base64url without padding. The decoding is strict, so nonzero trailing bits
+// are refused and n bytes have one spelling only: two fields can be compared
+// as text. The caller has refused the line breaks the decoder would skip.
+func decodeRelayField(s string, n int) ([]byte, bool) {
+	b, err := base64.RawURLEncoding.Strict().DecodeString(s)
+	return b, err == nil && len(b) == n
 }
 
 // String returns the token form; it is empty for the zero value.
@@ -155,34 +167,24 @@ func (t RelayToken) String() string {
 	if !t.usable() {
 		return ""
 	}
-	return strings.Join([]string{
-		relayTokenVersion, t.relayPrompt.String(), t.promptDigest, t.extraState.replace, t.extraState.ops, t.relayBase.String(),
-	}, ".")
+	// A usable prompt ID always holds hex digits after its prefix.
+	random, err := hex.DecodeString(strings.TrimPrefix(t.relayPrompt.String(), relayPromptIDPrefix))
+	if err != nil {
+		return ""
+	}
+	return strings.Join([]string{relayTokenVersion, base64.RawURLEncoding.EncodeToString(random), t.recordSum}, ".")
 }
 
-func (t RelayToken) usable() bool {
-	return t.relayPrompt.usable() && t.relayBase.usable() && t.promptDigest != ""
-}
+func (t RelayToken) usable() bool { return t.relayPrompt.usable() && t.recordSum != "" }
 
 // PromptID returns the token's prompt ID.
 func (t RelayToken) PromptID() RelayPromptID { return t.relayPrompt }
 
-// PromptDigest returns the SHA-256 of the prompt file, hex-encoded.
-func (t RelayToken) PromptDigest() string { return t.promptDigest }
-
-// extra returns the git state outside the baseline the token holds.
-func (t RelayToken) extra() relayExtraState { return t.extraState }
-
-// Baseline returns the baseline of the git state the token holds. A stop on
-// a target file difference prints it, so the user can compare the records as
-// for begin's baseline.
-func (t RelayToken) Baseline() Baseline { return t.relayBase }
-
-// relayTokenChars reports whether s holds only ASCII letters, digits, '.' and
-// '-', the characters a shell passes unquoted.
+// relayTokenChars reports whether s holds only ASCII letters, digits, '.',
+// '-' and '_', the characters a shell passes unquoted.
 func relayTokenChars(s string) bool {
 	for i := range len(s) {
-		if c := s[i]; !isASCIIAlnum(c) && c != '.' && c != '-' {
+		if c := s[i]; !isASCIIAlnum(c) && c != '.' && c != '-' && c != '_' {
 			return false
 		}
 	}
