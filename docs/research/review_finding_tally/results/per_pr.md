@@ -4,11 +4,11 @@
 - Fetched PRs merged after: 2026-11-26T07:16:49Z
 - Fetched at: 2026-12-23T14:16:27Z
 - Compared PRs merged after: 2026-11-26T07:16:49Z
-- _context.md commit: 6cd4aaa764f7d640bdc391a13af42542e8ba0e34
+- _context.md commit: 97d1b997acb023fd9dd4f63144b421c78e3f00f1
 - Commit that split the cross-check roles: b962a4d2bad4e086060f381e4d1d548f258c46d1
 - Tally code commit: 2bc6fbdd588213465d6c1eaecdfd44df88ea7c17
 - Tally code changes after the commit: none
-- judgments.md: sha256 77df141401684ceec3daa7560c768692a141549d592d696ce7a27192ab3cc2b3
+- judgments.md: sha256 936efaecf8b3f985be73dbb032f1f9921ff33929acc45654aef26f1d8d96f46d
 - leaks.md: sha256 68addba6644d4f6dad8752a1867ee6d1eb5d709bf2de5f42cb11c2715f856f1b
 
 ## Findings by PR and source
