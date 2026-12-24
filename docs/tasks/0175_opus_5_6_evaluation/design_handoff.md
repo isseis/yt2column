@@ -4,7 +4,7 @@
 
 ## H-01: 応答の拒否の見分け方
 
-**懸念:** 公式の文書は、`claude-opus-5-6` が生物学などの一部の話題で、`claude-opus-5-5` より多く `stop_reason: "refusal"` を返しうるとしている。アダプタはこれを想定外の終了として扱う（`internal/llm/claude/response.go:117`）。
+**懸念:** 公式の文書は、`claude-opus-5-6` が生物学などの一部の話題で、`claude-opus-5-5` より多く `stop_reason: "refusal"` を返しうるとしている（[What's new in Claude Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6)、2026-12-24 確認）。アダプタはこれを想定外の終了として扱う（`internal/llm/claude/response.go:117`）。
 **重要な理由:** 評価の記録で、応答の拒否をほかの失敗と分ける必要がある（AC-08）。
 **候補:** 今のエラーメッセージが引用する `stop_reason` の値で見分ける。コードは変えない。
 **関連:** F-004（AC-08）
