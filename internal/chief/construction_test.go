@@ -25,7 +25,10 @@ var guardedTypes = map[string][]string{
 	// The status table chooses behavior by these declared values, so only
 	// the reader that declares them may make one.
 	"displayUnit": {"sanitizeUnits"},
-	"tabLabel":    {"parseTabList"},
+	// The text above a question is untrusted and shown only, so only its
+	// reader may make one.
+	"aboveText": {"readAboveText"},
+	"tabLabel":  {"parseTabList"},
 	// A main row is classified by the identification's declared kind, so only
 	// the identification may make one.
 	"mainTaskResult": {"identifyMainTask"},
@@ -141,26 +144,7 @@ func constructionViolations(t *testing.T, fset *token.FileSet, files []*ast.File
 // guarded type outside its constructor.
 func TestGuardedTypesAreBuiltOnlyByTheirConstructors(t *testing.T) {
 	t.Parallel()
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	var files []*ast.File
-	for _, e := range entries {
-		name := e.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(fset, filepath.Join(".", name), nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, file)
-	}
-	if len(files) == 0 {
-		t.Fatal("no source files read")
-	}
+	fset, files := parsePackageSources(t)
 	for _, v := range constructionViolations(t, fset, files) {
 		t.Errorf("%s", v)
 	}
@@ -289,5 +273,126 @@ func (holder) viaMethod() CommitID { return CommitID{hex: "x"} }
 	}
 	if slices.ContainsFunc(got, func(v string) bool { return strings.Contains(v, "built in ParseCommitID at") }) {
 		t.Errorf("the parser itself is reported: %v", got)
+	}
+}
+
+// parsePackageSources parses the files of this package that are not tests.
+func parsePackageSources(t *testing.T) (*token.FileSet, []*ast.File) {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, filepath.Join(".", name), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	if len(files) == 0 {
+		t.Fatal("no source files read")
+	}
+	return fset, files
+}
+
+// aboveTextViolations returns every use of aboveText's lines outside
+// screen_above.go, and every call of displayRows outside the view's files
+// (staff_view*.go).
+func aboveTextViolations(fset *token.FileSet, files []*ast.File) []string {
+	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	conf := types.Config{Importer: emptyImporter{}, Error: func(error) {}}
+	pkg, _ := conf.Check("chief", fset, files, info)
+	// The members are matched as declared objects, so a use through a type
+	// that embeds aboveText is found too.
+	var lines, displayRows types.Object
+	if obj := pkg.Scope().Lookup("aboveText"); obj != nil {
+		lines, _, _ = types.LookupFieldOrMethod(obj.Type(), true, pkg, "lines")
+		displayRows, _, _ = types.LookupFieldOrMethod(obj.Type(), true, pkg, "displayRows")
+	}
+	if lines == nil || displayRows == nil {
+		return []string{"aboveText, its lines, or displayRows was not found"}
+	}
+	var out []string
+	for _, file := range files {
+		name := filepath.Base(fset.Position(file.Pos()).Filename)
+		reader := name == "screen_above.go"
+		view := strings.HasPrefix(name, "staff_view")
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || info.Selections[sel] == nil {
+				return true
+			}
+			obj := info.Selections[sel].Obj()
+			if obj == lines && !reader {
+				out = append(out, "lines used at "+fset.Position(sel.Pos()).String())
+			}
+			if obj == displayRows && !view {
+				out = append(out, "displayRows used at "+fset.Position(sel.Pos()).String())
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// TestAboveTextIsReadOnlyByTheView reads the package's source and finds no
+// use of the text above a question's lines outside its reader, and no call of
+// displayRows outside the view.
+func TestAboveTextIsReadOnlyByTheView(t *testing.T) {
+	t.Parallel()
+	fset, files := parsePackageSources(t)
+	for _, v := range aboveTextViolations(fset, files) {
+		t.Errorf("%s", v)
+	}
+
+	// The check itself finds each way of breaking it, so it cannot pass
+	// because it reads nothing.
+	const above = `package chief
+
+type aboveText struct{ lines []string }
+
+func (a aboveText) displayRows() []string { return a.lines }
+`
+	const other = `package chief
+
+func leak(a aboveText) []string { return a.lines }
+
+func call(a *aboveText) []string { return a.displayRows() }
+
+type row struct{ aboveText }
+
+func embedded(r row) ([]string, []string) { return r.lines, r.displayRows() }
+`
+	const view = `package chief
+
+func show(a aboveText) []string { return a.displayRows() }
+`
+	fset = token.NewFileSet()
+	var sources []*ast.File
+	for name, src := range map[string]string{"screen_above.go": above, "other.go": other, "staff_view.go": view} {
+		file, err := parser.ParseFile(fset, name, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, file)
+	}
+	got := aboveTextViolations(fset, sources)
+	slices.Sort(got)
+	kinds := make([]string, len(got))
+	for i, v := range got {
+		kind, at, _ := strings.Cut(v, " used at ")
+		if strings.HasPrefix(at, "other.go") {
+			kinds[i] = kind
+		}
+	}
+	if !slices.Equal(kinds, []string{"displayRows", "displayRows", "lines", "lines"}) {
+		t.Errorf("violations = %v, want the four of other.go", got)
 	}
 }

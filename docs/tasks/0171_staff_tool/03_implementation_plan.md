@@ -168,20 +168,20 @@
 #### ステップ 3-1：問いの上の文
 
 -   **変えるファイル:** `internal/chief/screen_above.go`・`screen_above_test.go`、`screen_claude.go`、`screen_opencode.go`、`construction_test.go`、`CLAUDE.md`
--   [ ] 問いの枠の境目を決める処理を関数に取り出し、問いの読み取りと、設計 3.5 の `aboveText` の切り出しの両方が使う。
--   [ ] `testdata/screens/` のサンプルで、切り出す範囲、文がない場合、読めない場合を、Claude Code と OpenCode のそれぞれで確かめる。
--   [ ] `aboveText` の `lines` に触れるファイルと、`displayRows` を呼ぶファイルが設計 3.5 のとおりであることを、ソースを調べるテストで確かめる。
--   [ ] 問いの上の文だけが違う 2 つの画面で、照合値と、中継してよいかの判定が同じになることを確かめる。
--   [ ] `CLAUDE.md` の画面の読み取りの例外に、問いの上の文を切り出すことと、中身で動作を選ばないことを足す。
+-   [x] 問いの枠の境目を決める処理を関数に取り出し、問いの読み取りと、設計 3.5 の `aboveText` の切り出しの両方が使う。
+-   [x] `testdata/screens/` のサンプルで、切り出す範囲、文がない場合、読めない場合を、Claude Code と OpenCode のそれぞれで確かめる。
+-   [x] `aboveText` の `lines` に触れるファイルと、`displayRows` を呼ぶファイルが設計 3.5 のとおりであることを、ソースを調べるテストで確かめる。
+-   [x] 問いの上の文だけが違う 2 つの画面で、照合値と、中継してよいかの判定が同じになることを確かめる。
+-   [x] `CLAUDE.md` の画面の読み取りの例外に、問いの上の文を切り出すことと、中身で動作を選ばないことを足す。
 -   **完了の条件:** 今の画面の読み取りのテストが、期待する値を変えずに通る。
 
 #### ステップ 3-2：chief の中継を共有の部品に分ける
 
 -   **変えるファイル:** `internal/chief/relay_core.go`、`relay.go`、`send.go`、`relay_test.go`、`send_test.go`
--   [ ] 設計 3.4 の `relayQuestion`・`relayKeyWriter`・`relayOutcome`・`relayResult` を `relay_core.go` に作り、判定、照合、キー入力、送った後の確かめを移す。
--   [ ] `chiefSendRecorder` に終わりの記録の文を項目として足し、中継の終わりの記録に `relaySentDetail` が今と同じく残るようにする。
--   [ ] `relay.go` には、要求の読み取り、chief の排他、chief の記録と出力への置き換えだけを残す。staff 稼働中の確かめは `holdWorkspace` に残す。
--   [ ] 共有の部品だけを呼ぶテストを足し、`relayOutcome` の 4 つの結果を確かめる。
+-   [x] 設計 3.4 の `relayQuestion`・`relayKeyWriter`・`relayOutcome`・`relayResult` を `relay_core.go` に作り、判定、照合、キー入力、送った後の確かめを移す。
+-   [x] `chiefSendRecorder` に終わりの記録の文を項目として足し、中継の終わりの記録に `relaySentDetail` が今と同じく残るようにする。
+-   [x] `relay.go` には、要求の読み取り、chief の排他、chief の記録と出力への置き換えだけを残す。staff 稼働中の確かめは `holdWorkspace` に残す。
+-   [x] 共有の部品だけを呼ぶテストを足し、`relayOutcome` の 4 つの結果を確かめる。
 -   **完了の条件:** 今の `TestRelay*`・`TestCheckValueChanges`・`TestNoCheckValueForUnrelayable` が、期待する値を変えずに通る。
 
 ### PR-2 作成ポイント: text above a question and shared relay core
@@ -198,10 +198,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1486
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 4: 表示の部品
 
@@ -677,7 +677,7 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 ## 6. 実装チェックリスト (Implementation Checklist)
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 2-1 / 2-2）
-- [ ] PR-2 マージ済み（対象ステップ: 3-1 / 3-2）
+- [x] PR-2 マージ済み（対象ステップ: 3-1 / 3-2）
 - [ ] PR-3 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
 - [ ] PR-4 マージ済み（対象ステップ: 4-4 / 4-5）
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3）

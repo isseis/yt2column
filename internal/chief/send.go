@@ -272,8 +272,10 @@ const (
 )
 
 // sendRecorder writes the records of one send: chief's send record and
-// stop, or staff's assignment record. The send path calls it and writes no
-// record itself.
+// stop, or staff's assignment record. The send path and the relay call it and
+// write no record themselves. For a relay, the "input" is its one key: fail
+// runs when the key may have reached the pane, end when the agent left the
+// question, and typed is never called.
 type sendRecorder interface {
 	// begin runs after the check before the first input passed and before
 	// that input; an error sends nothing.
@@ -320,6 +322,9 @@ type chiefSendRecorder struct {
 	now   func() time.Time
 	build func() (SendRecord, error)
 	id    string
+	// endDetail is the reason the end record of a sent send holds, when set:
+	// a relay says what it saw.
+	endDetail string
 }
 
 func (r *chiefSendRecorder) begin(_ context.Context) error {
@@ -367,10 +372,14 @@ func stopReason(last SentStep, f *checkFailure) string {
 }
 
 func (r *chiefSendRecorder) end(_ context.Context, last SentStep) error {
-	if err := r.held.EndSend(r.id, OutcomeSent.String(), "", last, r.now()); err != nil {
+	if err := r.held.EndSend(r.id, OutcomeSent.String(), r.endDetail, last, r.now()); err != nil {
 		// The start without an end would stop the workspace at the next
 		// settle; stop it now so the record and the result agree.
-		wrapped := fmt.Errorf("sent, but the end record cannot be written, so the workspace is stopped: %w", err)
+		said := "sent, but"
+		if r.endDetail != "" {
+			said = r.endDetail + ";"
+		}
+		wrapped := fmt.Errorf("%s the end record cannot be written, so the workspace is stopped: %w", said, err)
 		_ = r.held.Stop(wrapped.Error(), "", r.id, r.now())
 		return wrapped
 	}
@@ -816,11 +825,17 @@ func (s sendContext) prompt(ctx context.Context, opts sendOptions, res ActionRes
 // name; last is the last input confirmed before it, which the stop record
 // names.
 func (s sendContext) fail(ctx context.Context, rec sendRecorder, res ActionResult, attempted, last SentStep, f *checkFailure) ActionResult {
-	res.Outcome, res.Reason, res.Step, res.Detail = OutcomeSentThenFailed, f.reason, attempted, f.detail
-	res.Left, res.Status, res.Screen = f.left, f.agent.Status, f.screen
+	res = sentThenFailed(res, attempted, f)
 	if err := rec.fail(ctx, attempted, last, f); err != nil {
 		res.Detail += "; " + err.Error()
 	}
+	return res
+}
+
+// sentThenFailed fills res with the failure f of the input attempted.
+func sentThenFailed(res ActionResult, attempted SentStep, f *checkFailure) ActionResult {
+	res.Outcome, res.Reason, res.Step, res.Detail = OutcomeSentThenFailed, f.reason, attempted, f.detail
+	res.Left, res.Status, res.Screen = f.left, f.agent.Status, f.screen
 	return res
 }
 

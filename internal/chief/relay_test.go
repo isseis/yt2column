@@ -686,3 +686,217 @@ func TestRelayFailureWritesStopBeforeEnd(t *testing.T) {
 		t.Errorf("records created %v; want the stop before the end", created)
 	}
 }
+
+// recordingRecorder is a sendRecorder that keeps the names of its calls and
+// returns the errors it was given.
+type recordingRecorder struct {
+	calls                      []string
+	beginErr, abortErr, endErr error
+}
+
+func (r *recordingRecorder) begin(context.Context) error {
+	r.calls = append(r.calls, "begin")
+	return r.beginErr
+}
+
+func (r *recordingRecorder) abort(context.Context, NotSentReason, string) error {
+	r.calls = append(r.calls, "abort")
+	return r.abortErr
+}
+
+func (r *recordingRecorder) typed(context.Context, SentStep, string) error {
+	r.calls = append(r.calls, "typed")
+	return nil
+}
+
+func (r *recordingRecorder) fail(context.Context, SentStep, SentStep, *checkFailure) error {
+	r.calls = append(r.calls, "fail")
+	return nil
+}
+
+func (r *recordingRecorder) end(context.Context, SentStep) error {
+	r.calls = append(r.calls, "end")
+	return r.endErr
+}
+
+// keyWriterFunc is a relayKeyWriter that runs a function.
+type keyWriterFunc func(ctx context.Context, target Agent, key paneinput.RelayKey) error
+
+func (f keyWriterFunc) SendKeys(ctx context.Context, target Agent, key paneinput.RelayKey) error {
+	return f(ctx, target, key)
+}
+
+// TestRelayQuestionOutcomes checks the four outcomes of the shared relay,
+// with what it records for each, using no chief record or exclusion.
+func TestRelayQuestionOutcomes(t *testing.T) {
+	t.Parallel()
+	sent := func(err error) keyWriterFunc {
+		return func(context.Context, Agent, paneinput.RelayKey) error { return err }
+	}
+	cases := map[string]struct {
+		option  int
+		writer  keyWriterFunc
+		rec     recordingRecorder
+		outcome relayOutcome
+		reason  NotSentReason
+		calls   []string
+		detail  string // a part of the failure's detail
+		// stale gives the target another question than the check value's.
+		stale bool
+		// elsewhere gives a worktree the pane does not run at the root of.
+		elsewhere bool
+	}{
+		"target of another question": {option: 1, stale: true, outcome: relayMismatch, reason: NotSentCheckMismatch},
+		"pane off the worktree root": {option: 1, elsewhere: true, outcome: relayRefused, reason: NotSentNotRelayable},
+		"no such option":             {option: 9, outcome: relayRefused, reason: NotSentBadOption},
+		"begin fails": {
+			option: 1, rec: recordingRecorder{beginErr: errors.New("full")},
+			outcome: relayRefused, reason: NotSentUnreadable, calls: []string{"begin"},
+		},
+		"writer refuses": {
+			option: 1, writer: sent(errWriteRefused),
+			outcome: relayRefused, reason: NotSentUnreadable, calls: []string{"begin", "abort"},
+		},
+		"writer refuses, abort not written": {
+			option: 1, writer: sent(errWriteRefused), rec: recordingRecorder{abortErr: errors.New("the disk is full")},
+			outcome: relayRefused, reason: NotSentUnreadable, calls: []string{"begin", "abort"}, detail: "the disk is full",
+		},
+		"writer fails": {
+			option: 1, writer: sent(errors.New("herdr failed")),
+			outcome: relayUnknown, reason: NotSentUnreadable, calls: []string{"begin", "fail"},
+		},
+		"the agent stays on the question": {
+			option: 1, writer: sent(nil),
+			outcome: relayUnknown, reason: NotSentNoStep, calls: []string{"begin", "fail"},
+		},
+		"left the question": {option: 1, outcome: relayLeft, calls: []string{"begin", "end"}},
+		"left, end not written": {
+			option: 1, rec: recordingRecorder{endErr: errors.New("full")},
+			outcome: relayLeft, reason: NotSentUnreadable, calls: []string{"begin", "end"},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sw := newSendWorld(t)
+			p := sw.questionPane("claude", "claude-question-single.ansi")
+			deps := sw.finish()
+			sc := sendContext{deps: deps, herdr: NewHerdr(deps.Cmds), ws: TaskWorkspace{Worktree: p.Dir}}
+			if c.elsewhere {
+				sc.ws.Worktree = t.TempDir()
+			}
+			listed, err := parseAgentGet(agentGetOutput(p.fakeAgent))
+			if err != nil {
+				t.Fatal(err)
+			}
+			now, q, err := sc.paneQuestion(context.Background(), listed)
+			if err != nil || q == nil {
+				t.Fatalf("paneQuestion = %v, %v; want a question", q, err)
+			}
+			target := relayTarget{agent: now, question: *q}
+			check := checkValue(now, *q)
+			if c.stale {
+				target.question.Text += " (earlier)"
+			}
+			var writer relayKeyWriter = c.writer
+			if c.writer == nil {
+				w, err := NewPaneWriter(deps.Cmds, PaneID{id: worldChiefPane}, "wc")
+				if err != nil {
+					t.Fatal(err)
+				}
+				writer = w
+			}
+			rec := c.rec
+			got := sc.relayQuestion(context.Background(), target, check, c.option, &rec, writer)
+			if got.outcome != c.outcome {
+				t.Errorf("outcome = %d, want %d", got.outcome, c.outcome)
+			}
+			switch {
+			case c.reason == NotSentUnknown && got.failure != nil:
+				t.Errorf("failure = %+v, want none", got.failure)
+			case c.reason != NotSentUnknown && (got.failure == nil || got.failure.reason != c.reason):
+				t.Errorf("failure = %+v, want reason %v", got.failure, c.reason)
+			}
+			if c.detail != "" && (got.failure == nil || !strings.Contains(got.failure.detail, c.detail)) {
+				t.Errorf("failure = %+v, want a detail with %q", got.failure, c.detail)
+			}
+			if !slices.Equal(rec.calls, c.calls) {
+				t.Errorf("recorder calls = %v, want %v", rec.calls, c.calls)
+			}
+			// Only the real writer records a key, and it sends one only where
+			// the agent left the question.
+			wantKeys := 0
+			if c.writer == nil && c.outcome == relayLeft {
+				wantKeys = 1
+			}
+			if keys := sw.rec.keys(); len(keys) != wantKeys {
+				t.Errorf("keys = %v, want %d", keys, wantKeys)
+			}
+		})
+	}
+}
+
+// TestRelayEndUnwritten checks a chief relay whose end record cannot be
+// written after the key: it is reported sent with that said, and the
+// workspace stops.
+func TestRelayEndUnwritten(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	p := sw.questionPane("claude", "claude-question-single.ansi")
+	deps := sw.finish()
+	deps.Store.beforeCreate = func(name string) error {
+		if strings.HasSuffix(name, endSuffix) {
+			return errNoReply
+		}
+		return nil
+	}
+	res := sw.relay(deps, sw.checkOf(p), "1=2")
+	// The wording is chief's output, which the relay keeps.
+	want := relaySentDetail + "; the end record cannot be written, so the workspace is stopped: "
+	if res.Outcome != OutcomeSent || !strings.HasPrefix(res.Detail, want) {
+		t.Fatalf("result = %+v, want sent with %q", res, want)
+	}
+	recs, err := deps.Store.Records(Worktree{path: sw.trees["w1"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stop, err := recs.Stopped(); err != nil || stop == nil {
+		t.Errorf("stop = %+v, %v; want one", stop, err)
+	}
+}
+
+// TestRelayReadsOnlyPanesAtTheWorktreeRoot checks the pane guard: a question
+// is matched only in a pane of a known agent at the worktree's root, and no
+// other pane is read.
+func TestRelayReadsOnlyPanesAtTheWorktreeRoot(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	p := sw.questionPane("claude", "claude-question-single.ansi")
+	deps := sw.finish()
+	check := sw.checkOf(p)
+	listed, err := parseAgentGet(agentGetOutput(p.fakeAgent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	find := func(a Agent) bool {
+		sc := sendContext{deps: deps, herdr: NewHerdr(deps.Cmds), ws: TaskWorkspace{Worktree: p.Dir, Agents: []Agent{a}}}
+		_, found, readFailed := sc.findRelayTarget(context.Background(), check)
+		if readFailed {
+			t.Error("a read failed")
+		}
+		return found
+	}
+	if !find(listed) {
+		t.Fatal("the pane at the root was not matched")
+	}
+	reads := len(sw.rec.recorded())
+	below, unknown := listed, listed
+	below.Dir += "/sub"
+	unknown.Kind = paneinput.AgentUnknown
+	if find(below) || find(unknown) {
+		t.Error("a guarded pane was matched")
+	}
+	if got := len(sw.rec.recorded()); got != reads {
+		t.Errorf("a guarded pane was read: %d calls after %d", got, reads)
+	}
+}

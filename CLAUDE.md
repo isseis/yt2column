@@ -757,7 +757,9 @@ its security rules in `docs/dev/security.md` §8.
   of an agent's pane screen and of Claude Code's transcript. Scope: they read
   whether an agent waits on a question and the question's shape
   (single-select, multi-select, tabbed, permission), the question and option
-  texts, whether it is `/runpr`'s merge question, the unsent text left in the
+  texts, the lines visible above a question's frame (they cut these out by the
+  same frame edge the question reader uses and choose no behavior by their
+  content: the text is only shown), whether it is `/runpr`'s merge question, the unsent text left in the
   input line, OpenCode's model and effort status line and its screen after `/new`,
   whether OpenCode's path line below its input box shows a background shell
   count (a line of another shape reads as unreadable, which staff reads as not
