@@ -145,7 +145,7 @@ type stopText struct {
 
 // staffTextCheckPaneRelease is the remedy of the stops that leave the
 // outcome of a send to be checked.
-const staffTextCheckPaneRelease = "ワーカーの pane を確かめてから、chief staff release で解いてください"
+const staffTextCheckPaneRelease = "ワーカーの pane を確かめてください。記録が残っていれば chief staff release で解いてから、chief staff runpr をもう一度実行してください"
 
 var stopTexts = map[StaffStopReason]stopText{
 	StaffStopUnreadable:    {"読めない値がありました（記録、Herdr、PR、定義のいずれか）", "詳細の示すものを確かめてから、chief staff runpr をもう一度実行してください"},
@@ -187,7 +187,7 @@ var staffConditionTexts = map[int]string{
 	staffCondWorkTree:       "worktree に未コミットの変更と skip-worktree などの印がない",
 	staffCondNoActive:       "staff のワークフローが動いていない",
 	staffCondNoUnfinished:   "終わりの記録のない依頼が残っていない",
-	staffCondNoChiefSend:    "chief の送信が動いておらず、worktree の排他が空いている",
+	staffCondNoChiefSend:    "chief の送信に実行中、停止、終わりのないものがなく、worktree の排他が空いている",
 }
 
 // staffConditionText returns the meaning of the start condition n.
@@ -304,7 +304,9 @@ const (
 	staffTextEllipsis       = "…"
 
 	staffTextEndEnded      = "PR #%d がマージされたか閉じられたので、ワークフローは終わりました"
-	staffTextEndReleased   = "staff 稼働中を解きました"
+	staffTextEndMerged     = "PR #%d はマージされました。ワークフローは終わりました"
+	staffTextEndClosed     = "PR #%d はマージされずに閉じられました。ワークフローは終わりました"
+	staffTextEndReleased   = "解く操作を終えました。終わりの記録のない依頼は、人が解いたとして閉じています"
 	staffTextEndRefused    = "拒みました。何も変えていません"
 	staffTextEndStopped    = "ワークフローは止まりました"
 	staffTextEndFailure    = "ツールが失敗しました"
@@ -322,6 +324,19 @@ const (
 	staffTextRecordNone    = "記録は何も変えていません"
 	staffTextRecordDone    = "staff 稼働中を解きました"
 )
+
+// staffEndedText is the format of the line of a run that ended with the PR in
+// state s; a state not read says only that it was merged or closed.
+func staffEndedText(s PRState) string {
+	switch s {
+	case PRStateMerged:
+		return staffTextEndMerged
+	case PRStateClosed:
+		return staffTextEndClosed
+	default:
+		return staffTextEndEnded
+	}
+}
 
 // staffAgentText names an agent kind for the human.
 func staffAgentText(k paneinput.AgentKind) string {

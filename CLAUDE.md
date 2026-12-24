@@ -832,7 +832,8 @@ its security rules in `docs/dev/security.md` §8.
   other spacing in the place of `{version}`; and a cell without
   `{version}` is still compared as a whole.
   Exception: the chief tool's status table (`internal/chief/table.go` and
-  `internal/chief/textwidth.go`) chooses behavior by inspecting the content
+  `internal/chief/textwidth.go`) and `chief staff`'s screen
+  (`internal/chief/staff_view.go`) choose behavior by inspecting the content
   of the values the table shows. Scope: it counts each character's display
   width (`textwidth.go`, by a table of East Asian Width generated from one
   fixed Unicode version) and decides where the content column and the name
@@ -848,7 +849,10 @@ its security rules in `docs/dev/security.md` §8.
   cannot express in a type, and lining up columns on a monospace terminal
   needs each character's width, which only its content gives. Boundary: the
   result is used for the table's layout only, never to decide what is sent,
-  a row's state or urgency, or the values of `rows`; a value is changed only
+  a row's state or urgency, or the values of `rows`, with one case on
+  `chief staff`'s screen: it counts the widths of the question and option
+  texts to wrap them, and a question that does not fit the terminal takes no
+  answer, so the human never chooses an option that was not shown; a value is changed only
   by the cap on its length, by dropping the spaces at a break, before a cut,
   and at the end of a line, and by the ellipsis put where it is cut; and the
   split into display

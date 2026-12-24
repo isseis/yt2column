@@ -15,7 +15,8 @@ type runeRange struct {
 //
 // Contract: the width depends only on wideRanges, a table built from one
 // fixed Unicode version, never on the unicode tables of the Go release that
-// builds the tool. The result is used for the table's layout only.
+// builds the tool. The result is used for layout: the status table's, and
+// staff's screen, which takes no answer for a question it cannot show whole.
 func unitWidth(text string) int {
 	width := 0
 	for _, r := range text {

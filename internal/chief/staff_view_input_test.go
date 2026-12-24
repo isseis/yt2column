@@ -175,6 +175,7 @@ func TestStaffInputDiscarded(t *testing.T) {
 		if got := h.answer(); got != 0 {
 			t.Errorf("answer %d carried over to a new question", got)
 		}
+		h.now = h.now.Add(staffReplaceHold)
 		h.read("2", "", "\r")
 		select {
 		case a := <-h.view.answers():
@@ -183,6 +184,30 @@ func TestStaffInputDiscarded(t *testing.T) {
 			}
 		default:
 			t.Error("the new question takes no answer")
+		}
+	})
+	t.Run("just after a replacement", func(t *testing.T) {
+		t.Parallel()
+		for name, replace := range map[string]func(*staffView){
+			"asked":                 func(*staffView) {},
+			"withdrawn, then asked": func(v *staffView) { v.withdraw() },
+		} {
+			h := shownQuestion(t)
+			replace(h.view)
+			next := staffTestQuestion()
+			next.id = 2
+			h.view.ask(next)
+			h.read("")
+			h.now = h.now.Add(staffReplaceHold - time.Millisecond)
+			h.read("1", "", "\r")
+			if got := h.answer(); got != 0 {
+				t.Errorf("%s: answer %d inside the hold", name, got)
+			}
+			h.now = h.now.Add(time.Millisecond)
+			h.read("\r", "1", "", "\r")
+			if got := h.answer(); got != 1 {
+				t.Errorf("%s: answer %d after the hold, want 1", name, got)
+			}
 		}
 	})
 	t.Run("a withdrawn question", func(t *testing.T) {
@@ -302,7 +327,9 @@ func TestStaffInputDiscarded(t *testing.T) {
 		again := staffTestQuestion()
 		again.id, again.notice = 2, staffNoticeLockBusy
 		h.view.ask(again)
-		h.read("", "1", "", "\r")
+		h.read("")
+		h.now = h.now.Add(staffReplaceHold)
+		h.read("1", "", "\r")
 		if got := h.answer(); got != 1 {
 			t.Errorf("answer %d after the question was asked again, want 1", got)
 		}
@@ -377,6 +404,10 @@ func TestStaffViewRedraw(t *testing.T) {
 		t.Fatalf("writes %q, entered %d", h.out.writes, h.term.entered)
 	}
 	assertHas(t, h.out.writes[1], cursorHome, "PR #1234", clearBelow)
+	// Nothing is cleared after the last line, which may fill the width.
+	if strings.HasSuffix(h.out.writes[1], clearBelow) {
+		t.Errorf("the screen is cleared after the last line: %q", h.out.writes[1])
+	}
 	h.read("")
 	if len(h.out.writes) != 2 {
 		t.Errorf("an unchanged screen was redrawn: %d writes", len(h.out.writes))
@@ -412,8 +443,8 @@ func TestStaffViewFinish(t *testing.T) {
 		want []string
 	}{
 		"ended": {
-			staffEnding{exit: StaffExitEnded, record: staffRecordReleased},
-			[]string{staffBeforeCheckName, "PR #1234 がマージされた", staffTextRecordDone},
+			staffEnding{exit: StaffExitEnded, prState: PRStateMerged, record: staffRecordReleased},
+			[]string{staffBeforeCheckName, "PR #1234 はマージされました", staffTextRecordDone},
 		},
 		"stopped": {
 			staffEnding{exit: StaffExitStopped, stop: StaffStopConflict, record: staffRecordLeft, detail: "d\x1b[2J", remaining: []PaneID{{id: "w1-3"}}},
@@ -430,7 +461,14 @@ func TestStaffViewFinish(t *testing.T) {
 			}, record: staffRecordNotCreated},
 			[]string{staffTextEndRefused, "条件 1: PR が開いている（pr_not_open）", "4（", "5（", "/a/b", "w1-4", "gh failed"},
 		},
-		"released": {staffEnding{exit: StaffExitReleased}, []string{staffTextEndReleased}},
+		"closed": {
+			staffEnding{exit: StaffExitEnded, prState: PRStateClosed},
+			[]string{"PR #1234 はマージされずに閉じられました"},
+		},
+		"released": {
+			staffEnding{exit: StaffExitReleased, record: staffRecordReleased, remaining: []PaneID{{id: "w1-5"}}},
+			[]string{staffTextEndReleased, "w1-5", staffTextRecordDone},
+		},
 		"failure": {
 			staffEnding{record: staffRecordNotCreated, detail: "boom"},
 			[]string{staffTextEndFailure, "boom", staffTextRecordNone},

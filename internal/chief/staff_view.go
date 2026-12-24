@@ -97,6 +97,7 @@ type staffRefusal struct {
 // staffEnding is how the run ended and what was done with the record.
 type staffEnding struct {
 	exit      StaffExit
+	prState   PRState // the PR's state when the run ended because it did
 	stop      StaffStopReason
 	refusal   *staffRefusal
 	remedy    staffRemedy
@@ -589,9 +590,9 @@ func endingLines(end staffEnding, p staffProgressState, cols int, now time.Time)
 	}
 	switch end.exit {
 	case StaffExitEnded:
-		out = append(out, fmt.Sprintf(staffTextEndEnded, p.pr))
+		out = append(out, fmt.Sprintf(staffEndedText(end.prState), p.pr))
 	case StaffExitReleased:
-		return append(out, staffTextEndReleased)
+		out = append(out, staffTextEndReleased)
 	case StaffExitRefused:
 		out = append(out, staffTextEndRefused)
 		return append(out, refusalLines(end.refusal, cols)...)
@@ -610,6 +611,10 @@ func endingLines(end staffEnding, p staffProgressState, cols int, now time.Time)
 	}
 	switch end.record {
 	case staffRecordNotCreated:
+		// A release with no staff-active record has nothing to say about it.
+		if end.exit == StaffExitReleased {
+			break
+		}
 		out = append(out, staffTextRecordNone)
 	case staffRecordReleased:
 		out = append(out, staffTextRecordDone)

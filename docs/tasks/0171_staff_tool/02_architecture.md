@@ -144,6 +144,13 @@ flowchart LR
     -   採らなかった案: 設計のままにして、既知の制限とする案。防ぐ手間が小さい。
     -   ADR: なし。タスクの中で閉じるためである。
 -   **対応する Linux（3.3 節）:** amd64 と arm64 に限る。理由は [01_requirements.md](01_requirements.md) の「実装の際に決めたこと（2026-12-23）」に書いた。
+
+**実装の際に決めたこと（2026-12-24）:**
+
+-   **入れ替わった問いの入力（3.9 節）:** 前の問いと入れ替えて示した問いは、書いてから 1 秒の間に打たれた入力を捨てる。
+    -   理由: 問いの前の入力を捨てるだけでは、書いてから約 0.1 秒で受け付けが始まる。人が前の問いに向けて打った番号と Enter が、新しい問いの答えになりうる。
+    -   採らなかった案: 今のままにして、残る危険とする案。防ぐ手間が小さく、失うのは入れ替わりの直後の 1 秒の入力だけである。
+    -   ADR: なし。タスクの中で閉じるためである。
     -   ADR: なし。タスクの中で閉じるためである。
 
 ### 1.4. 引き継ぎの項目の扱い
@@ -632,8 +639,9 @@ type staffQuestion struct {
 type staffFrontend interface {
 	// progress replaces the whole of the current progress.
 	progress(p staffProgressState)
-	// ask replaces the question shown. For a question with the same number, it
-	// keeps the input typed so far.
+	// ask replaces the question shown. It keeps the input typed so far only
+	// when the number, the pane, the question, and the notice are unchanged. A
+	// question shown again after an answer has a new number.
 	ask(q staffQuestion)
 	// withdraw removes the question and discards the input typed so far.
 	withdraw()
@@ -647,6 +655,7 @@ type staffFrontend interface {
 // staffEnding is how the run ended and what was done with the record.
 type staffEnding struct {
 	exit      StaffExit
+	prState   PRState         // the PR's state when the run ended because of it
 	stop      StaffStopReason // the reason when stopped
 	refusal   *staffRefusal   // the reason when refused (section 4.2)
 	remedy    staffRemedy     // the kind of remedy that the stop reason alone does not decide
@@ -697,6 +706,7 @@ type staffAnswer struct {
 -   数字と、1 文字消すキーと Enter だけを扱う。矢印キーなど、制御文字で始まる並びは丸ごと捨てる。並びの中の数字を、打った番号と読まないためである。
 -   Enter は、今の入力に対する選択肢の名前を画面に書いた後に届いたものだけを受け付ける。書く前に届いていた Enter は捨てる。番号と改行をまとめて貼り付けても、名前を見る前に答えが決まることはない（AC-25a）。
 -   問いを画面に書く前に届いた入力は捨てる（AC-27）。
+-   前の問いと入れ替えて示した問いは、書いてから 1 秒の間に打たれた入力を捨てる（AC-27）。前の問いに向けて打ったキーは、人が新しい問いを見るまで区別できないためである。
 
 **状況の読み取り:** 進行の部品は、依頼を送ってから終わりを確かめるまで（問いで止まっている間も含む）、`staff_monitor.go` を動かす。PR の番号と URL は動かすときに渡す。`staff_monitor.go` は 30 秒ごとに次の 3 つを並行して読む。1 つの読み取りの上限は 30 秒とする（未解決のスレッドの読み取りの今の上限は 60 秒なので、表示のときは短くする）。更新の間隔は長くても 1 分ほどになる。前の読み取りが終わるまで、同じ項目の次の読み取りは始めない。読めなかった項目は、前の値を残さずに「不明」とする。
 
@@ -928,7 +938,7 @@ flowchart LR
 | 偽の `herdr` を `PATH` に置く | なし | 受け入れる |
 | ワーカーの文が staff の問いを装う | 無害化、すべての行の印、照合値に使わないこと | 人が文の内容を信じること |
 | 上の文が案内する番号の取り違え | 入力欄の注意、Enter の前の名前 | 名前を見ずに Enter を押すこと |
-| 古い問いへの答えが新しい問いに届く | 照合値、直前の読み直し、問いの前の入力を捨てること | 読み直しからキーが届くまでのわずかな間（chief の中継と同じ） |
+| 古い問いへの答えが新しい問いに届く | 照合値、直前の読み直し、問いの前の入力を捨てること、入れ替わった問いの直後の 1 秒の入力を捨てること | 読み直しからキーが届くまでのわずかな間（chief の中継と同じ） |
 | 記録のファイルの書き換え | 今の読み方の確かめ | 同じ利用者のプロセスは書き換えられる |
 | 後から経緯をたどれない | 依頼、待ち、実行の終わりの記録 | 中継した答えと、作業が残ったまま止まった理由は記録に残らない。理由は画面に出るだけで、端末が切れていれば失われる |
 
@@ -1162,3 +1172,4 @@ staff の pane の記録と照合する今の処理はなくなる。確認の�
 
 - 2026-12-23 承認（isseis、#1468）
 - 2026-12-23 セッション中の再承認：pane を閉じたときの後始末は、終わることを約束しないことにし、中継した答えの形を確かめる時期を PR-6 の最初に移し、端末の設定で `IEXTEN` も外し、対応する Linux を amd64 と arm64 に限った（isseis、#1482）
+- 2026-12-24 セッション中の再承認：前の問いと入れ替えて示した問いは、書いてから 1 秒の入力を捨てることにした（isseis、#未記入）

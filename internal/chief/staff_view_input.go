@@ -46,6 +46,10 @@ const (
 	staffReadPause   = 50 * time.Millisecond
 	staffKeyBuffer   = 256
 	maxEntry         = 64
+	// staffReplaceHold is how long keys are dropped after a question is
+	// shown in place of another: a key pressed for the one before cannot be
+	// told from one pressed for this one until the human has seen it.
+	staffReplaceHold = time.Second
 )
 
 // The control bytes the key reading tells apart: ESC, the first printable
@@ -92,10 +96,12 @@ type staffView struct {
 	entryGen    int // the generation of the question the entry answers
 	sending     bool
 	escape      escapeState
-	discardAll  bool // drop every key until the queue was seen empty
-	dropEnter   bool // drop Enter until the queue was seen empty
-	answerable  bool // what the screen last written accepted
-	shownChosen int  // the option label last written
+	discardAll  bool      // drop every key until the queue was seen empty
+	dropEnter   bool      // drop Enter until the queue was seen empty
+	answerable  bool      // what the screen last written accepted
+	shownChosen int       // the option label last written
+	shownGen    int       // the generation of the last question written
+	holdUntil   time.Time // keys are dropped before this
 	lastFrame   string
 	lastWrite   time.Time
 }
@@ -222,7 +228,12 @@ func (v *staffView) step() {
 	}
 	state.entry, state.sending = v.entry, v.sending
 	frame := buildStaffFrame(state, size, sizeErr == nil, now)
-	v.draw(frame, now)
+	if v.draw(frame, now) && state.question != nil && generation != v.shownGen {
+		if v.shownGen != 0 {
+			v.holdUntil = now.Add(staffReplaceHold)
+		}
+		v.shownGen = generation
+	}
 
 	if !frame.answerable {
 		v.entry = nil
@@ -244,26 +255,35 @@ func (v *staffView) step() {
 }
 
 // draw writes frame when it differs from the screen shown or the redraw
-// interval passed, and notes what the human can now see.
-func (v *staffView) draw(frame staffFrame, now time.Time) {
+// interval passed, notes what the human can now see, and reports whether the
+// screen shows frame. The rest of the screen is cleared before the last line
+// is written: clearing after it would erase the last character of a line that
+// fills the width.
+func (v *staffView) draw(frame staffFrame, now time.Time) bool {
 	var b bytes.Buffer
 	b.WriteString(cursorHome)
 	for i, line := range frame.lines {
 		if i > 0 {
 			b.WriteString("\r\n")
 		}
-		b.WriteString(clearLine + line)
+		b.WriteString(clearLine)
+		if i == len(frame.lines)-1 {
+			b.WriteString(clearBelow)
+		}
+		b.WriteString(line)
 	}
-	b.WriteString(clearBelow)
+	if len(frame.lines) == 0 {
+		b.WriteString(clearBelow)
+	}
 	text := b.String()
 	if text == v.lastFrame && now.Sub(v.lastWrite) < staffRedrawEvery {
-		return
+		return true
 	}
 	if _, err := io.WriteString(v.out, text); err != nil {
 		// Nothing was shown, so nothing is accepted.
 		v.answerable, v.shownChosen = false, 0
 		v.lastFrame = ""
-		return
+		return false
 	}
 	v.lastFrame, v.lastWrite = text, now
 	if frame.answerable && !v.answerable {
@@ -273,6 +293,7 @@ func (v *staffView) draw(frame staffFrame, now time.Time) {
 		v.dropEnter = true
 	}
 	v.answerable, v.shownChosen = frame.answerable, frame.chosen
+	return true
 }
 
 // keys handles the bytes of one read. Keys that arrive while no answer is
@@ -285,7 +306,7 @@ func (v *staffView) keys(chunk []byte) {
 		q = &copied
 	}
 	v.mu.Unlock()
-	if v.discardAll || !v.answerable || v.sending || q == nil {
+	if v.discardAll || !v.answerable || v.sending || q == nil || v.now().Before(v.holdUntil) {
 		return
 	}
 	for _, c := range chunk {
