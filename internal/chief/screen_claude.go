@@ -155,6 +155,29 @@ func boxTopBefore(lines []screenLine, bottom int) int {
 	return -1
 }
 
+// claudeWidgetTop returns the index of the rule that opens a question widget,
+// or -1.
+func claudeWidgetTop(lines []screenLine) int {
+	return lastRuleBefore(lines, len(lines)-claudeWidgetTail)
+}
+
+// claudeQuestionTop returns the index of the rule that opens the question
+// widget at the bottom of lines, or -1. It chooses the widget by its last
+// line, as parseClaudeScreen does.
+func claudeQuestionTop(lines []screenLine) int {
+	switch lines[len(lines)-1].text {
+	case claudeFooterSingle, claudeFooterMulti, claudeFooterTabs:
+		return claudeWidgetTop(lines)
+	case claudeFooterPermission, claudeFooterPermissionNew:
+		if f, ok := claudePermissionFrame(lines); ok {
+			return f.top
+		}
+		return -1
+	default:
+		return -1
+	}
+}
+
 // nonBlank returns the lines of a widget without its blank spacer lines.
 func nonBlank(lines []screenLine) []screenLine {
 	out := make([]screenLine, 0, len(lines))
@@ -181,7 +204,7 @@ func claudeWidgetOf(lines []screenLine) (claudeWidget, bool) {
 	if end < 0 || lines[end].text != "" {
 		return claudeWidget{}, false
 	}
-	top := lastRuleBefore(lines, end)
+	top := claudeWidgetTop(lines)
 	start := top + 1 + claudeWidgetHeadLines
 	if top < 0 || start > end || lines[top+2].text != "" {
 		return claudeWidget{}, false
@@ -420,14 +443,20 @@ func boolCount(b bool) int {
 	return 0
 }
 
-// claudePermission reads a permission prompt: from a rule, a tool header and
-// its details (blank lines among them), the proceed line, numbered options indented by one space
-// (a long label wrapped onto lines indented to its column), a blank line,
-// and the footer.
-func claudePermission(lines []screenLine) *Question {
+// claudePermissionBounds is where the parts of a permission prompt are: the
+// rule that opens it, the first option line, and the line after the last.
+type claudePermissionBounds struct {
+	top, first, end int
+}
+
+// claudePermissionFrame finds the bounds of a permission prompt at the bottom
+// of lines: numbered options (with the wrapped lines of long labels) above a
+// blank line and the footer, the proceed line above them, and the rule above
+// that.
+func claudePermissionFrame(lines []screenLine) (claudePermissionBounds, bool) {
 	end := len(lines) - claudePermissionTail
 	if end < 1 || lines[end].text != "" {
-		return nil
+		return claudePermissionBounds{}, false
 	}
 	first := end
 	for first > 0 {
@@ -438,12 +467,25 @@ func claudePermission(lines []screenLine) *Question {
 		first--
 	}
 	if first == end || first == 0 || lines[first-1].text != claudeProceed {
-		return nil
+		return claudePermissionBounds{}, false
 	}
 	top := lastRuleBefore(lines, first-1)
 	if top < 0 {
+		return claudePermissionBounds{}, false
+	}
+	return claudePermissionBounds{top: top, first: first, end: end}, true
+}
+
+// claudePermission reads a permission prompt: from a rule, a tool header and
+// its details (blank lines among them), the proceed line, numbered options indented by one space
+// (a long label wrapped onto lines indented to its column), a blank line,
+// and the footer.
+func claudePermission(lines []screenLine) *Question {
+	f, ok := claudePermissionFrame(lines)
+	if !ok {
 		return nil
 	}
+	top, first, end := f.top, f.first, f.end
 	q := &Question{Kind: QuestionPermission, Relay: RelayBlockPermission}
 	var text []string
 	for _, l := range lines[top+1 : first] {

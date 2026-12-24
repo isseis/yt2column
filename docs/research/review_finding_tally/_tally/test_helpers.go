@@ -392,7 +392,7 @@ func newFixture(t *testing.T) *fixture {
 		contextFile: string(mapping), testCodeDir + "/main.go": "package main\n", testCodeDir + "/main_test.go": "package main\n",
 	})
 	f.judge()
-	f.write(f.leaks, "leak 1\n")
+	f.leak()
 	f.setMain(f.main)
 	f.switchCommit = f.main
 	return f
@@ -402,6 +402,17 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) judge(rows ...[]string) {
 	f.t.Helper()
 	f.write(f.judgments, table(judgmentColumns, rows))
+}
+
+// leak writes a leak table of rows, each given by its cells.
+func (f *fixture) leak(rows ...[]string) {
+	f.t.Helper()
+	f.write(f.leaks, table(leakColumns, rows))
+}
+
+// leakOf is a row of the leak table.
+func leakOf(status LeakStatus, pr string, route LeakRoute, severity Severity, kind JudgedKind, ref string) []string {
+	return []string{string(status), "2026-01-20", pr, string(route), string(severity), string(kind), "text", ref}
 }
 
 // earlierRow is a row that compares two findings of a PR.
@@ -454,10 +465,16 @@ func (f *fixture) setMain(id string) {
 // signature that verifies as nothing.
 func (f *fixture) squash(when time.Time, subject string) string {
 	f.t.Helper()
+	return f.squashTree(when, subject, strings.TrimSpace(testGit(f.t, f.repo, "rev-parse", f.main+"^{tree}")))
+}
+
+// squashTree is squash for a commit whose content is tree.
+func (f *fixture) squashTree(when time.Time, subject, tree string) string {
+	f.t.Helper()
 	signer := fmt.Sprintf("tester <tester@example.invalid> %d +0000", when.Unix())
-	object := fmt.Sprintf("tree %sparent %s\nauthor %s\ncommitter %s\n"+
+	object := fmt.Sprintf("tree %s\nparent %s\nauthor %s\ncommitter %s\n"+
 		"gpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----\n\n%s\n",
-		testGit(f.t, f.repo, "rev-parse", f.main+"^{tree}"), f.main, signer, signer, subject)
+		tree, f.main, signer, signer, subject)
 	id := strings.TrimSpace(testGitAt(f.t, f.repo, when, object, "hash-object", "-t", "commit", "-w", "--stdin"))
 	f.setMain(id)
 	return id
@@ -485,6 +502,30 @@ func (f *fixture) addPR(number int, author actor) *prMaterial {
 		f.setPullHead(number, f.main)
 	}
 	return file.Material
+}
+
+// land adds a PR of the given title whose squash commit changes files, and
+// returns that commit.
+func (f *fixture) land(number int, title string, files map[string]string) string {
+	f.t.Helper()
+	f.addPR(number, owner)
+	changed := f.commit(f.main, at(11, 0), title, files)
+	tree := strings.TrimSpace(testGit(f.t, f.repo, "rev-parse", changed+"^{tree}"))
+	id := f.squashTree(at(11, 0), fmt.Sprintf("%s (#%d)", title, number), tree)
+	i := len(f.store.PRs) - 1
+	f.store.PRs[i].Title, f.store.PRs[i].MergeCommit = title, id
+	file := f.store.Files[number]
+	file.PR = f.store.PRs[i]
+	f.store.Files[number] = file
+	return id
+}
+
+// push adds a commit to main that belongs to no PR.
+func (f *fixture) push(when time.Time, files map[string]string) string {
+	f.t.Helper()
+	id := f.commit(f.main, when, "chore: push to main", files)
+	f.setMain(id)
+	return id
 }
 
 // setPullHead moves the ref of the head of PR number's branch to id.

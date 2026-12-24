@@ -55,6 +55,17 @@
     -   代わりに失うもの: ほかのタスクの PR で確かめる案は、上で採らなかった案と同じく、対象の PR が現れるまで PR-10 が待つ。不具合が見つかったときに限って、これを受け入れる。
 -   ADR: 以上の 6 つはなし。どれもタスクの中で閉じるためである。
 
+**実装の際に決めたこと（2026-12-23）:**
+
+-   **pane を閉じたときの後始末:** ステップ 1-1 の (d) が外れたので、AC-14 を「pane を閉じたときは間に合えば解く」に改めた。実装する後始末は変わらない。利用ガイドの説明（ステップ 5-12）と、実地の確かめの見方（ステップ 6-2）を合わせた。
+    -   理由と採らなかった案: 要件の「実装の際に決めたこと（2026-12-23）」に書いた。
+    -   ADR: [ADR-0058](../../dev/adr/0058-staff-workflow.md) の決定 9 を更新した。
+-   **(b) の確かめの時期:** ステップ 1-1 の (b) を、PR-6 の最初（ステップ 5-4）に移した。PR-6 は、[#1477](https://github.com/isseis/yt2column/issues/1477) の修正が `main` に入り、人が `chief` を入れ直した後に始める。
+    -   理由、採らなかった案、失うもの: 設計の「実装の際に決めたこと（2026-12-23）」に書いた。
+    -   ADR: なし。確かめの時期はタスクの中で閉じるためである。
+-   **端末の設定と対応する Linux:** 設計 3.3 の変更（`IEXTEN` を外すこと、Linux を amd64 と arm64 に限ること）に、ステップ 2-1 を合わせた。理由は設計と要件の「実装の際に決めたこと（2026-12-23）」に書いた。
+    -   ADR: なし。タスクの中で閉じるためである。
+
 ### 1.4. 既存コード調査結果
 
 コミット `d047ba5c0`（作成時の `origin/main`）で読んだ。
@@ -105,33 +116,33 @@
 #### ステップ 1-1：外部の振る舞いの確かめ
 
 -   **変えるファイル:** 本書（7 章の「外部の振る舞いの記録」）
--   [ ] PR-1 の `/runplan` の最初に、設計 3.10 の (a)〜(d) を確かめる。pane への入力と pane を閉じる操作は人が行い、実装する者は手順を示して、`herdr agent list` などの読み取りと transcript の読み取りだけを行う。
--   [ ] (c) の 2 つの送信は、作業をしていない試しの pane へ人が送る。
--   [ ] 結果（日付、Herdr と Claude Code の版、見えた値、当たったか外れたか）を記録に書く。(d) は、最初のシグナルから強制終了までの時間を測り、後始末の上限の 10 秒（設計 3.7）以上あれば当たりとする。問いの文や会話の中身は書かない。
--   [ ] 1 つでも外れたら、コードを書かずに止めて人に報告する。(a)〜(c) は設計に、(d) は要件に戻る。
--   **完了の条件:** 4 つすべてが設計の前提どおりだったことが記録にある。
+-   [x] PR-1 の `/runplan` の最初に、設計 3.10 の (a)、(c)、(d) を確かめる。(b) はステップ 5-4 で確かめる（1.3）。pane への入力と pane を閉じる操作は人が行い、実装する者は手順を示して、`herdr agent list` などの読み取りと transcript の読み取りだけを行う。
+-   [x] (c) の 2 つの送信は、作業をしていない試しの pane へ人が送る。
+-   [x] 結果（日付、Herdr と Claude Code の版、見えた値、当たったか外れたか）を記録に書く。(d) は、最初のシグナルから強制終了までの時間を測り、後始末の上限の 10 秒（設計 3.7）以上あれば当たりとする。問いの文や会話の中身は書かない。
+-   [x] 1 つでも外れたら、コードを書かずに止めて人に報告する。(a) と (c) は設計に、(d) は要件に戻る。
+-   **完了の条件:** (a) と (c) が設計の前提どおりだったことが記録にある。(d) は外れたので、結果と、改めた扱い（1.3）が記録にある。
 
 ### フェーズ 2: 端末のパッケージ
 
 #### ステップ 2-1：`internal/terminal`
 
--   **変えるファイル:** `internal/terminal/terminal.go`・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go`、`docs/dev/conventions/package_reference.md`
--   [ ] 設計 3.3 の型と関数を作る。`unsafe` はこのパッケージの中だけで使い、`//nolint:gosec` は、使う行ごとに理由を付けて置く。ファイルの単位では置かない。
--   [ ] macOS と Linux 以外では `ErrUnsupported` を返す。
--   [ ] `package_reference.md` に `internal/terminal` の行を足す。
+-   **変えるファイル:** `internal/terminal/terminal.go`・`terminal_ioctl.go`（macOS と Linux に共通）・`terminal_darwin.go`・`terminal_linux.go`・`terminal_other.go`、`docs/dev/conventions/package_reference.md`
+-   [x] 設計 3.3 の型と関数を作る。`unsafe` はこのパッケージの中だけで使い、`//nolint:gosec` は、使う行ごとに理由を付けて置く。ファイルの単位では置かない。
+-   [x] macOS と Linux（amd64 と arm64）以外では `ErrUnsupported` を返す。
+-   [x] `package_reference.md` に `internal/terminal` の行を足す。
 -   **完了の条件:** `GOOS=linux`（amd64・arm64）、`GOOS=darwin`、ほかの OS を 1 つ選んだ `go vet` が、`./internal/terminal` に対して通る。
 
 #### ステップ 2-2：疑似端末のテスト
 
--   **変えるファイル:** `internal/terminal/testutil/` の疑似端末の補助（共通のファイルと、macOS と Linux のファイル）、`internal/terminal/terminal_test.go`、`internal/pipeline/pipeline_test.go`、`docs/dev/conventions/package_reference.md`
--   [ ] 疑似端末を作る補助を、標準ライブラリだけで macOS と Linux に向けて書く。ステップ 5-3 の `internal/chief` のテストも使うので、`testutil/` に置き、各ファイルの先頭を `//go:build test` にする。OS はファイル名の接尾辞で分ける。
+-   **変えるファイル:** `internal/terminal/testutil/` の疑似端末の補助（共通のファイルと、macOS と Linux のファイル）、`internal/terminal/terminal_test.go`・`terminal_darwin_test.go`、`internal/pipeline/pipeline_test.go`、`docs/dev/conventions/package_reference.md`
+-   [x] 疑似端末を作る補助を、標準ライブラリだけで macOS と Linux（amd64 と arm64）に向けて書く。ステップ 5-3 の `internal/chief` のテストも使うので、`testutil/` に置き、各ファイルの先頭を `//go:build test` にする。OS はファイル名の接尾辞で分ける。
     -   開いた端末は、開いた所で `t.Cleanup` に閉じる処理を登録する。
     -   `unsafe` を使う行には、ステップ 2-1 と同じく、行ごとに理由を付けた `//nolint:gosec` を置く。
--   [ ] シェルの代わりをする小さなプロセスを、同じ補助に作る。セッションのリーダーとして疑似端末を持ち、テストの対象を別のプロセスグループに置き、前面と背面を切り替える。対象がセッションのリーダーだと、`SIGTSTP` の既定の動作で止まらず、`fg` と `bg` も再現できないためである。
--   [ ] `TestFakesCarryBuildTag` の数を合わせ、`package_reference.md` に `internal/terminal/testutil` の行を足す。
--   [ ] 次のことを確かめる: 端末でないファイルの拒否、キーを読む設定への切り替えと復元（何度呼んでも同じ）、入力がないときに戻ること、切り替えの前に届いた入力を捨てること、Ctrl-S を打っても出力が止まらないこと、すでに止まっていた出力が再開すること、Ctrl-D が 1 文字として届くこと、大きさと前面のグループの読み取り。
--   [ ] macOS の手元で走らせた結果を PR の説明に書く。
--   **完了の条件:** CI（Linux）と手元（macOS）でテストが通る。飛ばした（skip した）テストがない。`GOOS=linux` と `GOOS=darwin` の `go vet -tags test ./internal/terminal/...` が通る。
+-   [x] シェルの代わりをする小さなプロセスを、同じ補助に作る。セッションのリーダーとして疑似端末を持ち、テストの対象を別のプロセスグループに置き、前面と背面を切り替える。対象がセッションのリーダーだと、`SIGTSTP` の既定の動作で止まらず、`fg` と `bg` も再現できないためである。
+-   [x] `TestFakesCarryBuildTag` の数を合わせ、`package_reference.md` に `internal/terminal/testutil` の行を足す。
+-   [x] 次のことを確かめる: 端末でないファイルの拒否、キーを読む設定への切り替えと復元（何度呼んでも同じ）、入力がないときに戻ること、切り替えの前に届いた入力を捨てること、Ctrl-S を打っても出力が止まらないこと、すでに止まっていた出力が再開すること、Ctrl-D が 1 文字として届くこと、大きさと前面のグループの読み取り。
+-   [x] macOS の手元で走らせた結果を PR の説明に書く。
+-   **完了の条件:** CI（Linux）と手元（macOS）でテストが通る。飛ばした（skip した）テストがない。`GOOS=linux`（amd64・arm64）と `GOOS=darwin` の `go vet -tags test ./internal/terminal/...` が通る。
 
 ### PR-1 作成ポイント: external premise checks and terminal package
 
@@ -139,7 +150,7 @@
 
 **推奨タイトル**: `feat(0171): 外部の振る舞いを確かめ、端末を扱うパッケージを足す`
 
-**レビュー観点**: 外部の振る舞いの記録が設計 3.10 の 4 つの項目に答えていること / 端末の設定がどの終わり方でも戻せる作りになっていること / `unsafe` とリンターの抑制が最小の範囲に限られること
+**レビュー観点**: 外部の振る舞いの記録が設計 3.10 の (a)、(c)、(d) に答え、(b) を確かめる時期が書かれていること / 端末の設定がどの終わり方でも戻せる作りになっていること / `unsafe` とリンターの抑制が最小の範囲に限られること
 
 **実装モデル要件**: high
 
@@ -147,30 +158,30 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1482
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: 中継の共有
 
 #### ステップ 3-1：問いの上の文
 
 -   **変えるファイル:** `internal/chief/screen_above.go`・`screen_above_test.go`、`screen_claude.go`、`screen_opencode.go`、`construction_test.go`、`CLAUDE.md`
--   [ ] 問いの枠の境目を決める処理を関数に取り出し、問いの読み取りと、設計 3.5 の `aboveText` の切り出しの両方が使う。
--   [ ] `testdata/screens/` のサンプルで、切り出す範囲、文がない場合、読めない場合を、Claude Code と OpenCode のそれぞれで確かめる。
--   [ ] `aboveText` の `lines` に触れるファイルと、`displayRows` を呼ぶファイルが設計 3.5 のとおりであることを、ソースを調べるテストで確かめる。
--   [ ] 問いの上の文だけが違う 2 つの画面で、照合値と、中継してよいかの判定が同じになることを確かめる。
--   [ ] `CLAUDE.md` の画面の読み取りの例外に、問いの上の文を切り出すことと、中身で動作を選ばないことを足す。
+-   [x] 問いの枠の境目を決める処理を関数に取り出し、問いの読み取りと、設計 3.5 の `aboveText` の切り出しの両方が使う。
+-   [x] `testdata/screens/` のサンプルで、切り出す範囲、文がない場合、読めない場合を、Claude Code と OpenCode のそれぞれで確かめる。
+-   [x] `aboveText` の `lines` に触れるファイルと、`displayRows` を呼ぶファイルが設計 3.5 のとおりであることを、ソースを調べるテストで確かめる。
+-   [x] 問いの上の文だけが違う 2 つの画面で、照合値と、中継してよいかの判定が同じになることを確かめる。
+-   [x] `CLAUDE.md` の画面の読み取りの例外に、問いの上の文を切り出すことと、中身で動作を選ばないことを足す。
 -   **完了の条件:** 今の画面の読み取りのテストが、期待する値を変えずに通る。
 
 #### ステップ 3-2：chief の中継を共有の部品に分ける
 
 -   **変えるファイル:** `internal/chief/relay_core.go`、`relay.go`、`send.go`、`relay_test.go`、`send_test.go`
--   [ ] 設計 3.4 の `relayQuestion`・`relayKeyWriter`・`relayOutcome`・`relayResult` を `relay_core.go` に作り、判定、照合、キー入力、送った後の確かめを移す。
--   [ ] `chiefSendRecorder` に終わりの記録の文を項目として足し、中継の終わりの記録に `relaySentDetail` が今と同じく残るようにする。
--   [ ] `relay.go` には、要求の読み取り、chief の排他、chief の記録と出力への置き換えだけを残す。staff 稼働中の確かめは `holdWorkspace` に残す。
--   [ ] 共有の部品だけを呼ぶテストを足し、`relayOutcome` の 4 つの結果を確かめる。
+-   [x] 設計 3.4 の `relayQuestion`・`relayKeyWriter`・`relayOutcome`・`relayResult` を `relay_core.go` に作り、判定、照合、キー入力、送った後の確かめを移す。
+-   [x] `chiefSendRecorder` に終わりの記録の文を項目として足し、中継の終わりの記録に `relaySentDetail` が今と同じく残るようにする。
+-   [x] `relay.go` には、要求の読み取り、chief の排他、chief の記録と出力への置き換えだけを残す。staff 稼働中の確かめは `holdWorkspace` に残す。
+-   [x] 共有の部品だけを呼ぶテストを足し、`relayOutcome` の 4 つの結果を確かめる。
 -   **完了の条件:** 今の `TestRelay*`・`TestCheckValueChanges`・`TestNoCheckValueForUnrelayable` が、期待する値を変えずに通る。
 
 ### PR-2 作成ポイント: text above a question and shared relay core
@@ -187,10 +198,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1486
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 4: 表示の部品
 
@@ -219,6 +230,7 @@
 
 -   **変えるファイル:** `internal/chief/staff_view_input.go`・`staff_view_input_test.go`、`staff_view.go`
 -   [ ] 描き直しの繰り返し（代替画面、1 秒ごと、1 回の書き込み）と、終わりの表示を作る。時計と書き込み先は渡せるようにする。
+-   [ ] キーの読み取りの繰り返しは、`ReadKeys` が待たずに 0 か失敗を返しても、CPU を使い続けないように間を置く。端末が切れた後と、`SIGTTIN` を無視した背面での読み取りでは、すぐに戻るためである。
 -   [ ] 設計 3.9 の「答えの入力」のとおり、キーの解釈と、答えを受け付ける条件を作る。
 -   [ ] 次の入力を確かめる: 問いの前の入力、まとめて貼り付けた番号と改行、矢印キー、Ctrl-D、`1,3`、選択肢にない番号、自由に書く選択肢の番号、問いの入れ替わり、同じ問いの描き直し、答えを受け付けない間の入力。
 -   [ ] 終わったとき、止まったとき、拒んだとき、失敗したときのそれぞれで、`finish` が代替画面を閉じた後に、最後の一覧、理由、対処、記録の扱いを普通の出力に残すことを確かめる。
@@ -332,13 +344,14 @@
 
 #### ステップ 5-4：起動できる者の確かめ
 
--   **変えるファイル:** `internal/chief/staff_ancestry.go`・`staff_ancestry_test.go`、`records.go`（`Env`）、`staff_text.go`・`staff_text_test.go`、`construction_test.go`
+-   **変えるファイル:** `internal/chief/staff_ancestry.go`・`staff_ancestry_test.go`、`records.go`（`Env`）、`staff_text.go`・`staff_text_test.go`、`construction_test.go`、本書（7 章の「外部の振る舞いの記録」）
+-   [ ] PR-6 の `/runplan` の最初に、コードを書く前に、設計 3.10 の (b) を確かめて「外部の振る舞いの記録」に書く。#1477 の修正が `main` に入っていないか、人が `chief` を入れ直していなければ、始めずに止める。外れたら、止めて人に報告し、設計に戻る。
 -   [ ] 設計 3.2 の 4 つの条件を見る関数を、今の 3 つの確かめの隣に足す。`staffCaller` には workspace の項目を足し、`guardedTypes` の作り手にこの関数を加える。今の 3 つの確かめと項目は、ステップ 5-10 で消すまで変えない。
 -   [ ] `Env` にツール自身のプロセス ID を足す。
 -   [ ] 拒む種類（エージェントのいる pane、前面でないこと）と、その文を足す。
 -   [ ] 条件ごとに、その条件だけが成り立たない入力で拒むことを確かめる。宣言のないエージェントの子、同じグループの子、疑似端末を挟んだ子、ほかの workspace、読めない値を含める。
 -   [ ] 送る直前の確かめが、1 回の読み取りの失敗でも通らないことを確かめる。
--   **完了の条件:** `staff_ancestry_test.go` の、今の 3 つの確かめに関わるテスト（`TestIdentifyStaffCaller`・`TestStaffNextRefusesOtherPane`・`TestCheckStaffReleaseCaller`・`TestAncestryUnreadable`・`TestHerdrReadRefusalMark`・`TestAncestryRefusalNames`）が見ている拒否の条件のそれぞれに、対応する新しいテストか、その条件がなくなる理由がある。対応を PR の説明に書く。
+-   **完了の条件:** 設計 3.10 の (b) が当たりだったことが記録にある。`staff_ancestry_test.go` の、今の 3 つの確かめに関わるテスト（`TestIdentifyStaffCaller`・`TestStaffNextRefusesOtherPane`・`TestCheckStaffReleaseCaller`・`TestAncestryUnreadable`・`TestHerdrReadRefusalMark`・`TestAncestryRefusalNames`）が見ている拒否の条件のそれぞれに、対応する新しいテストか、その条件がなくなる理由がある。対応を PR の説明に書く。
 
 #### ステップ 5-5：送信の途中で止める口
 
@@ -366,13 +379,15 @@
 
 **推奨タイトル**: `feat(0171): 起動できる者の新しい確かめと、staff の中継の部品を足す`
 
-**レビュー観点**: エージェントの子から呼ばれたときに通る組み合わせが残っていないこと / 途中で止めたときに、同じ入力をもう一度送る経路がないこと / chief の送信の動きが変わっていないこと
+**レビュー観点**: 外部の振る舞いの (b) の記録があること / エージェントの子から呼ばれたときに通る組み合わせが残っていないこと / 途中で止めたときに、同じ入力をもう一度送る経路がないこと / chief の送信の動きが変わっていないこと
 
 **実装モデル要件**: high
 
 **判定理由**: ステップ 5-4 は信頼の境界の確かめで、セキュリティの関門に当たるため。軽いモデルでは、読めない値を通す側に倒すことや、キーが届いたか分からないときに送り直せる作りにすることが起きやすい。
 
-**自動送信**: auto
+**自動送信**: hold
+
+自動送信を `hold` にするのは、[#1477](https://github.com/isseis/yt2column/issues/1477) の修正が `main` に入り、人が `chief` を入れ直してから始めるためである（ステップ 5-4）。
 
 - [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [ ] PR を作成した
@@ -480,7 +495,7 @@
 -   [ ] プロトコル番号を `main` の値 + 1 にし、文書が渡す番号を合わせる。
 -   [ ] `CLAUDE.md` の「Tool Execution Safety」の `/staff` の項を、AC-47〜AC-49 の内容の項に置き換える。コマンドの一覧と、`staff.md` に触れるほかの箇所も直す。`AGENTS.md` に、エージェントが `chief staff` を実行しないことを足す。
 -   [ ] `chief_architecture.md` の、staff の契約（引数、祖先の照合）と図のうち、ここまでのステップで直していない箇所を直す。
--   [ ] `chief_guide.md` のうち、PR-9 の実地の確かめで人が使う部分を直す: 値の表の番号、起動、止め方、解き方、`ask` と `deny` の規則、鍵のエージェント（ssh-agent など）が必要なこと、`main` を取り込んでから使うこと、設計 8 章の「入れ替えの手順」。
+-   [ ] `chief_guide.md` のうち、PR-9 の実地の確かめで人が使う部分を直す: 値の表の番号、起動、止め方（pane を閉じると記録が残ることがあるので、Ctrl-C で止めること）、解き方、`ask` と `deny` の規則、鍵のエージェント（ssh-agent など）が必要なこと、`main` を取り込んでから使うこと、設計 8 章の「入れ替えの手順」。
     -   入れ替えの手順には、PR-8 の `chief` を入れたら、古い `/staff` を動かしていた Claude Code の会話を、すべての workspace で終えることも書く。PR-9 の `chief` は `staff-pane.json` を見ないので、残った会話をワーカーと同じに数え、`/clear` や次のコマンドを送りうるためである（`internal/chief/send.go` の `targetPane`）。
 -   [ ] `dev_tools.md` に、`chief staff` が JSON と `--protocol` を持たないことを書く。
 -   **完了の条件:** `make doc-guard` が通る。
@@ -580,7 +595,7 @@ PR-8 の説明に、マージの前に動いているワークフローを終え
 -   **変えるファイル:** 本書（7 章の「実地の確かめの記録」）
 -   [ ] 人が、PR-8 のマージの後に入れ直した `chief` で PR-9 を進め、次を見る: 起動、問いを示している間に Herdr が staff の pane にエージェントを宣言しないこと、マージの質問の中継、中継した答えの後も次の手順へ進むか終わること、終わった後の端末と表示、エージェントの pane から `chief staff runpr` と `chief staff release` を呼ぶと、どちらも拒まれること。最後の項目は、`deny` の規則や端末の確かめで先に止まることがあるので、どこで拒まれたかも書く。Herdr がエージェントを宣言している pane で、端末につながった呼び出しも人が 1 回ずつ行う。シェルの pane に宣言を付けて行う。
 -   [ ] 宣言を付ける確かめは、`chief` の見張りも staff も動いていない workspace で行い、終わったらすぐ宣言を外す。宣言がある間は、そのシェルの pane がワーカーと同じに数えられ、入力の送り先になりうる。宣言を付けられなければ、この項目は通っていないものとして止め、人に尋ねる。
--   [ ] 途中で、Ctrl-C と `chief staff release` を 1 回ずつ使い、もう一度起動して続ける。staff の pane を閉じることも 1 回行い、記録がどうなったかを見る。
+-   [ ] 途中で、Ctrl-C と `chief staff release` を 1 回ずつ使い、もう一度起動して続ける。staff の pane を閉じることも 1 回行い、記録がどうなったかを見る。記録は解けていても残っていてもよく、残っていれば `chief staff release` で解けることを見る。
 -   [ ] `/runplan` はこの確かめを行わない。人から渡された結果を記録に書く。渡されていなければ、止めて人に尋ねる。
 -   [ ] 不具合が見つかった場合は、このステップを止め、PR-10 とは別の PR で直す（5 章）。直しをマージして人が `chief` を入れ直した後に、失敗した項目と、そのために見られなかった項目を、次に進める別の PR（ほかのタスクの PR でよい）でもう一度確かめ、その結果を記録してから PR-10 を開く。
     -   直しの PR では確かめ直せない。`chief` は `main` から入れるので、直しがマージされるまで入らないためである。
@@ -614,8 +629,8 @@ PR-8 の説明に、マージの前に動いているワークフローを終え
 
 | マイルストーン | 成果物 | 終わりの条件 |
 |---|---|---|
-| M1 前提の確かめ | PR-1 | 外部の振る舞いの 4 つが設計のとおりで、端末のパッケージが macOS と Linux で動く |
-| M2 部品と進行がそろう | PR-2〜PR-7 | 今の `chief` と `/staff` の動きを変えずに、新しい進行が偽の外部コマンドの上で通しで動く |
+| M1 前提の確かめ | PR-1 | 外部の振る舞いの (a) と (c) が設計のとおりで、(d) の扱いが決まり、端末のパッケージが macOS と Linux で動く（Linux の arm64 は型が合うことだけを確かめる） |
+| M2 部品と進行がそろう | PR-2〜PR-7 | 外部の振る舞いの (b) が設計のとおりで、今の `chief` と `/staff` の動きを変えずに、新しい進行が偽の外部コマンドの上で通しで動く |
 | M3 切り替え | PR-8 | `chief staff` が動き、古い形がなくなる。人が `chief` を入れ直した |
 | M4 撤去と実地の確かめ | PR-9 | chief が staff の pane の記録を読まない。PR-9 を `chief staff` で進めて確かめ、見つかった不具合があれば（PR-9 は `/runpr` で進めてよい）、直して確かめ直してある |
 | M5 完了 | PR-10 | 文書がそろい、実地の確かめの結果が記録にある |
@@ -629,7 +644,7 @@ PR-8 の説明に、マージの前に動いているワークフローを終え
 | PR-3 | 4-1 / 4-2 / 4-3 | 固定文、画面の表示、答えの入力 | standard+high-review | auto |
 | PR-4 | 4-4 / 4-5 | `ghci` の知らない値、状況の読み取り | standard+high-review | auto |
 | PR-5 | 5-1 / 5-2 / 5-3 | 子プロセスのグループ、残っている作業、シグナルと一時停止 | high | auto |
-| PR-6 | 5-4 / 5-5 / 5-6 | 起動できる者の確かめ、送信を途中で止める口、staff の中継 | high | auto |
+| PR-6 | 5-4 / 5-5 / 5-6 | 起動できる者の確かめ、送信を途中で止める口、staff の中継 | high | hold |
 | PR-7 | 5-7 / 5-8 / 5-9 | 1 つのプロセスの進行、解く操作、結合のテスト | high | auto |
 | PR-8 | 5-10 / 5-11 / 5-12 | 入口の切り替え、古い形の撤去、許可の規則、記録の版、プロトコル番号 | high | auto |
 | PR-9 | 5-13 / 5-14 | chief の側の撤去、プロトコル番号 | high | hold |
@@ -644,13 +659,13 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 -   **セキュリティのテスト:** 設計 7.3 の項目を、ステップ 3-1・4-2・5-4・5-6・5-9・5-10 に置く。
 -   **今の振る舞いを保つこと:** 中継、画面の読み取り、ワークフローの遷移のテストは、期待する値を変えずに通す。呼び出しの形が変わるために書き換えるテストも、期待する値は変えない。
 -   **CI で走らない OS:** CI は Linux だけなので、疑似端末のテストを変える PR では、macOS の手元の結果を PR の説明に書く。
--   **人が確かめること:** ステップ 1-1 と 6-2。
+-   **人が確かめること:** ステップ 1-1、5-4 の (b)、6-2。
 
 ## 5. リスク管理 (Risk Management)
 
 | リスク | 影響 | 対策 |
 |---|---|---|
-| 外部の振る舞いが設計の前提と違う | 設計か要件に戻る | 最初に確かめ、外れたらコードを書かずに止める（ステップ 1-1） |
+| 外部の振る舞いが設計の前提と違う | 設計か要件に戻る | 最初に確かめ、外れたらコードを書かずに止める（ステップ 1-1。(b) はステップ 5-4） |
 | 疑似端末のテストが、CI の負荷で時間切れになる | CI が不安定になる | 固定の時間を待たず、起きたことを待つ。上限は長めに取る（ステップ 5-3） |
 | テストの移し替えで、守っていた条件が抜ける | 今の守りが静かに消える | 今のテストを残したまま写し、1 つずつの対応の一覧を PR の説明に書く（ステップ 5-4・5-7・5-8）。消すのは PR-8 で、カバレッジの比較を走らせる（1.2） |
 | PR-8 と PR-9 の間に、残った `staff-pane.json` の pane で別のエージェントが動く | chief が、プロセスの不一致としてその workspace に送らない。誤って送ることはない | 入れ替えの手順に、その場合は `staff-pane.json` を人が消してよいことを書く（ステップ 5-12）。PR-9 でなくなる |
@@ -661,8 +676,8 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 2-1 / 2-2）
-- [ ] PR-2 マージ済み（対象ステップ: 3-1 / 3-2）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 2-1 / 2-2）
+- [x] PR-2 マージ済み（対象ステップ: 3-1 / 3-2）
 - [ ] PR-3 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
 - [ ] PR-4 マージ済み（対象ステップ: 4-4 / 4-5）
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3）
@@ -711,7 +726,7 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 | AC-30 | 4-2・4-3 | `test`: `staff_view_test.go::TestStaffViewTooSmall`、`staff_view_input_test.go::TestStaffInputDiscarded` |
 | AC-31 | 4-2・5-6 | `test`: `staff_relay_test.go::TestStaffRelayTwoQuestions` |
 | AC-32 | 5-6 | `test`: `staff_relay_test.go::TestStaffRelayWritesWaitFirst` |
-| AC-33 | 1-1・5-7 | `test`: `staff_test.go::TestRunStaffSendsAfterRelayedAnswer`。`manual`: 外部の振る舞いの記録の (b) |
+| AC-33 | 5-4・5-7 | `test`: `staff_test.go::TestRunStaffSendsAfterRelayedAnswer`。`manual`: 外部の振る舞いの記録の (b) |
 | AC-34 | 5-7 | `test`: `staff_test.go::TestRunStaffQuestionTimeNotCounted` |
 | AC-35 | 3-2 | `test`: 今の `relay_test.go::TestRelayBlockedByStaff` とほかの `TestRelay*` |
 | AC-36〜AC-38 | 4-1・4-2・5-7 | `test`: `staff_workflow_test.go::TestStepDisplayListsEveryStep`、`staff_test.go::TestRunStaffProgress`、`staff_view_test.go::TestStaffViewRows` |
@@ -769,14 +784,14 @@ Diff record (AC-54):
 
 ### 外部の振る舞いの記録
 
-ステップ 1-1 で書く。
+ステップ 1-1 で書く。(b) はステップ 5-4 で書き直す。
 
 | 項目 | 日付と版 | 見えたこと | 結果 |
 |---|---|---|---|
-| (a) シェルの pane の問いの写し | | | |
-| (b) 中継した答えの transcript の形 | | | |
-| (c) 背面のグループの `herdr` | | | |
-| (d) pane を閉じたときの後始末の時間 | | | |
+| (a) シェルの pane の問いの写し | 2026-12-23。Herdr 0.9.1、macOS | シェルの pane に `claude-merge-question.ansi` と `opencode-question-single.ansi` を 1 つずつ表示し、それぞれ 15 秒後に `herdr agent list` を読んだ。どちらでも、その pane は一覧になかった | 当たり |
+| (b) 中継した答えの transcript の形 | 2026-12-23。Herdr 0.9.1、macOS、Claude Code 2.1.355（番号のキーの答え）と 2.1.356（問いの画面） | chief の中継では確かめられていない。`/chief` を別の workspace で動かしても、Claude Code 2.1.356 の問いの画面が、chief の読める形（2.1.322 のサンプル）と違い、「どの形にも合わない」と読まれたためである。見出し、字下げ、自由に書く選択肢の名前、末尾の案内が違い、「Chat about this」がない。(c) で人が `herdr agent send-keys` で送った番号のキーの答えは、`toolUseResult` の項目、空の `annotations`、選択肢と一致する答え、`origin` がないこと、`permissionDecision` がサンプルと同じだった。行の項目には、サンプルにない `serverClassifierContext` と `toolResultParts` が加わっていた | 未確認（chief の中継）。#1477 の修正の後、ステップ 5-4 で確かめる |
+| (c) 背面のグループの `herdr` | 2026-12-23。Herdr 0.9.1、macOS | `herdr agent list`、`agent prompt`、`agent send-keys` を、zsh の背面のジョブとして標準入力を端末から切り離して動かした。3 つとも止まらずに終了コード 0 で終わり、試しの pane に問いが出て、番号の選択肢が選ばれた | 当たり |
+| (d) pane を閉じたときの後始末の時間 | 2026-12-23。Herdr 0.9.1、macOS | 最初の `SIGHUP` を 0 秒として、6 ミリ秒までに `SIGHUP` が計 3 回、0.26 秒に `SIGTERM` が届いた。0.1 秒ごとの書き込みは 0.44 秒が最後で、自分で終わった記録はなく、プロセスは残っていなかった。0.5 秒ほどで強制終了されたと読める。1 回だけの測定である | 外れ（必要なのは 10 秒以上）。AC-14 を改めた（1.3） |
 
 ### 実地の確かめの記録
 
@@ -809,3 +824,4 @@ Diff record (AC-54):
 ## 変更履歴
 
 - 2026-12-23 承認（isseis、#1473）
+- 2026-12-23 セッション中の再承認：pane を閉じたときの後始末の決定に、ステップ 1-1 の完了の条件、利用ガイドの説明、実地の確かめを合わせ、(b) の確かめを PR-6 の最初に移して PR-6 の自動送信を `hold` にし、端末の設定と対応する Linux の変更を合わせた（isseis、#1482）

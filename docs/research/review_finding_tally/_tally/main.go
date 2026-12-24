@@ -269,7 +269,8 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := readInput("--leaks", *leaks, &in.Leaks); err != nil {
+		leakTable, err := readInput("--leaks", *leaks, &in.Leaks)
+		if err != nil {
 			return err
 		}
 		if in.ContextCommit, err = git.resolveCommit(ctx, *contextCommit); err != nil {
@@ -301,7 +302,14 @@ func runCommand(ctx context.Context, env environment, args []string) error {
 			return err
 		}
 		judgeFindings(tallies, judged)
-		return writeResults(ctx, git, env.beforeWrite, *out, *work, renderReport(in, tallies, judged))
+		leakList := leakReport{}
+		if leakList.rows, err = readLeaks("--leaks", *leaks, leakTable); err != nil {
+			return err
+		}
+		if leakList.candidates, leakList.none, err = findLeakCandidates(ctx, git, s, judged, findingsByID(tallies)); err != nil {
+			return err
+		}
+		return writeResults(ctx, git, env.beforeWrite, *out, *work, renderReport(in, tallies, judged, leakList))
 	})
 }
 
