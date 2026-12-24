@@ -401,7 +401,14 @@ func buildQuestion(s staffScreenState, cols int, sizeRead bool) questionLines {
 		return out
 	}
 	entry := Sanitize(string(s.entry))
-	lines = append(lines, cutText(staffTextPrompt+CapHead(entry, maxShownEntry).Text, cols))
+	// The entry is wrapped so it is seen on a narrow screen, with room for the
+	// longest one shown.
+	prompt := wrapText(staffTextPrompt+CapHead(entry, maxShownEntry).Text, cols)
+	promptRoom := len(wrapText(staffTextPrompt+strings.Repeat("0", maxShownEntry), cols))
+	lines = append(lines, prompt...)
+	for range promptRoom - len(prompt) {
+		lines = append(lines, "")
+	}
 	// The room for the chosen label or the refusal is kept whether or not one
 	// is shown, so typing never makes a question that fit stop fitting.
 	notOption := wrapText(staffTextNotOption, cols)

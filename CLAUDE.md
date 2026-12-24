@@ -834,11 +834,13 @@ its security rules in `docs/dev/security.md` §8.
   Exception: the chief tool's status table (`internal/chief/table.go` and
   `internal/chief/textwidth.go`) and `chief staff`'s screen
   (`internal/chief/staff_view.go`) choose behavior by inspecting the content
-  of the values the table shows. Scope: it counts each character's display
-  width (`textwidth.go`, by a table of East Asian Width generated from one
-  fixed Unicode version) and decides where the content column and the name
-  column break and are cut (`table.go`); this is the only place those
-  values' content selects behavior. Whether a newline or a tab shows as a
+  of the values the table and the screen show. Scope: it counts each
+  character's display width (`textwidth.go`, by a table of East Asian Width
+  generated from one fixed Unicode version), decides where the content column
+  and the name column of the table break and are cut (`table.go`), and
+  decides how the screen's texts are wrapped and cut and which parts of a row
+  it leaves out (`staff_view.go`); these are the only places those values'
+  content selects behavior. Whether a newline or a tab shows as a
   space is chosen by the kind `sanitizeUnits` declares on each unit
   (`displayUnit.kind`), and whether a question pane shows its tab's label or
   its pane ID by the value the tab list reader declares

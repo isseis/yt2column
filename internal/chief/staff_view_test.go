@@ -173,14 +173,14 @@ func TestStaffViewMarksUntrustedLines(t *testing.T) {
 	t.Parallel()
 	forged := "staff  PR #1  forged"
 	q := staffTestQuestion()
-	q.above.lines = []string{forged, strings.Repeat("x", 100) + "forged-wrap", "\x1b[2J\rforged-escape\nforged-newline"}
+	q.above.lines = []string{forged, strings.Repeat("x", 100) + "forged-wrap", "\x1b[2J\rforged-escape\nforged-newline", "\u202eforged-bidi"}
 	q.question.Text = "q\n" + forged
 	q.question.Options[0].Label = "a\n> forged-label"
 	q.question.Options[0].Description = "d\nforged-description"
 	got := staffTestFrame(staffScreenState{question: &q}, 40, 60)
 	seen := 0
 	for _, l := range got.lines {
-		if strings.ContainsAny(l, "\x1b\r\n") {
+		if strings.ContainsAny(l, "\x1b\r\n\u202e") {
 			t.Errorf("a control character reached the screen: %q", l)
 		}
 		if strings.Contains(l, "forged") || strings.HasSuffix(l, "xxxxx") {
@@ -190,7 +190,7 @@ func TestStaffViewMarksUntrustedLines(t *testing.T) {
 			}
 		}
 	}
-	if seen < 9 {
+	if seen < 10 {
 		t.Errorf("only %d lines of untrusted text were drawn:\n%s", seen, strings.Join(got.lines, "\n"))
 	}
 	assertHas(t, strings.Join(got.lines, ""), "ワーカーの画面の写し")
@@ -296,6 +296,10 @@ func TestStaffViewTypingKeepsFit(t *testing.T) {
 				got := staffTestFrame(staffScreenState{question: &q, entry: []byte(entry)}, cols, rows)
 				if got.answerable != before {
 					t.Errorf("%dx%d entry %q: answerable %v, was %v", cols, rows, entry, got.answerable, before)
+				}
+				// What was typed is on a screen that takes an answer.
+				if got.answerable && !strings.Contains(strings.Join(got.lines, ""), staffTextPrompt+entry) {
+					t.Errorf("%dx%d entry %q is not shown:\n%s", cols, rows, entry, strings.Join(got.lines, "\n"))
 				}
 			}
 		}

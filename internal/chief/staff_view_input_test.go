@@ -272,9 +272,35 @@ func TestStaffInputDiscarded(t *testing.T) {
 		next := staffTestQuestion()
 		next.id = 2
 		h.view.ask(next)
+		// The keys are read after the hold has ended, so only the rule for
+		// keys queued before the question was written drops them.
+		h.term.onRead = func() { h.now = h.now.Add(staffReplaceHold) }
 		h.read("2", "", "\r")
 		if got := h.answer(); got != 0 {
 			t.Errorf("answer %d from keys typed before the new question was written", got)
+		}
+	})
+	t.Run("an answer not yet taken is replaced", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "", "\r")
+		next := staffTestQuestion()
+		next.id = 2
+		h.view.ask(next)
+		h.read("")
+		h.now = h.now.Add(staffReplaceHold)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			h.read("1", "", "\r")
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the loop blocked on the answer not taken")
+		}
+		if got := <-h.view.answers(); got.question != 2 {
+			t.Errorf("the answer is of question %d, want 2", got.question)
 		}
 	})
 	t.Run("the question changes during a read", func(t *testing.T) {
