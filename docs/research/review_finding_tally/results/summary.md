@@ -6,9 +6,9 @@
 - Compared PRs merged after: 2026-11-26T07:16:49Z
 - _context.md commit: 6cd4aaa764f7d640bdc391a13af42542e8ba0e34
 - Commit that split the cross-check roles: b962a4d2bad4e086060f381e4d1d548f258c46d1
-- Tally code commit: ff82b1f26d735adc140d9d941f3c3ffed69f0dcf
+- Tally code commit: 2bc6fbdd588213465d6c1eaecdfd44df88ea7c17
 - Tally code changes after the commit: none
-- judgments.md: sha256 a9313dfc1be1df453735ec95963e7e0bdae562cb31228ceaf0d100d33186e855
+- judgments.md: sha256 77df141401684ceec3daa7560c768692a141549d592d696ce7a27192ab3cc2b3
 - leaks.md: sha256 68addba6644d4f6dad8752a1867ee6d1eb5d709bf2de5f42cb11c2715f856f1b
 
 ## Findings by source
@@ -71,14 +71,14 @@ high-review counts the findings of the done records; its kept findings are among
 |---|---|---|---|---|---|---|
 | self-review | no-record | no-record | no-record | no-record | no-record | no-record |
 | local-cli | 254 | 35 | 0 | 0 | 0 | 0 |
-| cross-check | 546 | 489 | 54 | 43 | 0 | 0 |
-| cross-check (after creation) | 21 | 20 | 1 | 3 | 0 | 0 |
-| merge-gate | 141 | 139 | 15 | 13 | 0 | 0 |
+| cross-check | 546 | 490 | 28 | 68 | 0 | 0 |
+| cross-check (after creation) | 21 | 20 | 0 | 4 | 0 | 0 |
+| merge-gate | 141 | 139 | 7 | 21 | 0 | 0 |
 | merge-check | 0 | 0 | 2 | 0 | 0 | 0 |
 | high-review | 2 | 0 | 0 | 0 | 0 | 244 |
 | relay | 0 | 0 | 0 | 0 | 0 | 260 |
-| pr-review (coderabbitai) | 0 | 233 | 3 | 7 | 0 | 0 |
-| pr-review (sourcery-ai) | 0 | 53 | 5 | 3 | 0 | 0 |
+| pr-review (coderabbitai) | 0 | 233 | 0 | 10 | 0 | 0 |
+| pr-review (sourcery-ai) | 0 | 53 | 1 | 7 | 0 | 0 |
 | human | 0 | 7 | 0 | 0 | 0 | 0 |
 
 a: a mismatch within the PR's own changes. b: a conflict with a document of another task or a decision record. c: an effect on something outside the changes.
@@ -210,7 +210,7 @@ The side is that of the leaked PR, from the role of its cross-check before it wa
 | trace | checked | unchecked |
 |---|---|---|
 | fix-pr | 4 | 15 |
-| b-finding | 2 | 43 |
+| b-finding | 2 | 20 |
 
 checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. Findings of one PR that point to the same leaked PR give one candidate. A pair of PRs both traces give is counted once for each.
 
