@@ -27,7 +27,7 @@ func TestReadmeCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := map[string]bool{}
+	found := map[string]struct{}{}
 	for _, block := range doctestutil.FencedCommandBlocks(string(doc)) {
 		if !block.Closed {
 			t.Fatal("unclosed code block")
@@ -48,7 +48,7 @@ func TestReadmeCommands(t *testing.T) {
 					continue
 				}
 				args = args[2:]
-				found[args[0]] = true
+				found[args[0]] = struct{}{}
 				if r := runTally(t, t.TempDir(), newFakeGitHub(t), args...); r.code == exitUsage {
 					t.Errorf("%s: %s", strings.Join(args, " "), r.stderr)
 				}
@@ -56,7 +56,7 @@ func TestReadmeCommands(t *testing.T) {
 		}
 	}
 	for _, command := range []string{"fetch", "refspecs", "run"} {
-		if !found[command] {
+		if _, ok := found[command]; !ok {
 			t.Errorf("the record has no %s command; found %v", command, slices.Sorted(maps.Keys(found)))
 		}
 	}
