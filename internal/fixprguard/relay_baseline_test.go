@@ -111,9 +111,9 @@ func TestOpenRelayBaseline(t *testing.T) {
 }
 
 // relaySubcommand is one take-phase subcommand called with arguments that
-// pass every check before the baseline record. Its only output file, the
-// findings file, goes in the repository, where treeState sees it. textFile, when set, calls it
-// with a text file it refuses instead.
+// pass every check before the baseline record. The one output file, take's
+// findings file, goes in the repository, where treeState sees it. textFile,
+// when set, calls it with a text file it refuses instead.
 type relaySubcommand struct {
 	name string
 	run  func(t *testing.T, f relayFix, w *Worktree, gh *GitHub) error
@@ -284,6 +284,8 @@ func TestRelayGitDirMoved(t *testing.T) {
 	}{
 		{"copy_with_record", func(moved string) string { return "gitdir: " + moved + "\n" }, false, ErrGitStateChanged, true},
 		{"copy_without_record", func(moved string) string { return "gitdir: " + moved + "\n" }, true, ErrRecordChanged, false},
+		// The place .git names does not exist.
+		{"nowhere", func(moved string) string { return "gitdir: " + moved + "-none\n" }, false, ErrRecordChanged, false},
 		{"not_locatable", func(string) string { return "not a git file\n" }, false, ErrGitStateChanged, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -316,7 +318,8 @@ func TestRelayGitDirMoved(t *testing.T) {
 
 // TestRelayBaselineAfterCommit: a stop after relay-finish's or relay-record's
 // commit carries the checked baseline as well. The stops themselves are the
-// after-commit tests' of the two subcommands; only the baseline is new here.
+// after-commit tests' of the two subcommands; new here are the baseline and
+// that the stop came after the commit.
 func TestRelayBaselineAfterCommit(t *testing.T) {
 	t.Parallel()
 	wantBaseline := func(t *testing.T, f relayFix, err error) {
