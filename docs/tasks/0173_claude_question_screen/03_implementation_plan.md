@@ -189,17 +189,17 @@ OK: sample files
 OK: expected readings
 ```
 
-**実地の確認の記録:** ステップ 1-4 で埋めた。下の記録は、中継の前に画面を読んでから中継した回（2026-12-24 06:29〜06:30 JST）のものである。それより前の回は、中継の前に問いが pane で回答または拒否されたか、中継の前の画面を読まずに中継したので、記録に使わない。
+**実地の確認の記録:** ステップ 1-4 で埋めた。PR を開いた後に `main` を取り込み、中継のコードが `internal/chief/relay_core.go` へ移ったので、`02_architecture.md` §7.2 に従って取り込み後のコミットでやり直した。下の記録はやり直した回（2026-12-24 23:09〜23:14 JST）のものである。採取用の pane は `issue-1375` の workspace、`/chief once` の pane は `issue-1477` の workspace に置いた。chief は自分の workspace の pane へキーを送らず、読めない画面の pane がある workspace の問いは選択肢に出さないためである。
 
 | 項目 | 記録 |
 |---|---|
 | 実施日 | 2026-12-24（JST） |
-| chief を入れたコミット | `577dd26b4`（利用者が `make install-chief` を実行） |
-| Claude Code と Herdr の版 | Claude Code 2.1.357、Herdr 0.9.1 |
+| chief を入れたコミット | `2df8f9ca0`（利用者が `make install-chief` を実行） |
+| Claude Code と Herdr の版 | Claude Code 2.1.358、Herdr 0.9.1 |
 | 初めの選択の位置と、選んだ選択肢 | 初めの位置は `1. Apple`（中継の前に読んだ画面の `❯`）、選んだのはカーソルのない `2. Banana` |
 | 中継の前に画面を読んだ時点の、選択肢の描かれ方（薄い色か普通の色か） | 薄い色（すべての選択肢が `ESC[38;5;8m`） |
 | chief が示した結果 | `sent`。入力は `2. Banana`、`detail` は `the key of the option was pressed and the agent left the question; an answer given in the pane at the same moment would look the same` |
-| transcript の答え | `"Which fruit do you prefer?"="Banana"`、`annotations` は空（`transcript/claude-answer-relayed.jsonl`）。中継の後の pane の画面も `→ Banana` を示した |
+| transcript の答え | `"Which fruit do you prefer?"="Banana"`、`annotations` は空。中継の後の pane の画面も `→ Banana` を示した。サンプル `transcript/claude-answer-relayed.jsonl` は、取り込み前に 2.1.357 で採ったものを使い続ける |
 
 ## 8. 完了基準 (Success Criteria)
 
