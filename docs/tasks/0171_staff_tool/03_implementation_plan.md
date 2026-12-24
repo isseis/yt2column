@@ -208,32 +208,32 @@
 #### ステップ 4-1：固定文と手順の表示の宣言
 
 -   **変えるファイル:** `internal/chief/staff_text.go`・`staff_text_test.go`、`staff_workflow.go`・`staff_workflow_test.go`、`construction_test.go`、`CLAUDE.md`
--   [ ] 設計 3.9 の `stepDisplay` の一覧をワークフローの宣言に足す。今の手順、遷移、上限、待ちの時間は変えない。
--   [ ] `staff_text.go` に、手順の名前と内容、行の状態、今ある止まった理由、起動の条件、中継しない理由の文を、種類から引く関数とともに置く。行の状態（`staffRowState`）と中継しない理由（`relayBlockKind`）の型も、ここで作る。止まった理由の対処は、今の `.claude/commands/staff.md` の表を日本語にして移す。
--   [ ] 種類の一覧のすべてに空でない文があることと、宣言のすべての手順が表示の一覧にちょうど 1 回あることをテストで確かめる。
--   [ ] `internal/chief` の staff のファイルのうち、日本語の文字列を持つのが `staff_text.go` だけであることを、ソースを調べるテストで確かめる。`cmd/chief/staff.go` は、作るステップ 5-10 で対象に足す。
--   [ ] `CLAUDE.md` の「Go Idioms」の日本語の文字列の例外に `staff_text.go` を足す。
--   [ ] 7 章の AC-03 の差分の記録（PR-3）を書く。
+-   [x] 設計 3.9 の `stepDisplay` の一覧をワークフローの宣言に足す。今の手順、遷移、上限、待ちの時間は変えない。
+-   [x] `staff_text.go` に、手順の名前と内容、行の状態、今ある止まった理由、起動の条件、中継しない理由の文を、種類から引く関数とともに置く。行の状態（`staffRowState`）と中継しない理由（`relayBlockKind`）の型も、ここで作る。止まった理由の対処は、今の `.claude/commands/staff.md` の表を日本語にして移す。
+-   [x] 種類の一覧のすべてに空でない文があることと、宣言のすべての手順が表示の一覧にちょうど 1 回あることをテストで確かめる。
+-   [x] `internal/chief` の staff のファイルのうち、日本語の文字列を持つのが `staff_text.go` だけであることを、ソースを調べるテストで確かめる。`cmd/chief/staff.go` は、作るステップ 5-10 で対象に足す。
+-   [x] `CLAUDE.md` の「Go Idioms」の日本語の文字列の例外に `staff_text.go` を足す。
+-   [x] 7 章の AC-03 の差分の記録（PR-3）を書く。
 -   **完了の条件:** `TestRunprWorkflow*` が期待する値を変えずに通る。
 
 #### ステップ 4-2：画面の行を作る処理
 
 -   **変えるファイル:** `internal/chief/staff_view.go`・`staff_view_test.go`
--   [ ] 設計 3.9 の `staffRow`・`staffProgressState`・`staffQuestion`・`staffFrontend`・`staffEnding` と、それらから画面の行を作る処理を、端末から切り離して作る。まだ型のない種類（終わり方の `StaffExit`、拒んだ理由、対処、記録の扱い）は、この PR で型と文を足す。
--   [ ] 幅、高さ、問いを示しきれないとき、読めない大きさの扱いを、設計 3.9 の「描き方」のとおりにする。
--   [ ] 80 桁の全角の行、狭い幅で省く順、高さが足りないときの問いの優先、省いた行数、問いを示しきれないときに答えを受け付けないことを確かめる。
--   [ ] 制御文字、双方向の制御文字、staff の問いに似せた行を含む画面を渡し、問いの上の文のすべての行の先頭に印があり、端末の制御文字が残らないことを確かめる。
--   [ ] 問いの欄にいつも示す 3 つの事柄（設計 3.9）が、中継する問いの表示にあることを確かめる。
+-   [x] 設計 3.9 の `staffRow`・`staffProgressState`・`staffQuestion`・`staffFrontend`・`staffEnding` と、それらから画面の行を作る処理を、端末から切り離して作る。まだ型のない種類（終わり方の `StaffExit`、拒んだ理由、対処、記録の扱い）は、この PR で型と文を足す。
+-   [x] 幅、高さ、問いを示しきれないとき、読めない大きさの扱いを、設計 3.9 の「描き方」のとおりにする。
+-   [x] 80 桁の全角の行、狭い幅で省く順、高さが足りないときの問いの優先、省いた行数、問いを示しきれないときに答えを受け付けないことを確かめる。
+-   [x] 制御文字、双方向の制御文字、staff の問いに似せた行を含む画面を渡し、問いの上の文のすべての行の先頭に印があり、端末の制御文字が残らないことを確かめる。
+-   [x] 問いの欄にいつも示す 3 つの事柄（設計 3.9）が、中継する問いの表示にあることを確かめる。
 -   **完了の条件:** 行を作る処理のテストが、端末を開かずに通る。
 
 #### ステップ 4-3：描き直しと答えの入力
 
 -   **変えるファイル:** `internal/chief/staff_view_input.go`・`staff_view_input_test.go`、`staff_view.go`
--   [ ] 描き直しの繰り返し（代替画面、1 秒ごと、1 回の書き込み）と、終わりの表示を作る。時計と書き込み先は渡せるようにする。
--   [ ] キーの読み取りの繰り返しは、`ReadKeys` が待たずに 0 か失敗を返しても、CPU を使い続けないように間を置く。端末が切れた後と、`SIGTTIN` を無視した背面での読み取りでは、すぐに戻るためである。
--   [ ] 設計 3.9 の「答えの入力」のとおり、キーの解釈と、答えを受け付ける条件を作る。
--   [ ] 次の入力を確かめる: 問いの前の入力、まとめて貼り付けた番号と改行、矢印キー、Ctrl-D、`1,3`、選択肢にない番号、自由に書く選択肢の番号、問いの入れ替わり、同じ問いの描き直し、答えを受け付けない間の入力。
--   [ ] 終わったとき、止まったとき、拒んだとき、失敗したときのそれぞれで、`finish` が代替画面を閉じた後に、最後の一覧、理由、対処、記録の扱いを普通の出力に残すことを確かめる。
+-   [x] 描き直しの繰り返し（代替画面、1 秒ごと、1 回の書き込み）と、終わりの表示を作る。時計と書き込み先は渡せるようにする。
+-   [x] キーの読み取りの繰り返しは、`ReadKeys` が待たずに 0 か失敗を返しても、CPU を使い続けないように間を置く。端末が切れた後と、`SIGTTIN` を無視した背面での読み取りでは、すぐに戻るためである。
+-   [x] 設計 3.9 の「答えの入力」のとおり、キーの解釈と、答えを受け付ける条件を作る。
+-   [x] 次の入力を確かめる: 問いの前の入力、まとめて貼り付けた番号と改行、矢印キー、Ctrl-D、`1,3`、選択肢にない番号、自由に書く選択肢の番号、問いの入れ替わり、同じ問いの描き直し、答えを受け付けない間の入力。
+-   [x] 終わったとき、止まったとき、拒んだとき、失敗したときのそれぞれで、`finish` が代替画面を閉じた後に、最後の一覧、理由、対処、記録の扱いを普通の出力に残すことを確かめる。
 -   **完了の条件:** 選択肢の名前を画面に書いた後に届いた Enter だけが答えを決めることを、書き込みと入力の順を入れ替えたテストで確かめている。
 
 ### PR-3 作成ポイント: staff display and answer input
@@ -759,6 +759,54 @@ PR-3:
 Diff record (AC-03):
 
 - Compared paths: `internal/chief/staff_workflow.go`
+- Merge-base: `c26c47cdf4556107ce1c97234c5ecb443190b465`
+- Compared commit: `ebc3759bf56f4587a916b8fed682573e5430a063`
+
+Path diff:
+
+```text
+diff --git a/internal/chief/staff_workflow.go b/internal/chief/staff_workflow.go
+index 97dd26c6d28d05a0dfc71acfd42c34fc153b5d33..f8f676d96d54fa704d2cb7eb887be5e64dc83575 100644
+--- a/internal/chief/staff_workflow.go
++++ b/internal/chief/staff_workflow.go
+@@ -299,6 +299,15 @@ type stepOutcome struct {
+ 	outcome AssignmentOutcome
+ }
+
++// stepDisplay is the name and content shown on a step's line of the list. The
++// texts are the constants of staff_text.go. Only runprWorkflow makes one
++// (guardedTypes).
++type stepDisplay struct {
++	step    WorkflowStep
++	name    string
++	content string
++}
++
+ // StaffWorkflow declares the steps of one workflow and the transition for
+ // each pair of a step and an outcome, the start included as WorkflowStepNone.
+ // A pair the declaration does not list stops the workflow as unreadable.
+@@ -307,6 +316,8 @@ type StaffWorkflow struct {
+ 	kind  WorkflowKind
+ 	steps map[WorkflowStep]StepSpec
+ 	table map[stepOutcome]Transition
++	// display lists every step once, in the order the list shows them.
++	display []stepDisplay
+ }
+
+ // fixprCap is how many /fixpr assignments one run of the runpr workflow
+@@ -365,6 +376,11 @@ func runprWorkflow() StaffWorkflow {
+ 			{WorkflowStepRunprMergeGate, AssignmentOutcomeNoThreads}:        noMerge,
+ 			{WorkflowStepRunprMergeGate, AssignmentOutcomeNoThreadsUnasked}: noMerge,
+ 		},
++		display: []stepDisplay{
++			{step: WorkflowStepFixpr, name: staffStepFixprName, content: staffStepFixprContent},
++			{step: WorkflowStepRunpr, name: staffStepRunprName, content: staffStepRunprContent},
++			{step: WorkflowStepRunprMergeGate, name: staffStepRunprGateName, content: staffStepRunprGateContent},
++		},
+ 	}
+ }
+
+```
 
 PR-7:
 
