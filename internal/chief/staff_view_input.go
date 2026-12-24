@@ -382,7 +382,7 @@ func entryOption(entry []byte, q *staffQuestion) int {
 // sameStaffQuestion reports whether b asks for the answer a asked for, so
 // input typed for a may stay.
 func sameStaffQuestion(a, b staffQuestion) bool {
-	return a.id == b.id && a.pane == b.pane && a.agent == b.agent &&
+	return a.id == b.id && a.pane == b.pane && a.agent == b.agent && a.relayable == b.relayable &&
 		a.notice == b.notice && a.question.Text == b.question.Text &&
 		slices.Equal(a.question.Options, b.question.Options)
 }

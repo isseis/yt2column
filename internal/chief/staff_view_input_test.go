@@ -257,6 +257,11 @@ func TestStaffInputDiscarded(t *testing.T) {
 		for name, change := range map[string]func(*staffView){
 			"replaced":  func(v *staffView) { q := staffTestQuestion(); q.id = 2; v.ask(q) },
 			"withdrawn": func(v *staffView) { v.withdraw() },
+			"not relayed": func(v *staffView) {
+				q := staffTestQuestion()
+				q.relayable = false
+				v.ask(q)
+			},
 		} {
 			h := shownQuestion(t)
 			h.read("1", "")
