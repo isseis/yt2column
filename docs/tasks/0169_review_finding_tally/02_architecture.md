@@ -840,8 +840,9 @@ sequenceDiagram
     A->>A: W の候補と判断待ちを読み、材料を読んで判断する
     A->>R: judgments.md に行を足す
     A->>T: run をもう一度
-    P->>P: W の漏れの候補を確かめる
-    P->>R: leaks.md に書く
+    A->>P: W の漏れの候補を絞り込み、行の案を示す
+    P->>A: 漏れか漏れでないかを選ぶ
+    A->>R: 選ばれた行を leaks.md に書き写す
     A->>T: run をもう一度
     A->>R: results/ と README.md の結果を更新する
 ```

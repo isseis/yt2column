@@ -38,7 +38,7 @@ func TestReadmeCommands(t *testing.T) {
 			// Quotes keep the boundary characters of a placeholder out of the
 			// command split.
 			line = placeholder.ReplaceAllStringFunc(line, func(name string) string {
-				if name == "<所有者/名前>" {
+				if name == "<owner/name>" {
 					return testRepo
 				}
 				return "value"
