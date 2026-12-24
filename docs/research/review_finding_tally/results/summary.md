@@ -9,7 +9,7 @@
 - Tally code commit: ff82b1f26d735adc140d9d941f3c3ffed69f0dcf
 - Tally code changes after the commit: none
 - judgments.md: sha256 a9313dfc1be1df453735ec95963e7e0bdae562cb31228ceaf0d100d33186e855
-- leaks.md: sha256 3fa4e61cfd30b4d26bcec6a5d1c92b081ec83ea0add48ca12caf8f90f688a434
+- leaks.md: sha256 33d6cbb6c9164c45e1c8927ebf1c4953e18f003a53842d6d57b5e8a09a86eb40
 
 ## Findings by source
 
@@ -193,15 +193,15 @@ fixed and not found earlier leaves out the findings an earlier review had found 
 | heavy | human-review | 0 | 0 | 0 | 0 |
 | heavy | pr-review | 0 | 0 | 0 | 0 |
 | heavy | next-task | 0 | 0 | 0 | 0 |
-| heavy | other | 0 | 0 | 0 | 0 |
+| heavy | other | 2 | 1 | 0 | 3 |
 | light | human-review | 0 | 0 | 0 | 0 |
 | light | pr-review | 0 | 0 | 0 | 0 |
 | light | next-task | 0 | 0 | 0 | 0 |
-| light | other | 0 | 0 | 0 | 0 |
+| light | other | 1 | 0 | 0 | 1 |
 | neither | human-review | 0 | 0 | 0 | 0 |
 | neither | pr-review | 0 | 0 | 0 | 0 |
 | neither | next-task | 0 | 0 | 0 | 0 |
-| neither | other | 0 | 0 | 0 | 0 |
+| neither | other | 1 | 0 | 0 | 1 |
 
 The side is that of the leaked PR, from the role of its cross-check before it was created. neither: no role, not a task PR, or a PR outside the fetched period.
 
@@ -209,12 +209,12 @@ The side is that of the leaked PR, from the role of its cross-check before it wa
 
 | trace | checked | unchecked |
 |---|---|---|
-| fix-pr | 0 | 19 |
-| b-finding | 0 | 45 |
+| fix-pr | 4 | 15 |
+| b-finding | 2 | 43 |
 
 checked: a row of the leak table names the leaked PR and the PR that found it. unchecked candidates are not counted as leaks. Findings of one PR that point to the same leaked PR give one candidate. A pair of PRs both traces give is counted once for each.
 
-Rows of the leak table judged not a leak: 0.
+Rows of the leak table judged not a leak: 3.
 
 ## Other counts
 
