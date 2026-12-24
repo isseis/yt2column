@@ -65,15 +65,15 @@ func TestRelayTokenRoundTrip(t *testing.T) {
 	}
 	const want = "rt2.----____--8.----____----____----_w"
 	token := newRelayToken(prompt, "----____----____----_w")
-	if got := token.String(); got != want || len(got) != 38 {
+	if got := token.String(); got != want {
 		t.Fatalf("String = %q, want %q", got, want)
 	}
 	parsed, err := ParseRelayToken(want)
 	if err != nil {
 		t.Fatalf("ParseRelayToken: %v", err)
 	}
-	if parsed != token || parsed.PromptID() != prompt {
-		t.Errorf("round trip = %q of prompt %s", parsed.String(), parsed.PromptID())
+	if parsed != token {
+		t.Errorf("round trip = %q", parsed.String())
 	}
 	if got := (RelayToken{}).String(); got != "" {
 		t.Errorf("zero token String = %q, want empty", got)

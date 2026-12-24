@@ -803,11 +803,11 @@ func TestRelayPromptRemovesPromptOnStop(t *testing.T) {
 		// filled is true.
 		taken  string
 		filled bool
-		// begin reports whether the stop is the begin record's.
-		begin bool
+		// want is the error of the write that must stop the run.
+		want error
 	}{
-		{"baseline_record", relayBaselineName(id), false, false},
-		{"begin_record", relayRecords(id).stop, true, true},
+		{"baseline_record", relayBaselineName(id), false, errWriteRelayBaseline},
+		{"begin_record", relayRecords(id).stop, true, errWriteBeginRecord},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -821,8 +821,8 @@ func TestRelayPromptRemovesPromptOnStop(t *testing.T) {
 			w, _ := newTestWorktree(t, r.Dir, r.Home)
 			w.rand = bytes.NewReader(random)
 			_, err := w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))
-			if StopKind(err) != StopGitFailed || errors.Is(err, errWriteBeginRecord) != tc.begin {
-				t.Fatalf("RelayPrompt = %v, want git-failed, of the begin record %t", err, tc.begin)
+			if StopKind(err) != StopGitFailed || !errors.Is(err, tc.want) {
+				t.Fatalf("RelayPrompt = %v, want the git-failed stop %v", err, tc.want)
 			}
 			// The path is what must not reach the diagnostic.
 			if strings.Contains(err.Error(), r.Dir) || strings.Contains(err.Error(), tc.taken) {

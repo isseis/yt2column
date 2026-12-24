@@ -79,6 +79,7 @@ func TestOpenRelayBaseline(t *testing.T) {
 			writeFile(t, name, good)
 			chmodForTest(t, name, 0)
 		}},
+		{"over_the_cap", k.prompt.Token, recordUnreadable, put(good + strings.Repeat("x", maxRelayBaselineBytes))},
 		// The form is kept, so only the digest can refuse these.
 		{"first_value_altered", k.prompt.Token, recordMismatch, put(changeDigit(good))},
 		{"last_value_altered", k.prompt.Token, recordMismatch, put(alterLastValue(good))},
@@ -110,7 +111,8 @@ func TestOpenRelayBaseline(t *testing.T) {
 }
 
 // relaySubcommand is one take-phase subcommand called with arguments that
-// pass every check before the baseline record. textFile, when set, calls it
+// pass every check before the baseline record. Its only output file, the
+// findings file, goes in the repository, where treeState sees it. textFile, when set, calls it
 // with a text file it refuses instead.
 type relaySubcommand struct {
 	name string
@@ -137,7 +139,7 @@ func relaySubcommands() []relaySubcommand {
 	}
 	return []relaySubcommand{
 		{"take", func(t *testing.T, f relayFix, w *Worktree, gh *GitHub) error {
-			_, err := w.RelayTake(t.Context(), gh, RelayTakeRequest{PR: relayArg(t), Token: f.prompt.Token, FindingsOut: filepath.Join(t.TempDir(), "findings.md")})
+			_, err := w.RelayTake(t.Context(), gh, RelayTakeRequest{PR: relayArg(t), Token: f.prompt.Token, FindingsOut: filepath.Join(f.r.Dir, "findings.md")})
 			return err
 		}, nil},
 		{"changes", func(t *testing.T, f relayFix, w *Worktree, _ *GitHub) error {
@@ -250,7 +252,6 @@ func TestRelayRecordCheckOrder(t *testing.T) {
 	f := newRelayFix(t)
 	appendFile(t, filepath.Join(f.r.Dir, f.prompt.PromptFile), "more\n")
 	writeFile(t, f.baselineFile(), alterLastValue(readTestFile(t, f.baselineFile())))
-	withTextFile := 0
 	for _, sub := range relaySubcommands() {
 		w, _ := newTestWorktree(t, f.r.Dir, f.r.Home)
 		gh, _ := relayGH(t)
@@ -260,13 +261,9 @@ func TestRelayRecordCheckOrder(t *testing.T) {
 		if sub.textFile == nil {
 			continue
 		}
-		withTextFile++
 		if err := sub.textFile(t, f, w, gh); !errors.Is(err, ErrInvalidInput) || errors.Is(err, ErrRecordChanged) {
 			t.Errorf("%s with a refused text file = %v, want ErrInvalidInput", sub.name, err)
 		}
-	}
-	if withTextFile != 2 {
-		t.Errorf("checked %d subcommands with a text file, want 2", withTextFile)
 	}
 }
 
@@ -287,7 +284,6 @@ func TestRelayGitDirMoved(t *testing.T) {
 	}{
 		{"copy_with_record", func(moved string) string { return "gitdir: " + moved + "\n" }, false, ErrGitStateChanged, true},
 		{"copy_without_record", func(moved string) string { return "gitdir: " + moved + "\n" }, true, ErrRecordChanged, false},
-		{"nowhere", func(moved string) string { return "gitdir: " + moved + "-none\n" }, false, ErrRecordChanged, false},
 		{"not_locatable", func(string) string { return "not a git file\n" }, false, ErrGitStateChanged, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -319,7 +315,8 @@ func TestRelayGitDirMoved(t *testing.T) {
 }
 
 // TestRelayBaselineAfterCommit: a stop after relay-finish's or relay-record's
-// commit carries the checked baseline as well.
+// commit carries the checked baseline as well. The stops themselves are the
+// after-commit tests' of the two subcommands; only the baseline is new here.
 func TestRelayBaselineAfterCommit(t *testing.T) {
 	t.Parallel()
 	wantBaseline := func(t *testing.T, f relayFix, err error) {

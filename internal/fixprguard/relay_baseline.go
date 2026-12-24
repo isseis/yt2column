@@ -41,6 +41,10 @@ const (
 	recordMismatch = "mismatch"
 )
 
+// errWriteRelayBaseline marks a failure to write a baseline record, a git
+// failure to a caller.
+var errWriteRelayBaseline = fmt.Errorf("%w: write the baseline record", ErrGitFailed)
+
 // relayBaselineName names a prompt's baseline record in the per-worktree git
 // directory.
 func relayBaselineName(id RelayPromptID) string {
@@ -107,7 +111,7 @@ func (w *Worktree) writeRelayBaseline(record relayBaselineRecord) (RelayToken, e
 		return RelayToken{}, fmt.Errorf("%w: locate the git directories", ErrGitFailed)
 	}
 	if err := writeRecordFile(dirs.GitDir(), relayBaselineName(record.prompt()), content); err != nil {
-		return RelayToken{}, fmt.Errorf("%w: write the baseline record", ErrGitFailed)
+		return RelayToken{}, errWriteRelayBaseline
 	}
 	return newRelayToken(record.prompt(), relayRecordSum(content)), nil
 }
