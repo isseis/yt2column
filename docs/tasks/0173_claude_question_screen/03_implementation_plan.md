@@ -144,7 +144,7 @@
 -   [x] ステップ 1-4: 実地の確認
 -   [x] ステップ 1-5: グリーンゲートと記録
 -   [x] PR を作成した: https://github.com/isseis/yt2column/pull/1488
--   [ ] PR がマージされた
+-   [x] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
