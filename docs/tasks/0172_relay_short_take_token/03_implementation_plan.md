@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-24 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-24 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -206,3 +206,7 @@
 2.  `/runplan 0172` を実行する。
 3.  実装の PR を作る前に、利用者がブランチから `make install-fixprguard` を実行する。`main` のコマンド定義でほかの PR を扱う間は、`main` から入れ直す。
 4.  実装の PR のマージの後、利用者が `main` を更新して入れ直し、issue #1375 を閉じる。
+
+## 変更履歴
+
+- 2026-12-24 承認（isseis、#1487）
