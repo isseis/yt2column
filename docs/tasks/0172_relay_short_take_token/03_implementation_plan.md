@@ -106,21 +106,21 @@
 
 -   **変更対象ファイル:** `internal/fixprguard/types.go`、設計書 3.7 の表の文書
 -   **作業内容:**
-    -   [ ] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、1.1 の「文書」に挙げた 5 つの文書の番号をそろえる。
-    -   [ ] `.claude/commands/relayreview.md` を直す（AC-14）。
-    -   [ ] `docs/dev/guides/fixprguard_guide.md` を直す（AC-15）。確かめる順を述べた文は、結果のフェーズの 6 つのサブコマンドの節をすべて読んで探す。8.1 の「プロンプトごとの記録は、`relay-section` が PR 本文を書いた後に消える」も直す。
-    -   [ ] `docs/dev/conventions/dev_tools.md` の Rule 2（AC-16）、`CLAUDE.md` の例外（AC-18）、`docs/translation_glossary.md` の 4 行（AC-19）、`docs/dev/conventions/package_reference.md` の `internal/fixprguard` の行を直す。
-    -   [ ] ADR-0014 と ADR-0060 の「食い違い」の項目を消す（AC-20）。ほかの節は変えない。
-    -   [ ] 直した文書を、実装したコードと並べて読み、終了コード、`stop` の種類、出力の項目、確かめる順、記録の名前がコードと一致することを確かめる。
-    -   [ ] ガイドに書いた、結果のフェーズをしないプロンプトの記録を消すコマンドを、一時的なリポジトリで実行し、4 つの記録が消えて別のプロンプトの記録が残ることを確かめる。
+    -   [x] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、1.1 の「文書」に挙げた 5 つの文書の番号をそろえる。
+    -   [x] `.claude/commands/relayreview.md` を直す（AC-14）。
+    -   [x] `docs/dev/guides/fixprguard_guide.md` を直す（AC-15）。確かめる順を述べた文は、結果のフェーズの 6 つのサブコマンドの節をすべて読んで探す。8.1 の「プロンプトごとの記録は、`relay-section` が PR 本文を書いた後に消える」も直す。
+    -   [x] `docs/dev/conventions/dev_tools.md` の Rule 2（AC-16）、`CLAUDE.md` の例外（AC-18）、`docs/translation_glossary.md` の 4 行（AC-19）、`docs/dev/conventions/package_reference.md` の `internal/fixprguard` の行を直す。
+    -   [x] ADR-0014 と ADR-0060 の「食い違い」の項目を消す（AC-20）。ほかの節は変えない。
+    -   [x] 直した文書を、実装したコードと並べて読み、終了コード、`stop` の種類、出力の項目、確かめる順、記録の名前がコードと一致することを確かめる。
+    -   [x] ガイドに書いた、結果のフェーズをしないプロンプトの記録を消すコマンドを、一時的なリポジトリで実行し、4 つの記録が消えて別のプロンプトの記録が残ることを確かめる。
 -   **完了条件:** `make doc-guard` が通る。
 
 #### ステップ 1-4: グリーンゲートと記録
 
 -   **変更対象ファイル:** 本計画書（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt`、`make test`、`make lint`、`make deadcode` を走らせ、すべて通ることを確かめる。
-    -   [ ] 消した名前（`relayStop`・`withBaseline`・`relayBaselineVersionPrefix`・`PromptDigest`）が、`internal/`・`cmd/`・`docs/dev/`・`CLAUDE.md` のコメントと文に残っていないか検索し、残っていれば直す。
+    -   [x] `make fmt`、`make test`、`make lint`、`make deadcode` を走らせ、すべて通ることを確かめる。
+    -   [x] 消した名前（`relayStop`・`withBaseline`・`relayBaselineVersionPrefix`・`PromptDigest`）が、`internal/`・`cmd/`・`docs/dev/`・`CLAUDE.md` のコメントと文に残っていないか検索し、残っていれば直す。
     -   [ ] PR を作る前に止まり、このブランチから `make install-fixprguard` を実行するよう利用者に頼む。入れ直す前後のプロンプトの扱い（設計書 8 章の「入れ直し」）も伝え、同じ内容を PR の説明に書く。
     -   [ ] 進捗の記録をコミットする。
 -   **完了条件:** 4 つのコマンドが通る。
@@ -161,7 +161,7 @@
 
 -   [x] ステップ 1-1: 識別子と基準値の記録
 -   [x] ステップ 1-2: 6 つのサブコマンドと出力
--   [ ] ステップ 1-3: プロトコル番号と文書
+-   [x] ステップ 1-3: プロトコル番号と文書
 -   [ ] ステップ 1-4: グリーンゲートと記録
 -   [ ] PR を作成した
 -   [ ] PR がマージされた

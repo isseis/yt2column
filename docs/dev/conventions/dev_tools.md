@@ -54,8 +54,26 @@ returns the baseline and the sets it decided as the output of a subcommand,
 and the session passes them as arguments of the next call. A tool may write a
 record for the user as long as it does not read that record back to decide.
 
-There is an exception. This document states only that an exception exists; its
-scope is in [ADR-0014](../adr/0014-deterministic-checks-in-go.md) and
+Reading a file against a digest passed as an argument is not the reading back
+this rule forbids: the tool uses the file's content only when its digest is
+the one the call's argument holds, and stops otherwise, so a rewrite is found
+as surely as if the content itself were the argument
+([ADR-0014](../adr/0014-deterministic-checks-in-go.md)). Two forms are not
+this reading and stay forbidden, because each also matches rewritten content:
+
+- the digest compared with is itself read from a file that was not checked
+  against a digest passed as an argument;
+- the caller computes the digest again from the file and passes that as the
+  argument.
+
+The digest is the whole SHA-256. Truncating it, to its first 128 bits or more,
+is allowed only when whoever can rewrite the file cannot decide its content
+before the digest is handed over; otherwise they could prepare two contents
+with the same truncated digest and swap them.
+
+There is an exception to this rule. This document states only that an
+exception exists; its scope is in
+[ADR-0014](../adr/0014-deterministic-checks-in-go.md) and
 [ADR-0046](../adr/0046-chief-of-staff.md). Examples of this rule are in
 [fixprguard_guide.md](../guides/fixprguard_guide.md): chapter 1 (a tool that
 writes a record without reading it back) and chapter 7 (what the tool

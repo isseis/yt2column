@@ -76,10 +76,10 @@ func (w *Worktree) relayPushWith(ctx context.Context, gh *GitHub, req RelayPushR
 
 // checkRelayCommits checks the messages of the two commits relay-push is to
 // push or write the section after, whose shape the head rule checked:
-// commit's parent, the fix commit (checkFixMessage, whose numbers must be
-// well-formed findings, as relay-record requires), and commit's, the record
-// commit,
-// (checkRecordMessage), whose fixed findings must be the fix commit's.
+// the parent of commit, which is the fix commit (checkFixMessage, whose
+// numbers must be well-formed findings, as relay-record requires), and commit,
+// the record commit (checkRecordMessage), whose fixed findings must be the fix
+// commit's.
 func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, prompt RelayPromptID, checked relayChecked, commit string) error {
 	_, parents, message, err := w.commitObject(ctx, commit)
 	if err != nil {
