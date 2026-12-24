@@ -205,7 +205,7 @@ func TestStaffViewMarksUntrustedLines(t *testing.T) {
 	}
 	short := staffTestFrame(staffScreenState{progress: staffTestProgress(), question: &q}, 100, 30)
 	all := strings.Join(short.lines, "\n")
-	assertHas(t, all, "above-"+strings.Repeat("i", 40), "省略")
+	assertHas(t, all, "above-"+strings.Repeat("i", 40), "行は未表示")
 	if strings.Contains(all, "above-i\n") || len(short.lines) > 30 {
 		t.Errorf("the far line stayed, or the screen is too tall (%d):\n%s", len(short.lines), all)
 	}
@@ -252,7 +252,7 @@ func TestStaffViewAboveOmissionIsSaid(t *testing.T) {
 		q    staffQuestion
 		want []string
 	}{
-		"present": {q, []string{"second line above", "省略"}},
+		"present": {q, []string{"second line above", "行は未表示"}},
 		"empty":   {empty, []string{"問いの上に見え"}},
 	} {
 		for _, cols := range []int{30, 100} {

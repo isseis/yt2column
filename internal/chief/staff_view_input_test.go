@@ -297,7 +297,7 @@ func TestStaffInputDiscarded(t *testing.T) {
 			t.Fatal("no answer")
 		}
 		again := staffTestQuestion()
-		again.notice = staffNoticeLockBusy
+		again.id, again.notice = 2, staffNoticeLockBusy
 		h.view.ask(again)
 		h.read("", "1", "", "\r")
 		if got := h.answer(); got != 1 {
@@ -309,6 +309,19 @@ func TestStaffInputDiscarded(t *testing.T) {
 		h := newStaffViewHarness(t)
 		h.out.err = errors.New("gone")
 		h.view.ask(staffTestQuestion())
+		h.read("", "1", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d to a question never written", got)
+		}
+	})
+	t.Run("a write that fails after the question was shown", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "")
+		h.out.err = errors.New("gone")
+		next := staffTestQuestion()
+		next.id = 2
+		h.view.ask(next)
 		h.read("", "1", "", "\r")
 		if got := h.answer(); got != 0 {
 			t.Errorf("answer %d to a question never written", got)

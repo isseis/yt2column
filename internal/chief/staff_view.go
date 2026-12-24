@@ -637,7 +637,8 @@ func refusalLines(r *staffRefusal, cols int) []string {
 		out = append(out, staffTextUnchecked+strings.Join(names, staffTextSeparator))
 	}
 	for _, path := range r.paths {
-		out = append(out, markedLines(staffTextMarkAbove, staffTextFile, path, cols)...)
+		// One line, so a long path can be copied whole.
+		out = append(out, staffTextFile+oneLine(path))
 	}
 	if len(r.panes) > 0 {
 		out = append(out, staffTextBusyPane+paneList(r.panes))
