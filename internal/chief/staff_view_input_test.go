@@ -1,0 +1,353 @@
+//go:build test
+
+package chief
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/isseis/yt2column/internal/terminal"
+)
+
+// fakeStaffTerm is a terminal whose next read returns next.
+type fakeStaffTerm struct {
+	next     string
+	readErr  error
+	size     terminal.Size
+	entered  int
+	restored int
+}
+
+func (f *fakeStaffTerm) EnterKeyMode() error { f.entered++; return nil }
+func (f *fakeStaffTerm) Restore() error      { f.restored++; return nil }
+func (f *fakeStaffTerm) ReadSize() (terminal.Size, error) {
+	return f.size, nil
+}
+
+func (f *fakeStaffTerm) ReadKeys(p []byte) (int, error) {
+	n := copy(p, f.next)
+	f.next = f.next[n:]
+	return n, f.readErr
+}
+
+// writeLog records every write.
+type writeLog struct{ writes []string }
+
+func (w *writeLog) Write(p []byte) (int, error) {
+	w.writes = append(w.writes, string(p))
+	return len(p), nil
+}
+
+type staffViewHarness struct {
+	view  *staffView
+	term  *fakeStaffTerm
+	out   *writeLog
+	now   time.Time
+	slept []time.Duration
+}
+
+func newStaffViewHarness(t *testing.T) *staffViewHarness {
+	t.Helper()
+	h := &staffViewHarness{term: &fakeStaffTerm{size: terminal.Size{Columns: 100, Rows: 40}}, out: &writeLog{}, now: staffTestNow}
+	h.view = newStaffView(h.term, h.out, func() time.Time { return h.now }, func(d time.Duration) { h.slept = append(h.slept, d) })
+	if err := h.view.open(); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// read runs one turn of the loop whose read returns keys; "" is a read that
+// found the queue empty.
+func (h *staffViewHarness) read(keys ...string) {
+	for _, k := range keys {
+		h.term.next = k
+		h.view.step()
+	}
+}
+
+// answer returns the option of the answer waiting, 0 for none.
+func (h *staffViewHarness) answer() int {
+	select {
+	case a := <-h.view.answers():
+		return a.option
+	default:
+		return 0
+	}
+}
+
+// shown is a harness whose question is on the screen with an empty queue.
+func shownQuestion(t *testing.T) *staffViewHarness {
+	t.Helper()
+	h := newStaffViewHarness(t)
+	h.view.ask(staffTestQuestion())
+	h.read("")
+	return h
+}
+
+// TestStaffInput: only the number of one option that may be relayed decides,
+// and control sequences are dropped whole.
+func TestStaffInput(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		keys []string
+		want int
+	}{
+		"digit":                  {[]string{"1", "", "\r"}, 1},
+		"newline as enter":       {[]string{"2", "", "\n"}, 2},
+		"erase and retype":       {[]string{"1\x7f2", "", "\r"}, 2},
+		"arrow is dropped":       {[]string{"1\x1b[B", "", "\r"}, 1},
+		"digits in a sequence":   {[]string{"\x1b[1;2A", "", "\r"}, 0},
+		"split sequence":         {[]string{"\x1b", "[1", "A", "", "\r"}, 0},
+		"function key":           {[]string{"\x1bO1", "", "\r"}, 0},
+		"ctrl-d":                 {[]string{"1\x04", "", "\r"}, 1},
+		"two numbers":            {[]string{"1,3", "", "\r"}, 0},
+		"retype after two":       {[]string{"1,3", "", "\r", "1", "", "\r"}, 1},
+		"not an option":          {[]string{"7", "", "\r"}, 0},
+		"free text option":       {[]string{"3", "", "\r"}, 0},
+		"enter alone":            {[]string{"\r"}, 0},
+		"nothing without enter":  {[]string{"1", "", ""}, 0},
+		"leading zero":           {[]string{"01", "", "\r"}, 0},
+		"space around the digit": {[]string{" 1", "", "\r"}, 0},
+	} {
+		h := shownQuestion(t)
+		h.read(tc.keys...)
+		if got := h.answer(); got != tc.want {
+			t.Errorf("%s: answer %d, want %d", name, got, tc.want)
+		}
+	}
+}
+
+// TestStaffInputNeedsShownLabel: an Enter that could have arrived before the
+// option's label was written decides nothing.
+func TestStaffInputNeedsShownLabel(t *testing.T) {
+	t.Parallel()
+	for name, keys := range map[string][]string{
+		"pasted with the number":   {"1\r"},
+		"queued before the label":  {"1", "\r"},
+		"label of another number":  {"1", "", "\x7f2\r"},
+		"queued behind a long run": {"1", "xx", "\x7f\x7f\r"},
+	} {
+		h := shownQuestion(t)
+		h.read(keys...)
+		if got := h.answer(); got != 0 {
+			t.Errorf("%s: answer %d, want none", name, got)
+		}
+	}
+	h := shownQuestion(t)
+	h.read("1\r")
+	if len(h.out.writes) == 0 || strings.Contains(h.out.writes[len(h.out.writes)-1], "→ 1.") {
+		t.Fatal("the label was written before the Enter was read")
+	}
+	h.read("")
+	assertHas(t, h.out.writes[len(h.out.writes)-1], "→ 1. Alpha")
+	h.read("\r")
+	if got := h.answer(); got != 1 {
+		t.Errorf("answer %d after the label was shown, want 1", got)
+	}
+}
+
+// TestStaffInputDiscarded: keys typed before a question was shown, for an
+// earlier question, or while no answer is accepted, decide nothing.
+func TestStaffInputDiscarded(t *testing.T) {
+	t.Parallel()
+	t.Run("before the question", func(t *testing.T) {
+		t.Parallel()
+		h := newStaffViewHarness(t)
+		h.read("", "1")
+		h.view.ask(staffTestQuestion())
+		h.read("1", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d from keys typed before the question", got)
+		}
+	})
+	t.Run("a new question", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "")
+		next := staffTestQuestion()
+		next.id = 2
+		h.view.ask(next)
+		h.read("\r", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d carried over to a new question", got)
+		}
+		h.read("2", "", "\r")
+		select {
+		case a := <-h.view.answers():
+			if a != (staffAnswer{question: 2, option: 2}) {
+				t.Errorf("answer %+v", a)
+			}
+		default:
+			t.Error("the new question takes no answer")
+		}
+	})
+	t.Run("a withdrawn question", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "")
+		h.view.withdraw()
+		h.read("\r", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d for a withdrawn question", got)
+		}
+	})
+	t.Run("the same question redrawn", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "")
+		again := staffTestQuestion()
+		again.remaining = 5
+		h.view.ask(again)
+		h.read("", "\r")
+		if got := h.answer(); got != 1 {
+			t.Errorf("answer %d, want the typed 1 kept", got)
+		}
+	})
+	t.Run("not relayed", func(t *testing.T) {
+		t.Parallel()
+		h := newStaffViewHarness(t)
+		q := staffTestQuestion()
+		q.relayable = false
+		h.view.ask(q)
+		h.read("", "1", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d for a question that is not relayed", got)
+		}
+	})
+	t.Run("too small, then large", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.term.size.Rows = 5
+		h.read("", "1", "", "\r")
+		h.term.size.Rows = 40
+		h.read("\r", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d from keys typed while nothing was accepted", got)
+		}
+	})
+	t.Run("typed, then too small", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "")
+		h.term.size.Rows = 5
+		h.read("")
+		h.term.size.Rows = 40
+		h.read("", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d from keys typed before nothing was accepted", got)
+		}
+	})
+	t.Run("after an answer", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		h.read("1", "", "\r")
+		if h.answer() != 1 {
+			t.Fatal("no answer")
+		}
+		h.read("", "2", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("a second answer %d to one question", got)
+		}
+	})
+}
+
+// TestStaffViewRedraw: the screen is opened once, redrawn in one write when
+// it changes or a second passes, and a read that returns at once is paced.
+func TestStaffViewRedraw(t *testing.T) {
+	t.Parallel()
+	h := newStaffViewHarness(t)
+	h.view.progress(staffTestProgress())
+	h.read("")
+	if len(h.out.writes) != 2 || h.out.writes[0] != enterAltScreen || h.term.entered != 1 {
+		t.Fatalf("writes %q, entered %d", h.out.writes, h.term.entered)
+	}
+	assertHas(t, h.out.writes[1], cursorHome, "PR #1234", clearBelow)
+	h.read("")
+	if len(h.out.writes) != 2 {
+		t.Errorf("an unchanged screen was redrawn: %d writes", len(h.out.writes))
+	}
+	h.now = h.now.Add(time.Second)
+	h.read("")
+	if len(h.out.writes) != 3 {
+		t.Errorf("after a second: %d writes, want 3", len(h.out.writes))
+	}
+	h.view.progress(staffProgressState{pr: 9})
+	h.read("")
+	if len(h.out.writes) != 4 {
+		t.Errorf("after a change: %d writes, want 4", len(h.out.writes))
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{{"no input", nil}, {"a failed read", errors.New("gone")}} {
+		h.slept, h.term.readErr = nil, tc.err
+		h.read("")
+		if len(h.slept) != 1 || h.slept[0] != staffReadPause {
+			t.Errorf("%s: slept %v, want one pause", tc.name, h.slept)
+		}
+	}
+}
+
+// TestStaffViewFinish: the alternate screen is left and the terminal restored
+// before the last list, the result, and the record's fate are written.
+func TestStaffViewFinish(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		end  staffEnding
+		want []string
+	}{
+		"ended": {
+			staffEnding{exit: StaffExitEnded, record: staffRecordReleased},
+			[]string{staffBeforeCheckName, "PR #1234 がマージされた", staffTextRecordDone},
+		},
+		"stopped": {
+			staffEnding{exit: StaffExitStopped, stop: StaffStopConflict, record: staffRecordLeft, detail: "d\x1b[2J", remaining: []PaneID{{id: "w1-3"}}},
+			[]string{staffBeforeCheckName, staffStopText(StaffStopConflict).reason, staffStopText(StaffStopConflict).remedy, `d\x1b[2J`, "w1-3", staffTextRecordKept},
+		},
+		"stopped with its own remedy": {
+			staffEnding{exit: StaffExitStopped, stop: StaffStopNoPane, remedy: staffRemedyMergeGatePane, record: staffRecordReleased},
+			[]string{staffRemedyTexts[staffRemedyMergeGatePane]},
+		},
+		"refused": {
+			staffEnding{exit: StaffExitRefused, refusal: &staffRefusal{
+				kind: staffRefusalStartConditions, failed: []StaffStartFailure{{Condition: 1, Reason: "pr_not_open"}},
+				unchecked: []int{4, 5}, paths: []string{"/a/b"}, panes: []PaneID{{id: "w1-4"}}, detail: "gh failed",
+			}, record: staffRecordNotCreated},
+			[]string{staffTextEndRefused, "条件 1: PR が開いている（pr_not_open）", "4（", "5（", "/a/b", "w1-4", "gh failed"},
+		},
+		"released": {staffEnding{exit: StaffExitReleased}, []string{staffTextEndReleased}},
+		"failure": {
+			staffEnding{record: staffRecordNotCreated, detail: "boom"},
+			[]string{staffTextEndFailure, "boom", staffTextRecordNone},
+		},
+	} {
+		h := newStaffViewHarness(t)
+		h.view.progress(staffTestProgress())
+		h.read("")
+		h.view.finish(tc.end)
+		h.view.finish(tc.end)
+		n := len(h.out.writes)
+		if n < 2 || h.out.writes[n-2] != leaveAltScreen || h.term.restored != 1 {
+			t.Fatalf("%s: the screen was not left once before the result: %q restored %d", name, h.out.writes, h.term.restored)
+		}
+		assertHas(t, h.out.writes[n-1], tc.want...)
+	}
+}
+
+// TestStaffViewLoop: the loop of a started view opens the screen, and finish
+// ends it before leaving the screen.
+func TestStaffViewLoop(t *testing.T) {
+	t.Parallel()
+	term := &fakeStaffTerm{size: terminal.Size{Columns: 100, Rows: 40}}
+	out := &writeLog{}
+	view := newStaffView(term, out, func() time.Time { return staffTestNow }, func(time.Duration) {})
+	if err := view.start(); err != nil {
+		t.Fatal(err)
+	}
+	view.finish(staffEnding{exit: StaffExitReleased})
+	if term.entered != 1 || term.restored != 1 || len(out.writes) < 3 || out.writes[0] != enterAltScreen {
+		t.Errorf("entered %d, restored %d, writes %q", term.entered, term.restored, out.writes)
+	}
+}

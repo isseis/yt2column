@@ -73,6 +73,29 @@ func TestRunprWorkflowTransitions(t *testing.T) {
 	}
 }
 
+// TestRunprWorkflowDisplay: the display list names every declared step once,
+// each with a name and content.
+func TestRunprWorkflowDisplay(t *testing.T) {
+	t.Parallel()
+	w := runprWorkflow()
+	seen := map[WorkflowStep]int{}
+	for _, d := range w.display {
+		seen[d.step]++
+		if d.name == "" || d.content == "" {
+			t.Errorf("step %d is shown without a name or content", d.step)
+		}
+	}
+	for step := range w.steps {
+		if seen[step] != 1 {
+			t.Errorf("step %d is listed %d times, want once", step, seen[step])
+		}
+		delete(seen, step)
+	}
+	if len(seen) != 0 {
+		t.Errorf("the list shows steps the workflow does not declare: %v", seen)
+	}
+}
+
 // TestRunprWorkflowFixprCap checks the /fixpr cap, counted from the run's
 // assignment records as written and read back: the third /fixpr is still
 // sent and the fourth is not, after the runpr step and after the

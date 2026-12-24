@@ -1549,6 +1549,15 @@ Only the conventions a linter does not check are worth stating:
   identifiers stay English. It is not an item of the guard-test literal
   exception: the words are the text the tool shows, not text that has to
   equal a document's.
+- The same exception covers the fixed texts of `chief staff`,
+  `internal/chief/staff_text.go`: the step names and contents, row states,
+  stop reasons and remedies, start conditions, refusal reasons, the words of
+  the question, and the last output, which the tool shows to the human in
+  Japanese. Reason: the same as the status table exception, the words are the
+  text the tool shows. Boundary: no other staff file of `internal/chief`
+  holds a literal outside ASCII (`TestJapaneseLiteralsLiveInStaffText`); a
+  staff file asks this one for a text by a declared kind; comments and
+  identifiers stay English.
 - The same exception covers the heading of the relay review's section in a
   PR description: the one literal `## 受け渡しのレビュー`
   (`RelaySectionHeading` in `internal/fixprguard/relay_section.go`); tests

@@ -49,6 +49,7 @@ var guardedTypes = map[string][]string{
 	"StaffWorkflow": {"runprWorkflow"},
 	"StepSpec":      {"runprWorkflow"},
 	"Transition":    {"runprWorkflow"},
+	"stepDisplay":   {"runprWorkflow"},
 	// staff's writer refuses the staff pane and the other workspaces only as
 	// its constructor set it, and staff's recorder writes the assignment it
 	// was made for.
