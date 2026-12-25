@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：staff の画面の折り返しと切り方は、ASCII 以外の文字を 2 桁と数える |
+| Review date | 2026-12-25 |
+| Reviewer | isseis |
+| Comments | - |
 
 対応する要件定義書: [01_requirements.md](01_requirements.md)。設計への引き継ぎ: [design_handoff.md](design_handoff.md)。
 
@@ -1176,5 +1176,6 @@ staff の pane の記録と照合する今の処理はなくなる。確認の�
 
 - 2026-12-23 承認（isseis、#1468）
 - 2026-12-23 セッション中の再承認：pane を閉じたときの後始末は、終わることを約束しないことにし、中継した答えの形を確かめる時期を PR-6 の最初に移し、端末の設定で `IEXTEN` も外し、対応する Linux を amd64 と arm64 に限った（isseis、#1482）
-- 2026-12-24 セッション中の再承認：前の問いと入れ替えて示した問いは、書いてから 1 秒の入力を捨てることにした（isseis、#未記入）
+- 2026-12-24 セッション中の再承認：前の問いと入れ替えて示した問いは、書いてから 1 秒の入力を捨てることにした（isseis、#1490）
 - 2026-12-25 draft への戻し：staff の画面の折り返しと切り方は、ASCII 以外の文字を 2 桁と数える（#1490）
+- 2026-12-25 承認（isseis、#1490）
