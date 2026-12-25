@@ -11,24 +11,6 @@ import (
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
 
-// relayStop carries the take token's baseline with a relay review's error, so
-// a git-state-changed stop can print it (stopOutput).
-type relayStop struct {
-	err  error
-	base fixprguard.Baseline
-}
-
-func (e *relayStop) Error() string { return e.err.Error() }
-func (e *relayStop) Unwrap() error { return e.err }
-
-// withBaseline wraps a relay subcommand's error with token's baseline.
-func withBaseline(err error, token fixprguard.RelayToken) error {
-	if err == nil {
-		return nil
-	}
-	return &relayStop{err: err, base: token.Baseline()}
-}
-
 // relayArgs are the values every subcommand after relay-take shares: the PR
 // number (the decimal number only), the token, and the result digest.
 type relayArgs struct {
@@ -171,7 +153,7 @@ func relayTake(ctx context.Context, inv invocation, e env, w *fixprguard.Worktre
 		return nil, 0, err
 	}
 	result, err := w.RelayTake(ctx, g, fixprguard.RelayTakeRequest{PR: arg, Token: token, FindingsOut: inv.values[flagFindingsOut]})
-	return result, exitContinue, withBaseline(err, token)
+	return result, exitContinue, err
 }
 
 // relayChanges exits 3 when a change is to be confirmed, with the changes.
@@ -186,7 +168,7 @@ func relayChanges(ctx context.Context, inv invocation, w *fixprguard.Worktree) (
 	}
 	result, err := w.RelayChanges(ctx, fixprguard.RelayChangesRequest{PR: a.pr, Token: a.token, ResultDigest: a.digest, Fix: fixes})
 	if err != nil {
-		return nil, 0, withBaseline(err, a.token)
+		return nil, 0, err
 	}
 	if len(result.Confirm) != 0 {
 		return result, exitAsk, nil
@@ -217,7 +199,7 @@ func relayFinish(ctx context.Context, inv invocation, w *fixprguard.Worktree) (a
 		PR: a.pr, Token: a.token, ResultDigest: a.digest, Fix: fixes,
 		JudgedSet: judged, AcceptExecution: accept, MessageFile: inv.values[flagMessageFile],
 	})
-	return result, exitContinue, withBaseline(err, a.token)
+	return result, exitContinue, err
 }
 
 func relayRecord(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int, error) {
@@ -244,7 +226,7 @@ func relayRecord(ctx context.Context, inv invocation, w *fixprguard.Worktree) (a
 		return nil, 0, err
 	}
 	result, err := w.RelayRecord(ctx, fixprguard.RelayRecordRequest{PR: a.pr, Token: a.token, ResultDigest: a.digest, Counts: counts, Fixed: fixed})
-	return result, exitContinue, withBaseline(err, a.token)
+	return result, exitContinue, err
 }
 
 func relayPush(ctx context.Context, inv invocation, e env, w *fixprguard.Worktree) (any, int, error) {
@@ -261,7 +243,7 @@ func relayPush(ctx context.Context, inv invocation, e env, w *fixprguard.Worktre
 		return nil, 0, err
 	}
 	result, err := w.RelayPush(ctx, g, fixprguard.RelayPushRequest{PR: arg, Token: a.token, ResultDigest: a.digest, Commit: inv.values[flagCommit]})
-	return result, exitContinue, withBaseline(err, a.token)
+	return result, exitContinue, err
 }
 
 func relaySection(ctx context.Context, inv invocation, e env, w *fixprguard.Worktree) (any, int, error) {
@@ -286,5 +268,5 @@ func relaySection(ctx context.Context, inv invocation, e env, w *fixprguard.Work
 		PR: arg, Token: a.token, ResultDigest: a.digest, SectionFile: inv.values[flagSectionFile],
 		CorrectionFile: correction, ExpectHead: inv.values[flagExpectHead], Check: check,
 	})
-	return result, exitContinue, withBaseline(err, a.token)
+	return result, exitContinue, err
 }

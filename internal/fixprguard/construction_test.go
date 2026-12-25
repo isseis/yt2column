@@ -21,9 +21,12 @@ var restrictedConstructors = map[string]map[string]struct{}{
 	"Baseline":    {"newBaseline": {}},
 	"Reviewers":   {"ParseReviewers": {}},
 	"WorktreeDir": {"CurrentDir": {}, "NewWorktreeDir": {}},
-	// A prompt ID is either parsed or drawn from a random source.
-	"RelayPromptID": {"ParseRelayPromptID": {}, "newRelayPromptID": {}},
+	// A prompt ID is either parsed or made from its random bytes.
+	"RelayPromptID": {"ParseRelayPromptID": {}, "newRelayPromptID": {}, "relayPromptIDOf": {}},
 	"RelayToken":    {"newRelayToken": {}},
+	// A baseline record is what relay-prompt writes or openRelayBaseline
+	// checked.
+	"relayBaselineRecord": {"newRelayBaselineRecord": {}},
 	// A base head is a validated commit ID or a failure; the two plain
 	// functions behind ExpectedBaseHead and GitHub.ReadBaseHead build it.
 	"BaseHead": {"newBaseHead": {}, "failedBaseHead": {}},
@@ -44,7 +47,7 @@ var restrictedConstructors = map[string]map[string]struct{}{
 // for KnownThreads and ApprovedURLs, is the empty list an empty flag value
 // means; so only a literal that sets fields could build another value.
 var zeroLiteralAllowed = map[string]struct{}{
-	"Baseline": {}, "RelayToken": {}, "BaseHead": {}, "KnownThreads": {}, "ApprovedURLs": {},
+	"Baseline": {}, "RelayToken": {}, "relayBaselineRecord": {}, "BaseHead": {}, "KnownThreads": {}, "ApprovedURLs": {},
 	"WaitItemValues": {}, "WaitBinding": {},
 }
 
@@ -82,16 +85,16 @@ var restrictedFields = map[string]restrictedField{
 		},
 	},
 	// commitLimit is the bound of git commit: NewWorktree sets it, and
-	// Worktree.commit (finish's commit) and Worktree.RelayRecord (the relay
+	// Worktree.commit (finish's commit) and Worktree.relayRecordWith (the relay
 	// review's record commit) read it, so no other production code refers to
 	// the field. Passing another duration to gitWithin is not detected; the
 	// flow test of the git call bounds covers the calls it runs.
 	"commitLimit": {
 		typeName: "Worktree",
 		accessors: map[string]struct{}{
-			"NewWorktree":          {},
-			"Worktree.commit":      {},
-			"Worktree.RelayRecord": {},
+			"NewWorktree":              {},
+			"Worktree.commit":          {},
+			"Worktree.relayRecordWith": {},
 		},
 	},
 	// tokenKind is the kind of a baseline, which decides the subcommands that
@@ -114,23 +117,14 @@ var restrictedFields = map[string]restrictedField{
 		typeName: "RelayPromptID",
 		accessors: map[string]struct{}{
 			"ParseRelayPromptID":   {},
-			"newRelayPromptID":     {},
+			"relayPromptIDOf":      {},
 			"RelayPromptID.String": {},
 			"RelayPromptID.usable": {},
 		},
 	},
 	// The fields of a take token: newRelayToken sets them together, so no
-	// code can pair a token with a baseline, a prompt, a prompt digest, or
-	// a state outside the baseline it was not made with.
-	"relayBase": {
-		typeName: "RelayToken",
-		accessors: map[string]struct{}{
-			"newRelayToken":       {},
-			"RelayToken.String":   {},
-			"RelayToken.usable":   {},
-			"RelayToken.Baseline": {},
-		},
-	},
+	// code can pair a prompt with the digest of a record it does not name.
+	// openRelayBaseline alone compares the digest.
 	"relayPrompt": {
 		typeName: "RelayToken",
 		accessors: map[string]struct{}{
@@ -140,13 +134,47 @@ var restrictedFields = map[string]restrictedField{
 			"RelayToken.PromptID": {},
 		},
 	},
-	"promptDigest": {
+	"recordSum": {
 		typeName: "RelayToken",
 		accessors: map[string]struct{}{
-			"newRelayToken":           {},
-			"RelayToken.String":       {},
-			"RelayToken.usable":       {},
-			"RelayToken.PromptDigest": {},
+			"newRelayToken":              {},
+			"RelayToken.String":          {},
+			"RelayToken.usable":          {},
+			"Worktree.openRelayBaseline": {},
+		},
+	},
+	// The fields of a baseline record: newRelayBaselineRecord sets them
+	// together, so no code can pair a baseline with a prompt, a prompt
+	// digest, or a state outside the baseline it was not recorded with.
+	"recordPrompt": {
+		typeName: "relayBaselineRecord",
+		accessors: map[string]struct{}{
+			"newRelayBaselineRecord":     {},
+			"relayBaselineRecord.prompt": {},
+		},
+	},
+	"promptDigest": {
+		typeName: "relayBaselineRecord",
+		accessors: map[string]struct{}{
+			"newRelayBaselineRecord":      {},
+			"relayBaselineRecord.digest":  {},
+			"relayBaselineRecord.content": {},
+		},
+	},
+	"extraState": {
+		typeName: "relayBaselineRecord",
+		accessors: map[string]struct{}{
+			"newRelayBaselineRecord":      {},
+			"relayBaselineRecord.extra":   {},
+			"relayBaselineRecord.content": {},
+		},
+	},
+	"relayBase": {
+		typeName: "relayBaselineRecord",
+		accessors: map[string]struct{}{
+			"newRelayBaselineRecord":       {},
+			"relayBaselineRecord.baseline": {},
+			"relayBaselineRecord.content":  {},
 		},
 	},
 	// The fields of a base head: only its two constructors set them and
@@ -166,14 +194,6 @@ var restrictedFields = map[string]restrictedField{
 			"newBaseHead":    {},
 			"failedBaseHead": {},
 			"BaseHead.get":   {},
-		},
-	},
-	"extraState": {
-		typeName: "RelayToken",
-		accessors: map[string]struct{}{
-			"newRelayToken":     {},
-			"RelayToken.String": {},
-			"RelayToken.extra":  {},
 		},
 	},
 	// The checked values of wait's flags: only their parsers fill them and
@@ -311,6 +331,8 @@ var restrictedFieldOwners = map[string]struct{}{
 	"WaitItemValues": {},
 	"WaitBinding":    {},
 	"WaitState":      {},
+
+	"relayBaselineRecord": {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -560,12 +582,18 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"prompt_id_literal_elsewhere", "func f(s string) RelayPromptID { return RelayPromptID{promptIDValue: s} }", 2},
 		{"prompt_id_zero_literal", "func f() RelayPromptID { return RelayPromptID{} }", 1},
 		{"prompt_id_field_read", "func f(p RelayPromptID) string { return p.promptIDValue }", 1},
-		{"relay_token_constructor", "func newRelayToken(b Baseline) RelayToken { return RelayToken{relayBase: b} }", 0},
+		{"relay_token_constructor", "func newRelayToken(s string) RelayToken { return RelayToken{recordSum: s} }", 0},
 		{"relay_token_zero_literal", "func ParseRelayToken() (RelayToken, error) { return RelayToken{}, nil }", 0},
-		{"relay_token_literal_elsewhere", "func f(b Baseline) RelayToken { return RelayToken{relayBase: b} }", 2},
-		{"relay_token_field_set", "func (t *RelayToken) swap(b Baseline) { t.relayBase = b }", 1},
-		{"relay_token_digest_set", "func (t *RelayToken) swap(d string) { t.promptDigest = d }", 1},
-		{"relay_token_extra_read", "func f(t RelayToken) relayExtraState { return t.extraState }", 1},
+		{"relay_token_literal_elsewhere", "func f(s string) RelayToken { return RelayToken{recordSum: s} }", 2},
+		{"relay_token_field_set", "func (t *RelayToken) swap(s string) { t.recordSum = s }", 1},
+		{"relay_token_field_read", "func f(t RelayToken) string { return t.recordSum }", 1},
+		// A baseline record is built by its constructor only, and its values
+		// are read through its methods only.
+		{"relay_record_constructor", "func newRelayBaselineRecord(b Baseline) relayBaselineRecord { return relayBaselineRecord{relayBase: b} }", 0},
+		{"relay_record_zero_literal", "func (w *W) openRelayBaseline() (relayBaselineRecord, error) { return relayBaselineRecord{}, nil }", 0},
+		{"relay_record_literal_elsewhere", "func f(b Baseline) relayBaselineRecord { return relayBaselineRecord{relayBase: b} }", 2},
+		{"relay_record_field_set", "func (r *relayBaselineRecord) swap(d string) { r.promptDigest = d }", 1},
+		{"relay_record_field_read", "func f(r relayBaselineRecord) relayExtraState { return r.extraState }", 1},
 		// A base head is built by its two constructors only, and its fields
 		// are read by BaseHead.get only.
 		{"base_head_constructor", "func newBaseHead(s string) BaseHead { return BaseHead{baseSHA: s} }", 0},

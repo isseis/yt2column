@@ -87,7 +87,7 @@ type TakeResult struct {
 	FindingsFile       string         `json:"findingsFile"`
 	ResultDigest       string         `json:"resultDigest"`
 	// The values below come from the prompt file's value section, which the
-	// take checked against the token's digest, so the take phase never has
+	// take checked against the baseline record's digest, so the take phase never has
 	// to find or read the prompt file itself.
 	PromptID    string      `json:"promptId"`
 	Range       string      `json:"range"`
@@ -135,9 +135,13 @@ func relayGitStateStop(err error) error {
 }
 
 // RelayTake checks the result file of a relay review and writes the findings
-// file. Contract: the checks run in this order, and the first that fails
-// stops the take with nothing judged or written but the stop record:
-//  1. the git state against the token's baseline, with the state outside it
+// file. Contract: the baseline record the token names is opened first
+// (openRelayBaseline: ErrRecordChanged, or a GitStateError when the git
+// directories cannot be found), before any command and any write, and every
+// later error carries its baseline (*RelayBaselineError). Then the checks run
+// in this order, and the first that fails stops the take with nothing judged
+// or written but the stop record:
+//  1. the git state against the record's baseline, with the state outside it
 //     compared right after the files CheckState reads and before the branch,
 //     HEAD, and the push target (relayGitStateStop sorts a difference), then
 //     the work tree (ErrDirtyWorkTree); no gh runs and no handoff file is
@@ -145,7 +149,7 @@ func relayGitStateStop(err error) error {
 //     reviewer cannot pass a state change off as a rewritten prompt;
 //  2. build/ and the two handoff files exist and are regular files
 //     (ErrMissingFile, ErrNotRegular);
-//  3. the prompt file's digest is the token's, and its value section reads
+//  3. the prompt file's digest is the baseline record's, and its value section reads
 //     back (ErrPromptChanged);
 //  4. the PR on GitHub (relayPRConditions), the PR's head branch against the
 //     checked-out branch (ErrWrongBranch), its head commit against the
@@ -162,13 +166,16 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 	if !req.PR.number.usable() || !req.Token.usable() || req.FindingsOut == "" {
 		return TakeResult{}, fmt.Errorf("%w: relay take request", ErrInvalidInput)
 	}
-	base := req.Token.Baseline()
-	if err := base.requireKind(baselineRelay); err != nil {
-		return TakeResult{}, err
-	}
-	id := req.Token.PromptID()
+	return withRelayBaseline(w, req.Token, func(record relayBaselineRecord) (TakeResult, error) {
+		return w.relayTakeWith(ctx, gh, req, record)
+	})
+}
+
+// relayTakeWith is RelayTake after the baseline record is checked.
+func (w *Worktree) relayTakeWith(ctx context.Context, gh *GitHub, req RelayTakeRequest, record relayBaselineRecord) (TakeResult, error) {
+	base, id := record.baseline(), record.prompt()
 	checkState := func() error {
-		if _, err := w.compareRelayState(ctx, req.Token, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
+		if _, err := w.compareRelayState(ctx, record, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
 			return err
 		}
 		return w.CheckClean(ctx)
@@ -180,7 +187,7 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 	if err != nil {
 		return TakeResult{}, err
 	}
-	values, err := relayPromptValues(promptData, req.Token)
+	values, err := relayPromptValues(promptData, record)
 	if err != nil {
 		return TakeResult{}, err
 	}
@@ -240,22 +247,22 @@ func relayPRCheck(ctx context.Context, gh *GitHub, arg RelayPRArg, base Baseline
 	return pr, nil
 }
 
-// relayGuard is the state guard of a relay review: the token's baseline, the
-// prompt's record names, and the git state outside the baseline.
-func (w *Worktree) relayGuard(token RelayToken) stateGuard {
+// relayGuard is the state guard of a relay review: the checked record's
+// baseline, the prompt's record names, and the git state outside the baseline.
+func (w *Worktree) relayGuard(record relayBaselineRecord) stateGuard {
 	return stateGuard{
-		base:    token.Baseline(),
-		records: relayRecords(token.PromptID()),
-		extra:   func(ctx context.Context) error { return w.compareRelayExtra(ctx, token.extra()) },
+		base:    record.baseline(),
+		records: relayRecords(record.prompt()),
+		extra:   func(ctx context.Context) error { return w.compareRelayExtra(ctx, record.extra()) },
 		sort:    relayGitStateStop,
 	}
 }
 
-// compareRelayState compares the git state with the token's baseline under
+// compareRelayState compares the git state with the record's baseline under
 // the relay review's guard, the state outside the baseline right after the
 // files CheckState reads, and sorts a difference with relayGitStateStop.
-func (w *Worktree) compareRelayState(ctx context.Context, token RelayToken, rule headRule, check stateCheck) (stateResult, error) {
-	guard := w.relayGuard(token)
+func (w *Worktree) compareRelayState(ctx context.Context, record relayBaselineRecord, rule headRule, check stateCheck) (stateResult, error) {
+	guard := w.relayGuard(record)
 	state, err := w.compareStateWith(ctx, guard.base, guard.records, guard.extra, rule, check)
 	if err != nil {
 		return stateResult{}, guard.sorted(err)
@@ -271,7 +278,7 @@ type relayChecked struct {
 }
 
 // readRelayChecked reads the two handoff files back, compares the prompt
-// file with the token (ErrPromptChanged) and the result file with the digest
+// file with the baseline record (ErrPromptChanged) and the result file with the digest
 // relay-take printed (ErrResultChanged), and checks the result file again,
 // keeping the findings relay-take judged: the take record must name the same
 // digest (ErrResultChanged when it is missing or names another), and the
@@ -279,19 +286,19 @@ type relayChecked struct {
 // only from the range (relayRangeLocations), never from the work tree, so a
 // fix that changes an ignore rule or restores a file cannot change a
 // finding's class. The caller has compared the git state.
-func (w *Worktree) readRelayChecked(ctx context.Context, pr PRNumber, token RelayToken, resultDigest string) (relayChecked, error) {
-	promptData, resultData, err := w.readRelayFiles(pr, token.PromptID())
+func (w *Worktree) readRelayChecked(ctx context.Context, pr PRNumber, record relayBaselineRecord, resultDigest string) (relayChecked, error) {
+	promptData, resultData, err := w.readRelayFiles(pr, record.prompt())
 	if err != nil {
 		return relayChecked{}, err
 	}
-	values, err := relayPromptValues(promptData, token)
+	values, err := relayPromptValues(promptData, record)
 	if err != nil {
 		return relayChecked{}, err
 	}
 	if len(resultData) > maxRelayResultBytes || recordDigest(resultData) != resultDigest {
 		return relayChecked{}, ErrResultChanged
 	}
-	malformed, err := w.readRelayTakeRecord(token.PromptID(), resultDigest)
+	malformed, err := w.readRelayTakeRecord(record.prompt(), resultDigest)
 	if err != nil {
 		return relayChecked{}, err
 	}
@@ -432,17 +439,18 @@ func (w *Worktree) readRelayFiles(pr PRNumber, id RelayPromptID) (prompt, result
 	return prompt, result, nil
 }
 
-// relayPromptValues compares the prompt file with the token's digest and
-// reads its value section back; the section must name the token's prompt.
-func relayPromptValues(data []byte, token RelayToken) (relayValues, error) {
-	if len(data) > maxRelayPromptBytes || recordDigest(data) != token.PromptDigest() {
+// relayPromptValues compares the prompt file with the digest the baseline
+// record holds and reads its value section back; the section must name the
+// record's prompt and its baseline's commit.
+func relayPromptValues(data []byte, record relayBaselineRecord) (relayValues, error) {
+	if len(data) > maxRelayPromptBytes || recordDigest(data) != record.digest() {
 		return relayValues{}, ErrPromptChanged
 	}
 	values, err := parseRelayValues(data)
 	if err != nil {
 		return relayValues{}, err
 	}
-	if values.prompt != token.PromptID() || values.rng.Head != token.Baseline().head {
+	if values.prompt != record.prompt() || values.rng.Head != record.baseline().head {
 		return relayValues{}, errRelayValues
 	}
 	return values, nil

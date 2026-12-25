@@ -58,9 +58,12 @@ var (
 	// in the expected shape, and a git metadata file that could not be read.
 	ErrGitFailed = errors.New("git command failed")
 	// ErrTokenStale reports a relay review's take token made by another
-	// version of the tool: its own version, or its baseline's, is not this
-	// tool's, so the state it holds cannot be compared.
+	// version of the tool: its version is not this tool's, so the record it
+	// names cannot be read.
 	ErrTokenStale = errors.New("relay token is stale")
+	// ErrRecordChanged reports a relay prompt's baseline record that is
+	// missing, cannot be read, or is not the one the take token names.
+	ErrRecordChanged = errors.New("relay baseline record changed")
 	// ErrMissingFile reports a relay review's handoff file, or build/, that
 	// does not exist.
 	ErrMissingFile = errors.New("handoff file missing")
@@ -82,7 +85,7 @@ var (
 	// version this tool does not know.
 	ErrInputsVersion = errors.New("relay-inputs output version unknown")
 	// ErrPromptChanged reports a prompt file whose digest is not the one the
-	// take token holds, or whose value section does not read back.
+	// checked baseline record holds, or whose value section does not read back.
 	ErrPromptChanged = errors.New("prompt file changed")
 	// ErrOpenPrompts reports the begin records of other relay prompts still
 	// in the git directory; an *OpenPromptsError lists them.
@@ -143,6 +146,7 @@ const (
 	StopGitFailed          = "git-failed"
 	// The relay review's stop kinds.
 	StopTokenStale       = "token-stale"
+	StopRecordChanged    = "record-changed"
 	StopInputsVersion    = "inputs-version"
 	StopPRClosed         = "pr-closed"
 	StopBaseNotMain      = "base-not-main"
@@ -164,7 +168,7 @@ func StopKinds() []string {
 	return []string{
 		StopDirtyWorkTree, StopCrossRepository, StopGitStateChanged, StopJudgedSetChanged, StopThreadCap,
 		StopChangeCap, StopThreadChanged, StopThreadNotTrusted, StopReplyNotResolved, StopCurrentBodyMention, StopResponseRejected, StopBuildChecksFailed, StopGitFailed,
-		StopTokenStale, StopInputsVersion, StopPRClosed, StopBaseNotMain, StopWrongBranch, StopHeadDrift, StopMissingFile, StopNotRegular,
+		StopTokenStale, StopRecordChanged, StopInputsVersion, StopPRClosed, StopBaseNotMain, StopWrongBranch, StopHeadDrift, StopMissingFile, StopNotRegular,
 		StopPromptChanged, StopResultChanged, StopResultRejected, StopSectionAmbiguous, StopBodyTooLarge, StopFailed,
 	}
 }
@@ -213,6 +217,7 @@ func relayStopKind(err error) string {
 		kind string
 	}{
 		{ErrTokenStale, StopTokenStale},
+		{ErrRecordChanged, StopRecordChanged},
 		{ErrInputsVersion, StopInputsVersion},
 		{ErrPRClosed, StopPRClosed},
 		{ErrBaseNotMain, StopBaseNotMain},

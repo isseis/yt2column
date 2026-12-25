@@ -67,37 +67,37 @@
 
 -   **変更対象ファイル:** `internal/fixprguard/` の `relay_baseline.go`（新規）・`relay_token.go`・`relay_prompt.go`・`gitstate.go`・`errors.go`、テストの `relay_baseline_test.go`（新規）・`relay_token_test.go`・`relay_prompt_test.go`・`construction_test.go`
 -   **作業内容:**
-    -   [ ] 識別子を設計書 3.1 の形に変える。版を上げる規則を識別子の版の定数のコメントに書き、基準値の版の定数のコメントでは、この規則を参照するよう書く。
-    -   [ ] `relay_baseline.go` に、記録の型、書き込み、確かめ、`withRelayBaseline`、`RelayBaselineError` を設計書 3.2・3.3・6 章のとおりに作る。
-    -   [ ] `ErrRecordChanged` と `StopRecordChanged` を加え、`StopKinds` と種類の判定に入れる。診断の語とエラーの置き換えは設計書 4.1・4.2 に従う。
-    -   [ ] `relay-prompt` の書く順と後始末を設計書 3.5 に合わせる。
-    -   [ ] 使われなくなる `relayBaselineVersionPrefix` と、識別子の 3 つのメソッドを消し、1.1 に挙げたコメントのうちこのステップのファイルのものを直す。
-    -   [ ] 設計書 7.1 のテストを書く。識別子は `TestRelayTokenRoundTrip`・`TestRelayTokenMalformed` を直し、記録の確かめは `TestOpenRelayBaseline` を足す。変更前の形の識別子は、テストの中で組み立てる。
-    -   [ ] `construction_test.go` の表と、検査を試す入力を、2 つの型に合わせる。
-    -   [ ] `TestRelayPromptWrites` で、記録の中身、モード、識別子の要約値を確かめる。要約値はテストの中で計算する。追加の worktree（`AddWorktree`）で作ったときに、記録がその worktree の git のディレクトリに置かれることも確かめる。
-    -   [ ] `TestRelayPromptRemovesPromptOnStop` を、1.3 の方法で、2 つの記録のそれぞれを書けない場合に分ける。`git-failed` で止まること、診断の語にパスが出ないこと、前からあった空のディレクトリが残ること、一時ファイルが残らないことも確かめる。
-    -   [ ] `TestRelayPromptOpenWindow` に、1 つ目の基準値の記録が変わらないこと、両方の識別子で `relay-take` が通ること（AC-04）、基準値の記録だけが残ったプロンプトが、取り込んでいないプロンプトとして数えられないこと（AC-13）を足す。
+    -   [x] 識別子を設計書 3.1 の形に変える。版を上げる規則を識別子の版の定数のコメントに書き、基準値の版の定数のコメントでは、この規則を参照するよう書く。
+    -   [x] `relay_baseline.go` に、記録の型、書き込み、確かめ、`withRelayBaseline`、`RelayBaselineError` を設計書 3.2・3.3・6 章のとおりに作る。
+    -   [x] `ErrRecordChanged` と `StopRecordChanged` を加え、`StopKinds` と種類の判定に入れる。診断の語とエラーの置き換えは設計書 4.1・4.2 に従う。
+    -   [x] `relay-prompt` の書く順と後始末を設計書 3.5 に合わせる。
+    -   [x] 使われなくなる `relayBaselineVersionPrefix` と、識別子の 3 つのメソッドを消し、1.1 に挙げたコメントのうちこのステップのファイルのものを直す。
+    -   [x] 設計書 7.1 のテストを書く。識別子は `TestRelayTokenRoundTrip`・`TestRelayTokenMalformed` を直し、記録の確かめは `TestOpenRelayBaseline` を足す。変更前の形の識別子は、テストの中で組み立てる。
+    -   [x] `construction_test.go` の表と、検査を試す入力を、2 つの型に合わせる。
+    -   [x] `TestRelayPromptWrites` で、記録の中身、モード、識別子の要約値を確かめる。要約値はテストの中で計算する。追加の worktree（`AddWorktree`）で作ったときに、記録がその worktree の git のディレクトリに置かれることも確かめる。
+    -   [x] `TestRelayPromptRemovesPromptOnStop` を、1.3 の方法で、2 つの記録のそれぞれを書けない場合に分ける。`git-failed` で止まること、診断の語にパスが出ないこと、前からあった空のディレクトリが残ること、一時ファイルが残らないことも確かめる。
+    -   [x] `TestRelayPromptOpenWindow` に、1 つ目の基準値の記録が変わらないこと、両方の識別子で `relay-take` が通ること（AC-04）、基準値の記録だけが残ったプロンプトが、取り込んでいないプロンプトとして数えられないこと（AC-13）を足す。
 -   **完了条件:** ステップ 1-2 の後に `go test -tags test ./internal/fixprguard` が通る。
 
 #### ステップ 1-2: 6 つのサブコマンドと出力
 
 -   **変更対象ファイル:** `internal/fixprguard/` の `relay_take.go`・`relay_finish.go`・`relay_record.go`・`relay_section.go`、`cmd/fixprguard/relay.go`・`cmd/fixprguard/main.go`、テストの `internal/fixprguard/relay_baseline_test.go`・`internal/fixprguard/relay_section_test.go`、`cmd/fixprguard/relay_test.go`・`cmd/fixprguard/test_helpers.go`、ガイドの 8 章の表（`record-changed` の行だけ）
 -   **作業内容:**
-    -   [ ] 6 つのサブコマンドの残りの処理を `withRelayBaseline` に通す。位置は設計書 3.4 の表に従う。
-    -   [ ] 基準値を使う関数の引数を `relayBaselineRecord` に変え、2 か所の `requireKind` の呼び出しを消す（設計書 3.3）。
-    -   [ ] `cmd/fixprguard` の `relayStop` と `withBaseline` を消し、`stopOutput` が `RelayBaselineError` から基準値を取るようにする。
-    -   [ ] 1.1 に挙げたコメントのうち、このステップのファイルのものを直す。
-    -   [ ] 6 つすべてを表駆動で実行する `TestRelayRecordChangedStops` を足す。記録の改変・削除・差し替えのそれぞれで `ErrRecordChanged` になること、`git` と `gh` を起動しないこと、ファイルが変わらないことを確かめる。
-    -   [ ] 確かめる順のテスト `TestRelayRecordCheckOrder` を足す（設計書 7.2 の「順序」。文のファイルをとる `relay-finish` と `relay-section` の両方）。
-    -   [ ] `cmd/fixprguard/relay_test.go` に `TestRelayStaleToken` を足す。基準値の記録がないリポジトリで、6 つすべてが、変更前の形の識別子に対して `token-stale` で止まることを確かめる。
-    -   [ ] `.git` の付け替えと、場所を決められない場合のテスト `TestRelayGitDirMoved` を足す（設計書 7.3）。
-    -   [ ] `TestRelayPushThenSection` に、基準値の記録が残ることを足す（AC-11）。`TestRelaySectionWithoutFix` に、同じ識別子で `relay-take` からやり直せることを足す（AC-12）。
-    -   [ ] `cmd/fixprguard/relay_test.go` に、`record-changed` の出力と終了コードのテスト `TestRelayRecordChangedOutput` を足す。標準エラーの 3 つの語、上限を超えた記録の `unreadable`、要約値は合うが形が違う記録の終了コードが 1 になること、中身とパスが出ないことを含む。
-    -   [ ] `TestRelayStateChangedBaseline` を、6 つのサブコマンドすべてに広げる。場所を決められない停止が `baseline` を持たないことも確かめる。今の期待は変えない。
-    -   [ ] `relay-finish` と `relay-record` のコミットの後の停止が基準値を持つことを、`internal/fixprguard/relay_baseline_test.go` の `TestRelayBaselineAfterCommit` で確かめる。フックは `WriteHook` で、プロンプトを作る前に入れる。
-    -   [ ] `relayStopSituations` に `record-changed` の状況を足し、`validRelayToken` を新しい形に直す。
-    -   [ ] ガイドの 8 章の表に `record-changed` の行を足す。種類がガイドにあることを `TestGuideCoversStopKindsAndScope` が確かめるので、コードと同じコミットに入れる。
-    -   [ ] ステップ 1-1 と 1-2 のテストの壊し確認を行い、結果をコミットメッセージに書く。
+    -   [x] 6 つのサブコマンドの残りの処理を `withRelayBaseline` に通す。位置は設計書 3.4 の表に従う。
+    -   [x] 基準値を使う関数の引数を `relayBaselineRecord` に変え、2 か所の `requireKind` の呼び出しを消す（設計書 3.3）。
+    -   [x] `cmd/fixprguard` の `relayStop` と `withBaseline` を消し、`stopOutput` が `RelayBaselineError` から基準値を取るようにする。
+    -   [x] 1.1 に挙げたコメントのうち、このステップのファイルのものを直す。
+    -   [x] 6 つすべてを表駆動で実行する `TestRelayRecordChangedStops` を足す。記録の改変・削除・差し替えのそれぞれで `ErrRecordChanged` になること、`git` と `gh` を起動しないこと、ファイルが変わらないことを確かめる。
+    -   [x] 確かめる順のテスト `TestRelayRecordCheckOrder` を足す（設計書 7.2 の「順序」。文のファイルをとる `relay-finish` と `relay-section` の両方）。
+    -   [x] `cmd/fixprguard/relay_test.go` に `TestRelayStaleToken` を足す。基準値の記録がないリポジトリで、6 つすべてが、変更前の形の識別子に対して `token-stale` で止まることを確かめる。
+    -   [x] `.git` の付け替えと、場所を決められない場合のテスト `TestRelayGitDirMoved` を足す（設計書 7.3）。
+    -   [x] `TestRelayPushThenSection` に、基準値の記録が残ることを足す（AC-11）。`TestRelaySectionWithoutFix` に、同じ識別子で `relay-take` からやり直せることを足す（AC-12）。
+    -   [x] `cmd/fixprguard/relay_test.go` に、`record-changed` の出力と終了コードのテスト `TestRelayRecordChangedOutput` を足す。標準エラーの 3 つの語、上限を超えた記録の `unreadable`、要約値は合うが形が違う記録の終了コードが 1 になること、中身とパスが出ないことを含む。
+    -   [x] `TestRelayStateChangedBaseline` を、6 つのサブコマンドすべてに広げる。場所を決められない停止が `baseline` を持たないことも確かめる。今の期待は変えない。
+    -   [x] `relay-finish` と `relay-record` のコミットの後の停止が基準値を持つことを、`internal/fixprguard/relay_baseline_test.go` の `TestRelayBaselineAfterCommit` で確かめる。フックは `WriteHook` で、プロンプトを作る前に入れる。
+    -   [x] `relayStopSituations` に `record-changed` の状況を足し、`validRelayToken` を新しい形に直す。
+    -   [x] ガイドの 8 章の表に `record-changed` の行を足す。種類がガイドにあることを `TestGuideCoversStopKindsAndScope` が確かめるので、コードと同じコミットに入れる。
+    -   [x] ステップ 1-1 と 1-2 のテストの壊し確認を行い、結果をコミットメッセージに書く。
 -   **完了条件:** `go test -tags test ./internal/fixprguard ./cmd/fixprguard` が通る。
 
 #### ステップ 1-3: プロトコル番号と文書
@@ -106,23 +106,23 @@
 
 -   **変更対象ファイル:** `internal/fixprguard/types.go`、設計書 3.7 の表の文書
 -   **作業内容:**
-    -   [ ] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、1.1 の「文書」に挙げた 5 つの文書の番号をそろえる。
-    -   [ ] `.claude/commands/relayreview.md` を直す（AC-14）。
-    -   [ ] `docs/dev/guides/fixprguard_guide.md` を直す（AC-15）。確かめる順を述べた文は、結果のフェーズの 6 つのサブコマンドの節をすべて読んで探す。8.1 の「プロンプトごとの記録は、`relay-section` が PR 本文を書いた後に消える」も直す。
-    -   [ ] `docs/dev/conventions/dev_tools.md` の Rule 2（AC-16）、`CLAUDE.md` の例外（AC-18）、`docs/translation_glossary.md` の 4 行（AC-19）、`docs/dev/conventions/package_reference.md` の `internal/fixprguard` の行を直す。
-    -   [ ] ADR-0014 と ADR-0060 の「食い違い」の項目を消す（AC-20）。ほかの節は変えない。
-    -   [ ] 直した文書を、実装したコードと並べて読み、終了コード、`stop` の種類、出力の項目、確かめる順、記録の名前がコードと一致することを確かめる。
-    -   [ ] ガイドに書いた、結果のフェーズをしないプロンプトの記録を消すコマンドを、一時的なリポジトリで実行し、4 つの記録が消えて別のプロンプトの記録が残ることを確かめる。
+    -   [x] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、1.1 の「文書」に挙げた 5 つの文書の番号をそろえる。
+    -   [x] `.claude/commands/relayreview.md` を直す（AC-14）。
+    -   [x] `docs/dev/guides/fixprguard_guide.md` を直す（AC-15）。確かめる順を述べた文は、結果のフェーズの 6 つのサブコマンドの節をすべて読んで探す。8.1 の「プロンプトごとの記録は、`relay-section` が PR 本文を書いた後に消える」も直す。
+    -   [x] `docs/dev/conventions/dev_tools.md` の Rule 2（AC-16）、`CLAUDE.md` の例外（AC-18）、`docs/translation_glossary.md` の 4 行（AC-19）、`docs/dev/conventions/package_reference.md` の `internal/fixprguard` の行を直す。
+    -   [x] ADR-0014 と ADR-0060 の「食い違い」の項目を消す（AC-20）。ほかの節は変えない。
+    -   [x] 直した文書を、実装したコードと並べて読み、終了コード、`stop` の種類、出力の項目、確かめる順、記録の名前がコードと一致することを確かめる。
+    -   [x] ガイドに書いた、結果のフェーズをしないプロンプトの記録を消すコマンドを、一時的なリポジトリで実行し、4 つの記録が消えて別のプロンプトの記録が残ることを確かめる。
 -   **完了条件:** `make doc-guard` が通る。
 
 #### ステップ 1-4: グリーンゲートと記録
 
 -   **変更対象ファイル:** 本計画書（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt`、`make test`、`make lint`、`make deadcode` を走らせ、すべて通ることを確かめる。
-    -   [ ] 消した名前（`relayStop`・`withBaseline`・`relayBaselineVersionPrefix`・`PromptDigest`）が、`internal/`・`cmd/`・`docs/dev/`・`CLAUDE.md` のコメントと文に残っていないか検索し、残っていれば直す。
-    -   [ ] PR を作る前に止まり、このブランチから `make install-fixprguard` を実行するよう利用者に頼む。入れ直す前後のプロンプトの扱い（設計書 8 章の「入れ直し」）も伝え、同じ内容を PR の説明に書く。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] `make fmt`、`make test`、`make lint`、`make deadcode` を走らせ、すべて通ることを確かめる。
+    -   [x] 消した名前（`relayStop`・`withBaseline`・`relayBaselineVersionPrefix`・`PromptDigest`）が、`internal/`・`cmd/`・`docs/dev/`・`CLAUDE.md` のコメントと文に残っていないか検索し、残っていれば直す。
+    -   [x] PR を作る前に止まり、このブランチから `make install-fixprguard` を実行するよう利用者に頼む。入れ直す前後のプロンプトの扱い（設計書 8 章の「入れ直し」）も伝え、同じ内容を PR の説明に書く。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** 4 つのコマンドが通る。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
@@ -159,12 +159,12 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] ステップ 1-1: 識別子と基準値の記録
--   [ ] ステップ 1-2: 6 つのサブコマンドと出力
--   [ ] ステップ 1-3: プロトコル番号と文書
--   [ ] ステップ 1-4: グリーンゲートと記録
--   [ ] PR を作成した
--   [ ] PR がマージされた
+-   [x] ステップ 1-1: 識別子と基準値の記録
+-   [x] ステップ 1-2: 6 つのサブコマンドと出力
+-   [x] ステップ 1-3: プロトコル番号と文書
+-   [x] ステップ 1-4: グリーンゲートと記録
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1491
+- [x] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
