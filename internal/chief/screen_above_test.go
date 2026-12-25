@@ -33,9 +33,11 @@ func TestAboveText(t *testing.T) {
 		agent       paneinput.AgentKind
 		first, last string
 	}{
-		{"claude-merge-question.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  詳細: /tmp/runpr.Ab12Cd/merge-1.md"},
-		{"claude-question-single.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Cherry' (A small red fruit). Do not run any other tool and do not write files."},
-		{"claude-question-tabs-review.ansi", claude, " ▐▛███▛█   Claude Code v2.1.322", "  'Tea' (Hot), 'Juice' (Cold), 'Water' (Plain). No other tools."},
+		{"claude-merge-question.ansi", claude, " ▐▛███▛█   Claude Code v2.1.357", "    詳細: /tmp/runpr.Ab12Cd/merge-1.md"},
+		{"claude-question-single.ansi", claude, " ▐▛███▛█   Claude Code v2.1.357", "  small red fruit). Do not run any other tool and do not write files."},
+		{"claude-question-multi.ansi", claude, " ▐▛███▛█   Claude Code v2.1.357", "  'Red' (Warm), 'Green' (Calm), 'Blue' (Cool). No other tools."},
+		{"claude-permission-current.ansi", claude, "❯ Next sample. First print exactly these lines as your reply text:", "  ⎿  $ touch /tmp/chief-sample-permission-check"},
+		{"claude-question-tabs-review.ansi", claude, " ▐▛███▛█   Claude Code v2.1.357", "  (Hot), 'Juice' (Cold), 'Water' (Plain). No other tools."},
 		{"claude-permission-warning.ansi", claude, "⏺\u00a0User answered Claude's questions:", "     Remote Login stat…"},
 		{"opencode-merge-question.ansi", openCode, "  ┃", "     → Asked 1 question"},
 		{"opencode-question-single.ansi", openCode, "  ┃", "     → Asked 1 question"},
@@ -84,7 +86,7 @@ func TestAboveText(t *testing.T) {
 		{"opencode prompt", openCode, readScreenSample(t, "opencode-done.ansi")},
 		// The frame edge is found in these two, but their body does not read
 		// as a question.
-		{"claude unread body", claude, strings.Replace(readScreenSample(t, "claude-question-single.ansi"), "Chat about this", "Chat about that", 1)},
+		{"claude unread body", claude, strings.Replace(readScreenSample(t, "claude-question-single.ansi"), "Type something else", "Type something new", 1)},
 		{"opencode unread body", openCode, strings.Replace(readScreenSample(t, "opencode-question-single.ansi"), "2.", "7.", 1)},
 		{"unknown agent", paneinput.AgentUnknown, readScreenSample(t, "claude-question-single.ansi")},
 		{"another agent's screen", openCode, readScreenSample(t, "claude-question-single.ansi")},

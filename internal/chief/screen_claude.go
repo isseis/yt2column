@@ -2,66 +2,65 @@ package chief
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// Fixed lines of Claude Code 2.1.322 screens, as the samples show them.
+// Fixed lines of Claude Code screens, as the samples show them. The question
+// shapes are those of 2.1.357; the permission prompt has the footers of both
+// 2.1.322 and 2.1.357.
 const (
-	claudeFooterSingle     = "Enter to select · ↑/↓ to navigate · Esc to cancel"
-	claudeFooterTabs       = "Enter to select · Tab/Arrow keys to navigate · Esc to cancel"
-	claudeFooterPermission = " Esc to cancel · Tab to amend"
-	claudeProceed          = " Do you want to proceed?"
-	claudeFreeText         = "Type something."
-	claudeFreeTextMulti    = "Type something"
-	claudeMultiSubmit      = "     Submit"
-	claudeChat             = "Chat about this"
-	claudeReviewTitle      = "Review your answers"
-	claudeReviewAsk        = "Ready to submit your answers?"
-	claudeReviewSubmit     = "Submit answers"
-	claudeReviewCancel     = "Cancel"
-	claudeCursor           = "❯ "
-	claudeNoCursor         = "  "
-	claudePromptMark       = "❯\u00a0"
-	claudeEmptyPrompt      = "❯"
-	claudeDescIndent       = "     "
-	claudeMultiDescIndent  = "         "
-	claudeMultiBox         = "[ ] "
-	claudePermissionIndent = " "
-	claudePermissionWrap   = "      "
-	claudeTabSubmit        = "✔ Submit"
-	claudeTabOpen          = "☐ "
-	claudeTabAnswered      = "☒ "
-	claudeTabSeparator     = "  "
-	claudeStatusIndent     = "  "
+	claudeFooterSingle        = "  ↑/↓ to navigate · enter to select · esc to cancel"
+	claudeFooterMulti         = "  ↑/↓ to navigate · space to toggle · esc to cancel"
+	claudeFooterTabs          = "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"
+	claudeFooterPermission    = " Esc to cancel · Tab to amend"
+	claudeFooterPermissionNew = " tab to amend · esc to cancel"
+	claudeProceed             = " Do you want to proceed?"
+	claudeHeaderPrefix        = "  Ask · "
+	claudeTabBarPrefix        = "  Ask  "
+	claudeTabSeparator        = "   "
+	claudeTabSubmit           = "Submit"
+	claudeTabAnsweredSuffix   = " ✔"
+	claudeTextIndent          = "  "
+	claudeTextBar             = "│"
+	claudeTextBarPrefix       = "│ "
+	claudeOptionIndent        = "  "
+	claudeFreeText            = "Type something else"
+	claudeMultiSubmit         = "       Submit"
+	claudeReviewSubmit        = "Submit answers"
+	claudeReviewCancel        = "Cancel"
+	claudeCursor              = "❯ "
+	claudeNoCursor            = "  "
+	claudePromptMark          = "❯\u00a0"
+	claudeEmptyPrompt         = "❯"
+	claudeDescIndent          = "       "
+	claudeMultiDescIndent     = "           "
+	claudeMultiBox            = "[ ] "
+	claudePermissionIndent    = " "
+	claudePermissionWrap      = "      "
+	claudeStatusIndent        = "  "
 )
 
-// Line counts of the fixed parts at the bottom of Claude Code widgets.
+// Line counts of the fixed parts of Claude Code widgets.
 const (
-	// claudeWidgetTail is a rule, the chat option, a blank line, and the
-	// footer.
-	claudeWidgetTail = 4
-	// claudeReviewTail is the submit question, a blank line, and the two
-	// options.
-	claudeReviewTail = 4
+	// claudeWidgetTail is a blank line and the footer.
+	claudeWidgetTail = 2
+	// claudeWidgetHeadLines is the header line and the blank line under it.
+	claudeWidgetHeadLines = 2
 	// claudePermissionTail is a blank line and the footer.
 	claudePermissionTail = 2
-	// claudeMinOptions is the fewest options a question has besides its
-	// free-text option.
-	claudeMinOptions = 1
 	// claudeMinTabs is the fewest tabs of a tabbed question.
 	claudeMinTabs = 2
 )
 
-var (
-	// claudeHeader matches the header chip of a one-question widget.
-	claudeHeader = regexp.MustCompile(`^ ☐ (.+)$`)
-	// claudePlaceholderText matches the placeholder of an empty input line:
-	// one quoted suggestion after "Try".
-	claudePlaceholderText = regexp.MustCompile(`^Try "[^"\n]+"$`)
-	// claudeTabBar matches the tab bar of a multi-select or tabbed widget.
-	claudeTabBar = regexp.MustCompile(`^←  (.+)  →$`)
-)
+// claudeMergeStart matches a squeezed text that begins with the merge
+// question, whatever follows it.
+var claudeMergeStart = regexp.MustCompile(strings.TrimSuffix(mergeQuestionSqueezed.String(), "$"))
+
+// claudePlaceholderText matches the placeholder of an empty input line: one
+// quoted suggestion after "Try".
+var claudePlaceholderText = regexp.MustCompile(`^Try "[^"\n]+"$`)
 
 // parseClaudeScreen reads a Claude Code pane screen. Contract: it returns a
 // question or a prompt only for the shapes of the samples, with every line of
@@ -78,15 +77,15 @@ func parseClaudeScreen(raw string) Screen {
 	var q *Question
 	switch lines[len(lines)-1].text {
 	case claudeFooterSingle:
-		q = claudeOneQuestion(lines, false)
+		q = claudeSingleQuestion(lines)
+	case claudeFooterMulti:
+		q = claudeMultiQuestion(lines)
 	case claudeFooterTabs:
-		q = claudeOneQuestion(lines, true)
-	case claudeFooterPermission:
+		q = claudeTabbedQuestion(lines)
+	case claudeFooterPermission, claudeFooterPermissionNew:
 		q = claudePermission(lines)
 	default:
-		if q = claudeTabsReview(lines); q == nil {
-			return claudePrompt(lines)
-		}
+		return claudePrompt(lines)
 	}
 	if q == nil || !finishQuestion(q) {
 		return unmatched
@@ -156,16 +155,10 @@ func boxTopBefore(lines []screenLine, bottom int) int {
 	return -1
 }
 
-// claudeWidgetTop returns the index of the rule that opens a one-question
-// widget, or -1.
+// claudeWidgetTop returns the index of the rule that opens a question widget,
+// or -1.
 func claudeWidgetTop(lines []screenLine) int {
 	return lastRuleBefore(lines, len(lines)-claudeWidgetTail)
-}
-
-// claudeReviewTop returns the index of the rule that opens the review page of
-// a tabbed question, or -1.
-func claudeReviewTop(lines []screenLine) int {
-	return lastRuleBefore(lines, len(lines)-claudeReviewTail)
 }
 
 // claudeQuestionTop returns the index of the rule that opens the question
@@ -173,15 +166,15 @@ func claudeReviewTop(lines []screenLine) int {
 // line, as parseClaudeScreen does.
 func claudeQuestionTop(lines []screenLine) int {
 	switch lines[len(lines)-1].text {
-	case claudeFooterSingle, claudeFooterTabs:
+	case claudeFooterSingle, claudeFooterMulti, claudeFooterTabs:
 		return claudeWidgetTop(lines)
-	case claudeFooterPermission:
+	case claudeFooterPermission, claudeFooterPermissionNew:
 		if f, ok := claudePermissionFrame(lines); ok {
 			return f.top
 		}
 		return -1
 	default:
-		return claudeReviewTop(lines)
+		return -1
 	}
 }
 
@@ -196,24 +189,103 @@ func nonBlank(lines []screenLine) []screenLine {
 	return out
 }
 
-// claudeTabNames reads the names of a tab bar whose last entry is Submit.
+// claudeWidget is a question widget without its blank lines: the header line
+// and the lines between the blank line under it and the blank line above the
+// footer.
+type claudeWidget struct {
+	header string
+	body   []screenLine
+}
+
+// claudeWidgetOf splits a question widget: it runs from the last rule to the
+// footer, with a blank line under its header and above the footer.
+func claudeWidgetOf(lines []screenLine) (claudeWidget, bool) {
+	end := len(lines) - claudeWidgetTail
+	if end < 0 || lines[end].text != "" {
+		return claudeWidget{}, false
+	}
+	top := claudeWidgetTop(lines)
+	start := top + 1 + claudeWidgetHeadLines
+	if top < 0 || start > end || lines[top+2].text != "" {
+		return claudeWidget{}, false
+	}
+	return claudeWidget{header: lines[top+1].text, body: nonBlank(lines[start:end])}, true
+}
+
+// claudeSingleQuestion reads a single-select question.
+func claudeSingleQuestion(lines []screenLine) *Question {
+	w, ok := claudeWidgetOf(lines)
+	if !ok || !claudeIsHeader(w.header) {
+		return nil
+	}
+	q, cursor, ok := claudeAsk(w.body, false)
+	if !ok {
+		return nil
+	}
+	q.Kind, q.Relay, q.Cursor = QuestionSingle, RelayAllowed, cursor
+	return q
+}
+
+// claudeMultiQuestion reads a multi-select question: its last line is the
+// submit line.
+func claudeMultiQuestion(lines []screenLine) *Question {
+	w, ok := claudeWidgetOf(lines)
+	if !ok || !claudeIsHeader(w.header) || len(w.body) == 0 || w.body[len(w.body)-1].text != claudeMultiSubmit {
+		return nil
+	}
+	q, _, ok := claudeAsk(w.body[:len(w.body)-1], true)
+	if !ok {
+		return nil
+	}
+	q.Kind, q.Relay = QuestionMulti, RelayBlockMulti
+	return q
+}
+
+// claudeTabbedQuestion reads the current tab of a tabbed question, or its
+// last page, which asks to submit the answers given so far. The two have the
+// same footer and are told apart by their options.
+func claudeTabbedQuestion(lines []screenLine) *Question {
+	w, ok := claudeWidgetOf(lines)
+	if !ok {
+		return nil
+	}
+	tabs, ok := claudeTabNames(w.header)
+	if !ok {
+		return nil
+	}
+	q := claudeReview(w.body)
+	if q == nil {
+		if q, _, ok = claudeAsk(w.body, false); !ok {
+			return nil
+		}
+	}
+	q.Kind, q.Relay, q.Tabs = QuestionTabs, RelayBlockTabs, tabs
+	return q
+}
+
+// claudeIsHeader reports whether text is the header of a question without
+// tabs.
+func claudeIsHeader(text string) bool {
+	name, ok := strings.CutPrefix(text, claudeHeaderPrefix)
+	return ok && name != ""
+}
+
+// claudeTabNames reads the tab bar of a tabbed question: two or more names,
+// an answered one marked, then Submit.
 func claudeTabNames(bar string) ([]string, bool) {
-	m := claudeTabBar.FindStringSubmatch(bar)
-	if m == nil {
+	rest, ok := strings.CutPrefix(bar, claudeTabBarPrefix)
+	if !ok {
 		return nil, false
 	}
-	entries := strings.Split(m[1], claudeTabSeparator)
+	entries := strings.Split(rest, claudeTabSeparator)
 	last := len(entries) - 1
-	if last < 1 || entries[last] != claudeTabSubmit {
+	if last < claudeMinTabs || entries[last] != claudeTabSubmit {
 		return nil, false
 	}
 	names := make([]string, 0, last)
 	for _, e := range entries[:last] {
-		name, ok := strings.CutPrefix(e, claudeTabOpen)
-		if !ok {
-			name, ok = strings.CutPrefix(e, claudeTabAnswered)
-		}
-		if !ok || name == "" {
+		name := strings.TrimSuffix(e, claudeTabAnsweredSuffix)
+		if name == "" || strings.TrimSpace(name) != name {
 			return nil, false
 		}
 		names = append(names, name)
@@ -221,140 +293,127 @@ func claudeTabNames(bar string) ([]string, bool) {
 	return names, true
 }
 
-// claudeWidget is the part of a one-question widget above its fixed bottom.
-type claudeWidget struct {
-	block []screenLine
-	chat  claudeOptionLine
+// claudeFirstOption returns the index of the line of option 1, or len(body).
+func claudeFirstOption(body []screenLine) int {
+	for i, l := range body {
+		if o, ok := claudeOption(l.text, claudeOptionIndent); ok && o.number == 1 {
+			return i
+		}
+	}
+	return len(body)
 }
 
-// claudeWidgetBody splits a one-question widget: from the last rule above
-// the bottom, the non-blank lines, and the chat option of the bottom (a rule,
-// the chat option, a blank line, and the footer).
-func claudeWidgetBody(lines []screenLine) (claudeWidget, bool) {
-	start := len(lines) - claudeWidgetTail
-	if start < 1 {
-		return claudeWidget{}, false
-	}
-	tail := lines[start:]
-	if !isRule(tail[0].text, '─') || tail[2].text != "" {
-		return claudeWidget{}, false
-	}
-	chat, ok := claudeOption(tail[1].text, "")
-	if !ok || chat.label != claudeChat {
-		return claudeWidget{}, false
-	}
-	top := claudeWidgetTop(lines)
-	if top < 0 {
-		return claudeWidget{}, false
-	}
-	return claudeWidget{block: nonBlank(lines[top+1 : start]), chat: chat}, true
-}
-
-// claudeOneQuestion reads the widget of one question: a single-select or
-// multi-select question (tabbed false) or the current tab of a tabbed question
-// (tabbed true): header or tab bar, question text, numbered options with
-// indented descriptions, and the free-text option, above the fixed bottom.
-func claudeOneQuestion(lines []screenLine, tabbed bool) *Question {
-	w, ok := claudeWidgetBody(lines)
-	if !ok || len(w.block) == 0 {
-		return nil
-	}
-	q := &Question{}
-	multi, ok := claudeWidgetHead(q, w.block[0].text, tabbed)
-	if !ok {
-		return nil
-	}
-	body := w.block[1:]
-	if multi {
-		if len(body) == 0 || body[len(body)-1].text != claudeMultiSubmit {
-			return nil
-		}
-		body = body[:len(body)-1]
-	}
-	first := 0
-	for first < len(body) {
-		if o, isOption := claudeOption(body[first].text, ""); isOption && o.number == 1 {
-			break
-		}
-		first++
-	}
+// claudeAsk reads the question text and the options of a question, the last
+// of which is the free-text option. It returns the number of the option the
+// cursor is on.
+func claudeAsk(body []screenLine, multi bool) (*Question, int, bool) {
+	first := claudeFirstOption(body)
 	if first == 0 || first == len(body) {
-		return nil
+		return nil, 0, false
 	}
-	var text []string
-	for _, l := range body[:first] {
-		text = append(text, l.text)
+	text, ok := claudeQuestionText(body[:first])
+	if !ok {
+		return nil, 0, false
 	}
-	q.Text = joinTexts(text)
-	cursor, cursors, ok := claudeOptions(q, body[first:], multi)
-	if !ok || cursors+boolCount(w.chat.cursor) != 1 || w.chat.number != len(q.Options)+1 {
-		return nil
+	q := &Question{Text: text}
+	cursor, ok := claudeOptions(q, body[first:], multi)
+	if !ok {
+		return nil, 0, false
 	}
-	if w.chat.cursor {
-		cursor = w.chat.number
-	}
-	q.Options = append(q.Options, Option{Number: w.chat.number, Label: w.chat.label})
-	switch {
-	case tabbed:
-		q.Kind, q.Relay = QuestionTabs, RelayBlockTabs
-	case multi:
-		q.Kind, q.Relay = QuestionMulti, RelayBlockMulti
-	default:
-		q.Kind, q.Relay, q.Cursor = QuestionSingle, RelayAllowed, cursor
-	}
-	return q
+	return q, cursor, true
 }
 
-// claudeWidgetHead reads the first line of a one-question widget: the
-// header chip of a single-select question, or a tab bar, which has one tab
-// for a multi-select question and two or more for a tabbed one. It returns
-// whether the widget is a multi-select question.
-func claudeWidgetHead(q *Question, head string, tabbed bool) (bool, bool) {
-	names, isBar := claudeTabNames(head)
-	if !isBar {
-		return false, !tabbed && claudeHeader.MatchString(head)
+// claudeTextLines strips the indent every line of a widget's text has.
+func claudeTextLines(lines []screenLine) ([]string, bool) {
+	texts := make([]string, 0, len(lines))
+	for _, l := range lines {
+		t, ok := strings.CutPrefix(l.text, claudeTextIndent)
+		if !ok {
+			return nil, false
+		}
+		texts = append(texts, t)
 	}
-	q.Tabs = names
-	if tabbed {
-		return false, len(names) >= claudeMinTabs
-	}
-	return true, len(names) == 1
+	return texts, true
 }
 
-// boolCount is 1 for true and 0 for false.
-func boolCount(b bool) int {
-	if b {
-		return 1
+// claudeQuestionText reads the text of a question. Contract: it accepts only
+// the two shapes of the samples, one line without a bar, or two or more
+// lines each starting with the bar; and it refuses several lines that begin
+// with the merge question, wrapped or not, which would otherwise read as an
+// ordinary question.
+func claudeQuestionText(lines []screenLine) (string, bool) {
+	texts, ok := claudeTextLines(lines)
+	if !ok {
+		return "", false
 	}
-	return 0
+	if len(texts) == 1 {
+		return texts[0], !strings.HasPrefix(texts[0], claudeTextBar)
+	}
+	for i, t := range texts {
+		if texts[i], ok = strings.CutPrefix(t, claudeTextBarPrefix); !ok {
+			return "", false
+		}
+	}
+	joined := joinTexts(texts)
+	if claudeMergeStart.MatchString(strings.Join(strings.Fields(joined), "")) {
+		return "", false
+	}
+	return joined, true
+}
+
+// claudeReview reads the options of the last page of a tabbed question and
+// the list of answers above them, or returns nil for any other body.
+func claudeReview(body []screenLine) *Question {
+	first := claudeFirstOption(body)
+	if first == 0 || len(body)-first != 2 {
+		return nil
+	}
+	submit, ok1 := claudeOption(body[first].text, claudeOptionIndent)
+	cancel, ok2 := claudeOption(body[first+1].text, claudeOptionIndent)
+	if !ok1 || !ok2 || submit.label != claudeReviewSubmit || cancel.label != claudeReviewCancel ||
+		cancel.number != submit.number+1 || submit.cursor == cancel.cursor {
+		return nil
+	}
+	texts, ok := claudeTextLines(body[:first])
+	if !ok || slices.ContainsFunc(texts, func(t string) bool { return strings.HasPrefix(t, claudeTextBar) }) {
+		return nil
+	}
+	return &Question{
+		Text:    joinTexts(texts),
+		Options: []Option{{Number: submit.number, Label: submit.label}, {Number: cancel.number, Label: cancel.label}},
+	}
 }
 
 // claudeOptions reads numbered options, each followed by its description
-// lines, ending with the free-text option, into q. It returns the number of
-// the last option that carries the cursor and how many carry it.
-func claudeOptions(q *Question, lines []screenLine, multi bool) (cursor, cursors int, ok bool) {
-	descIndent, freeTextLabel := claudeDescIndent, claudeFreeText
+// lines, ending with the free-text option, into q. Exactly one option carries
+// the cursor, and it is not the free-text one: with the cursor there, the
+// number a relay sends might be typed as the answer. So a question it accepts
+// has at least one other option. It returns the number of that option.
+func claudeOptions(q *Question, lines []screenLine, multi bool) (cursor int, ok bool) {
+	descIndent := claudeDescIndent
 	if multi {
-		descIndent, freeTextLabel = claudeMultiDescIndent, claudeFreeTextMulti
+		descIndent = claudeMultiDescIndent
 	}
-	freeText := false
+	freeText, cursors := false, 0
 	for i := 0; i < len(lines); {
-		o, isOption := claudeOption(lines[i].text, "")
+		o, isOption := claudeOption(lines[i].text, claudeOptionIndent)
 		if freeText || !isOption || o.number != len(q.Options)+1 {
-			return 0, 0, false
-		}
-		cursors += boolCount(o.cursor)
-		if o.cursor {
-			cursor = o.number
+			return 0, false
 		}
 		label := o.label
 		if multi {
 			var boxed bool
 			if label, boxed = strings.CutPrefix(label, claudeMultiBox); !boxed {
-				return 0, 0, false
+				return 0, false
 			}
 		}
-		freeText = label == freeTextLabel
+		freeText = label == claudeFreeText
+		if o.cursor {
+			if freeText {
+				return 0, false
+			}
+			cursor, cursors = o.number, cursors+1
+		}
 		var desc []string
 		for i++; i < len(lines); i++ {
 			d, isDesc := strings.CutPrefix(lines[i].text, descIndent)
@@ -363,52 +422,25 @@ func claudeOptions(q *Question, lines []screenLine, multi bool) (cursor, cursors
 			}
 			desc = append(desc, d)
 		}
+		if freeText && len(desc) > 0 {
+			return 0, false
+		}
 		q.Options = append(q.Options, Option{Number: o.number, Label: label, Description: joinTexts(desc), Relayable: !freeText})
 	}
 	if multi && freeText {
 		// The free-text option of a multi-select question keeps its box in
 		// the label shown to the human, as the screen draws it.
-		q.Options[len(q.Options)-1].Label = claudeMultiBox + freeTextLabel
+		q.Options[len(q.Options)-1].Label = claudeMultiBox + claudeFreeText
 	}
-	return cursor, cursors, freeText && len(q.Options) > claudeMinOptions
+	return cursor, cursors == 1 && freeText
 }
 
-// claudeTabsReview reads the last page of a tabbed question, which asks to
-// submit the answers given so far. It has no footer, so it is recognized by
-// its tab bar, title, and two fixed options at the bottom of the screen.
-func claudeTabsReview(lines []screenLine) *Question {
-	start := len(lines) - claudeReviewTail
-	if start < 1 {
-		return nil
+// boolCount is 1 for true and 0 for false.
+func boolCount(b bool) int {
+	if b {
+		return 1
 	}
-	tail := lines[start:]
-	submit, ok1 := claudeOption(tail[2].text, "")
-	cancel, ok2 := claudeOption(tail[3].text, "")
-	if !ok1 || !ok2 || submit.label != claudeReviewSubmit || cancel.label != claudeReviewCancel ||
-		submit.number != 1 || cancel.number != submit.number+1 || submit.cursor == cancel.cursor ||
-		tail[0].text != claudeReviewAsk || tail[1].text != "" {
-		return nil
-	}
-	top := claudeReviewTop(lines)
-	if top < 0 {
-		return nil
-	}
-	block := nonBlank(lines[top+1 : start+1])
-	if len(block) < claudeMinTabs {
-		return nil
-	}
-	names, isBar := claudeTabNames(block[0].text)
-	if !isBar || len(names) < claudeMinTabs || block[1].text != claudeReviewTitle {
-		return nil
-	}
-	var text []string
-	for _, l := range block[1:] {
-		text = append(text, l.text)
-	}
-	return &Question{
-		Kind: QuestionTabs, Relay: RelayBlockTabs, Text: joinTexts(text), Tabs: names,
-		Options: []Option{{Number: submit.number, Label: submit.label}, {Number: cancel.number, Label: cancel.label}},
-	}
+	return 0
 }
 
 // claudePermissionBounds is where the parts of a permission prompt are: the

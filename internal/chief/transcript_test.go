@@ -259,6 +259,7 @@ func TestAnswerIsHumanInput(t *testing.T) {
 		wantHuman bool
 	}{
 		{"claude-answer-select.jsonl", false},
+		{"claude-answer-relayed.jsonl", false},
 		{"claude-answer-non-option.jsonl", true},
 		{"claude-answer-annotated.jsonl", true},
 		{"claude-answer-permission-accept.jsonl", false},

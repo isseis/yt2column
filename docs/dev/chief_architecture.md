@@ -761,7 +761,7 @@ workspace の送信の停止である。
 | `unsupported_path` | worktree のパスに、transcript の場所を決められない文字（`_` など）がある |
 | `check_mismatch` | 中継の照合値が今の画面の質問と合わない、または選んだリセットの照合値が今の項目と合わない |
 | `not_relayable` | 中継しない質問（複数選択、タブ、権限の確認）へ中継しようとした |
-| `bad_option` | 質問にない選択肢の番号、または中継しない選択肢（自由記述、チャット）を中継しようとした |
+| `bad_option` | 質問にない選択肢の番号、または中継しない選択肢（自由記述）を中継しようとした |
 | `auto_send_record` | 自動送信の記録を書けない、または記録がすでにある（そのマージの自動送信はしない） |
 | `conditions` | workspace の排他を取った後に、自動送信の条件が成り立たなくなった |
 | `staff_active` | その workspace で staff が稼働中（`staff-active.json` がある） |

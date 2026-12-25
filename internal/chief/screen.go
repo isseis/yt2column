@@ -57,8 +57,8 @@ const (
 )
 
 // Option is one option of a question as the screen draws it. Relayable is
-// false for the options that move to free text or to a chat, and for every
-// option of a question that cannot be relayed.
+// false for the option that moves to free text, and for every option of a
+// question that cannot be relayed.
 type Option struct {
 	Number      int
 	Label       string
@@ -166,7 +166,7 @@ const maxOptionNumber = paneinput.MaxOptionNumber
 
 // finishQuestion settles what the readers leave to one place: only a
 // single-select question the reader allowed keeps its relayable options (the
-// reader already marked the free-text and chat ones), and only such a question
+// reader already marked the free-text one), and only such a question
 // can be the merge question. It returns false for a question the samples did
 // not show: one with an option numbered past maxOptionNumber, or a merge
 // question whose text wraps across lines.

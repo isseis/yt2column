@@ -143,7 +143,7 @@ const (
 	// multi-select, tabbed, or permission question.
 	NotSentNotRelayable
 	// NotSentBadOption is a relay of an option number the question does not
-	// have, or of an option that is not relayed (free text, chat).
+	// have, or of an option that is not relayed (free text).
 	NotSentBadOption
 	// NotSentAutoSendRecord is an automatic send whose record could not be
 	// written, or existed already: the merge's automatic send is not made.

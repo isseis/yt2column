@@ -135,6 +135,11 @@ func TestNoCheckValueForUnrelayable(t *testing.T) {
 		"claude-question-tabs.ansi":            false,
 		"claude-question-tabs-second.ansi":     false,
 		"claude-question-tabs-review.ansi":     false,
+		"claude-question-tabs-back.ansi":       false,
+		"claude-question-wrapped-text.ansi":    true,
+		"claude-question-wrapped-option.ansi":  true,
+		"claude-question-no-description.ansi":  true,
+		"claude-permission-current.ansi":       false,
 		"claude-permission.ansi":               false,
 		"claude-permission-warning.ansi":       false,
 		"claude-permission-wrapped.ansi":       false,
@@ -354,6 +359,7 @@ func TestRelayRefusesTabbedQuestion(t *testing.T) {
 	t.Parallel()
 	for _, sample := range []string{
 		"claude-question-tabs.ansi", "claude-question-tabs-second.ansi", "claude-question-tabs-review.ansi",
+		"claude-question-tabs-back.ansi", "claude-permission-current.ansi",
 		"opencode-question-tabs.ansi", "opencode-question-tabs-second.ansi", "opencode-question-tabs-review.ansi",
 		"claude-question-multi.ansi", "opencode-question-multi.ansi", "claude-permission.ansi", "claude-permission-warning.ansi", "claude-permission-wrapped.ansi",
 	} {
@@ -374,15 +380,14 @@ func TestRelayRefusesTabbedQuestion(t *testing.T) {
 }
 
 // TestRelayRefusesOption checks that a relay sends nothing for an option the
-// question does not have or does not relay (its free-text and chat options).
+// question does not have or does not relay (its free-text option).
 func TestRelayRefusesOption(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		kind, answer string
 	}{
-		{"claude", "1=4"}, // Type something.
-		{"claude", "1=5"}, // Chat about this
-		{"claude", "1=6"},
+		{"claude", "1=4"}, // Type something else
+		{"claude", "1=5"},
 		{"opencode", "1=4"}, // Type your own answer
 		{"opencode", "1=5"},
 	}
