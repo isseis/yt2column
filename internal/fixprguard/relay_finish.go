@@ -100,8 +100,10 @@ type RelayChanges struct {
 }
 
 // RelayChanges lists the changes of the work tree against the prompt's head
-// and judges which ones the user is to confirm. Contract: it first compares
-// the git state with the token's baseline, the push target included
+// and judges which ones the user is to confirm. Contract: it first opens the
+// baseline record the token names (openRelayBaseline), before any git, and
+// every later error carries its baseline (*RelayBaselineError); it compares
+// the git state with that baseline, the push target included
 // (relayGitStateStop sorts a difference), then reads the two handoff files
 // back (ErrPromptChanged, ErrResultChanged) and checks the result file again;
 // every Fix number must be a well-formed finding's. It changes nothing but the
@@ -113,14 +115,21 @@ func (w *Worktree) RelayChanges(ctx context.Context, req RelayChangesRequest) (R
 	if err := checkRelayFixes(req.Fix); err != nil {
 		return RelayChanges{}, err
 	}
-	base := req.Token.Baseline()
+	return withRelayBaseline(w, req.Token, func(record relayBaselineRecord) (RelayChanges, error) {
+		return w.relayChangesWith(ctx, req, record)
+	})
+}
+
+// relayChangesWith is RelayChanges after the baseline record is checked.
+func (w *Worktree) relayChangesWith(ctx context.Context, req RelayChangesRequest, record relayBaselineRecord) (RelayChanges, error) {
+	base := record.baseline()
 	// The push target must be at the prompt's head, not only where it was
 	// at the prompt: relay-record and relay-push require it, so a target
 	// behind stops here, before a fix commit is made.
-	if _, err := w.compareRelayState(ctx, req.Token, headRule{kind: headIsCommit, commit: base.head, remote: base.head}, checkWithRemote); err != nil {
+	if _, err := w.compareRelayState(ctx, record, headRule{kind: headIsCommit, commit: base.head, remote: base.head}, checkWithRemote); err != nil {
 		return RelayChanges{}, err
 	}
-	changes, confirm, err := w.relayJudge(ctx, req.PR, req.Token, req.ResultDigest, req.Fix)
+	changes, confirm, err := w.relayJudge(ctx, req.PR, record, req.ResultDigest, req.Fix)
 	if err != nil {
 		return RelayChanges{}, err
 	}
@@ -158,8 +167,10 @@ type RelayFinishRequest struct {
 }
 
 // RelayFinish makes a relay review's fix commit. Contract: before any git
-// runs, the message file passes checkRelayCommitBody; then the git state is
-// compared with the token's baseline (relayGitStateStop sorts a difference),
+// runs, the message file passes checkRelayCommitBody and then the baseline
+// record the token names is opened (openRelayBaseline), whose baseline every
+// later error carries (*RelayBaselineError); then the git state is
+// compared with that baseline (relayGitStateStop sorts a difference),
 // the handoff files are read back and the result file checked again, every
 // Fix number must be a well-formed finding's, and the changes are judged
 // again as relay-changes judges them: their set, with the Fix numbers and the
@@ -190,11 +201,19 @@ func (w *Worktree) RelayFinish(ctx context.Context, req RelayFinishRequest) (Fin
 	if _, err := commitMessage(finishReq); err != nil {
 		return FinishResult{}, err
 	}
-	base := req.Token.Baseline()
-	if _, err := w.compareRelayState(ctx, req.Token, headRule{kind: headIsCommit, commit: base.head}, checkLocal); err != nil {
+	return withRelayBaseline(w, req.Token, func(record relayBaselineRecord) (FinishResult, error) {
+		return w.relayFinishWith(ctx, req, finishReq, record)
+	})
+}
+
+// relayFinishWith is RelayFinish after the baseline record is checked.
+// finishReq is the request finish takes, whose message was checked.
+func (w *Worktree) relayFinishWith(ctx context.Context, req RelayFinishRequest, finishReq FinishRequest, record relayBaselineRecord) (FinishResult, error) {
+	base := record.baseline()
+	if _, err := w.compareRelayState(ctx, record, headRule{kind: headIsCommit, commit: base.head}, checkLocal); err != nil {
 		return FinishResult{}, err
 	}
-	changes, confirm, err := w.relayJudge(ctx, req.PR, req.Token, req.ResultDigest, req.Fix)
+	changes, confirm, err := w.relayJudge(ctx, req.PR, record, req.ResultDigest, req.Fix)
 	if err != nil {
 		return FinishResult{}, err
 	}
@@ -204,7 +223,7 @@ func (w *Worktree) RelayFinish(ctx context.Context, req RelayFinishRequest) (Fin
 	if (len(confirm) == 0) != (req.AcceptExecution == "") || (len(confirm) != 0 && req.AcceptExecution != req.JudgedSet) {
 		return FinishResult{}, fmt.Errorf("%w: accept-execution does not match the changes to confirm", ErrInvalidInput)
 	}
-	return w.finish(ctx, w.relayGuard(req.Token), judgedSetID(changes), finishReq)
+	return w.finish(ctx, w.relayGuard(record), judgedSetID(changes), finishReq)
 }
 
 // checkRelayResultRequest checks the arguments every subcommand after
@@ -212,9 +231,6 @@ func (w *Worktree) RelayFinish(ctx context.Context, req RelayFinishRequest) (Fin
 func checkRelayResultRequest(pr PRNumber, token RelayToken, resultDigest string) error {
 	if !pr.usable() || !token.usable() {
 		return fmt.Errorf("%w: relay request", ErrInvalidInput)
-	}
-	if err := token.Baseline().requireKind(baselineRelay); err != nil {
-		return err
 	}
 	if !validHex(resultDigest, digestLength) {
 		return fmt.Errorf("%w: result digest", ErrInvalidInput)
@@ -242,8 +258,8 @@ func checkRelayFixes(fixes []int) error {
 // well-formed finding of the result file, lists the changes against the
 // prompt's head, and returns them with the ones to confirm
 // (relayConfirmChanges). The caller has compared the git state.
-func (w *Worktree) relayJudge(ctx context.Context, pr PRNumber, token RelayToken, resultDigest string, fixes []int) ([]change, []ScopedChange, error) {
-	checked, err := w.readRelayChecked(ctx, pr, token, resultDigest)
+func (w *Worktree) relayJudge(ctx context.Context, pr PRNumber, record relayBaselineRecord, resultDigest string, fixes []int) ([]change, []ScopedChange, error) {
+	checked, err := w.readRelayChecked(ctx, pr, record, resultDigest)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -255,7 +271,7 @@ func (w *Worktree) relayJudge(ctx context.Context, pr PRNumber, token RelayToken
 		}
 		fixed = append(fixed, checked.result.findings[i])
 	}
-	changes, err := w.changesAgainst(ctx, token.Baseline())
+	changes, err := w.changesAgainst(ctx, record.baseline())
 	if err != nil {
 		return nil, nil, err
 	}

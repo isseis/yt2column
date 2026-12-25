@@ -654,15 +654,22 @@ its security rules in `docs/dev/security.md` §8.
   only to the findings file, inside a `Fence` block. The relay subcommands
   also read, each in one fixed form: the PR argument (a number or a pull
   request URL of the repository, `ParseRelayPRArg`), the prompt file's value
-  section the tool wrote (`parseRelayValues`, after the token's digest
-  matched), the names of the relay record files in the git directory
+  section the tool wrote (`parseRelayValues`, after the digest the baseline
+  record holds matched), the baseline record `relay-prompt` wrote in the git
+  directory (`openRelayBaseline`: three digests and the baseline on one line,
+  read only after the record's digest matched the one the take token holds),
+  the names of the relay record files in the git directory
   (`checkOpenPrompts`), the take record `relay-take` wrote in the git
   directory (`readRelayTakeRecord`: the result digest and the numbers of the
   findings it judged malformed), and the paths and commits git lists for the
   range (`relayLocations`, and after the take `relayRangeLocations`). A PR
   argument, a value section, or a commit that is not an object ID stops the
   subcommand; a record file name of another form is not a prompt's record
-  and is not counted; a take record not byte for byte in the form
+  and is not counted; a baseline record that is missing, is not a regular
+  file, is over its cap, has another digest, or is not byte for byte in the
+  form `relay-prompt` writes is `record-changed`, never repaired, and nothing
+  of it is printed but, on a later `git-state-changed`, the baseline of a
+  record that passed; a take record not byte for byte in the form
   `relay-take` writes for the digest passed is `result-changed`; a listed
   path is taken as git lists it, less a path with a `.git` element in any
   ASCII case and, at the take, a tracked path git's ignore rules match.
