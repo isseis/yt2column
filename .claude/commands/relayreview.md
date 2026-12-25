@@ -560,6 +560,16 @@ file's or the PR description's text.
 | `relay-record` stopped after its commit | `git-state-changed` after the record commit | Examine the record commit and undo it as for `relay-finish` above, then follow the row "Only the fix commit". |
 | Pushed; the result file changed or is gone | `relay-section`'s `result-changed` or `missing-file` after the push | The fix and the record line stay in the branch's commits; the tool cannot write the subsection; the user may check the section file and add it to the section by hand on GitHub. |
 
+**After `git-state-changed`, `record-changed`, `prompt-changed`, or
+`token-stale`**, the git configuration may be rewritten, and it can name a
+program that git starts. So run no git in this session, and nothing that
+starts it (`gh`, `make`, `go`), except to call the stopped subcommand again
+where an item below says so; the rule ends when that call passes. Report the
+commits from the tool outputs you already have. The user does the examining
+and undoing below outside this session, looking at the settings with
+`git config --list --show-origin` before running any other git command, and
+makes a new prompt only after that.
+
 - **`git-state-changed`:** before any undo above, and never by making a new
   prompt first: (1) examine the parts that differ; for watched files,
   compare the prompt's records `fixprguard-relay-<prompt-id>-begin` and
@@ -581,11 +591,7 @@ file's or the PR description's text.
   cannot be read, or is another one; the diagnostic's last word says which
   (`missing`, `unreadable`, or `mismatch`). No state was compared. This item
   replaces the table's next step: the same token passes again only in the
-  case of item 1. Run no git in this session after this stop: a rewritten
-  configuration can name a program that git starts. Report the commits from
-  the tool outputs you already have; the user does the examining and undoing
-  of items 2 to 4 outside this session. Before any undo above, show the user,
-  in this order:
+  case of item 1. Before any undo above, show the user, in this order:
   1. **What to check first.** Whether the token is the one the prompt phase's
      report shows, and whether the command ran at the top of the work tree
      the prompt was made in. When either is wrong, correct it and call again
