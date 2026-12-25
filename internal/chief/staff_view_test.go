@@ -438,7 +438,12 @@ func TestStaffViewStatus(t *testing.T) {
 
 	// A narrow screen keeps every item, on more lines.
 	narrow := staffTestFrame(staffScreenState{progress: progress, status: read}, 30, 40)
-	assertHas(t, strings.Join(narrow.lines, ""), "開いている", "2", "実行中")
+	assertHas(t, strings.Join(narrow.lines, ""), "開いている", "未解決のスレッド: 2", "実行中")
+	for _, l := range statusLines(read, 30) {
+		if screenWidth(l) > 30 {
+			t.Errorf("a status line is wider than the screen: %q", l)
+		}
+	}
 
 	q := staffTestQuestion()
 	state := staffScreenState{progress: progress, question: &q, status: read}

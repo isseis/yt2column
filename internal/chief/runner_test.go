@@ -153,7 +153,7 @@ func TestGHRunnerRunsOnlyGH(t *testing.T) {
 	if len(calls) != 1 {
 		t.Fatalf("%d calls, want one", len(calls))
 	}
-	if calls[0].dir != "/repo" || calls[0].limit > ghTimeout || slices.Contains(calls[0].env, "GH_REPO=o/r") || !slices.Contains(calls[0].env, "HOME=/h") {
+	if calls[0].dir != "/repo" || calls[0].limit <= 0 || calls[0].limit > ghTimeout || slices.Contains(calls[0].env, "GH_REPO=o/r") || !slices.Contains(calls[0].env, "HOME=/h") {
 		t.Errorf("call %+v", calls[0])
 	}
 }

@@ -193,7 +193,12 @@ type staffPRView struct {
 
 // readPR reads pr's view in the worktree.
 func (c *staffCall) readPR(ctx context.Context, pr fixprguard.PRNumber) (staffPRView, error) {
-	out, err := c.deps.Cmds.gh(ctx, c.tree.String(), "pr", "view", pr.String(), "--json", staffPRFields)
+	return readStaffPRView(ctx, c.deps.Cmds, c.tree.String(), pr)
+}
+
+// readStaffPRView reads pr's view with gh run in dir.
+func readStaffPRView(ctx context.Context, cmds Commands, dir string, pr fixprguard.PRNumber) (staffPRView, error) {
+	out, err := cmds.gh(ctx, dir, "pr", "view", pr.String(), "--json", staffPRFields)
 	if err != nil {
 		return staffPRView{}, err
 	}

@@ -251,7 +251,7 @@ func NewPRFacts(number int, url string, head CommitID, headRef, baseRef string) 
 	switch {
 	case number < 1 || number > maxPRNumber:
 		return PRFacts{}, fmt.Errorf("%w: PR number out of range", ErrPRFacts)
-	case !isPRURLOf(url, number):
+	case !isPRURL(url, number):
 		return PRFacts{}, fmt.Errorf("%w: URL is not this PR's GitHub URL", ErrPRFacts)
 	case head.IsZero():
 		return PRFacts{}, fmt.Errorf("%w: no head commit", ErrPRFacts)
@@ -281,7 +281,8 @@ func (p PRFacts) BaseRef() string { return p.baseRef }
 // prURLPrefix starts every PR URL this package accepts.
 const prURLPrefix = "https://github.com/"
 
-func isPRURLOf(url string, number int) bool {
+// isPRURL reports whether url is the URL of the pull request number.
+func isPRURL(url string, number int) bool {
 	_, _, ok := PRURLRepository(url, number)
 	return ok
 }

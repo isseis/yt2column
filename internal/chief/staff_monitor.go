@@ -15,7 +15,9 @@ import (
 // and to nothing else, so no decision of the workflow can depend on them.
 
 // The interval between two reads of one item, and the limit of one read. A
-// read that is still running delays the next one of the same item.
+// read that is still running delays the next one of the same item. The limit
+// is given to the thread read, which may take several calls; each of the other
+// two is one gh call, which gh's own limit bounds.
 const (
 	staffMonitorEvery = 30 * time.Second
 	staffMonitorLimit = 30 * time.Second
@@ -63,9 +65,7 @@ func (m *staffMonitor) repeat(ctx context.Context, read statusRead) {
 	ticker := time.NewTicker(staffMonitorEvery)
 	defer ticker.Stop()
 	for {
-		callCtx, cancel := context.WithTimeout(ctx, staffMonitorLimit)
-		set := read(callCtx)
-		cancel()
+		set := read(ctx)
 		if ctx.Err() != nil {
 			return
 		}
@@ -90,10 +90,8 @@ func (m *staffMonitor) publish(set func(*staffStatus)) {
 
 func (m *staffMonitor) readPRState(ctx context.Context) func(*staffStatus) {
 	state := PRStateUnknown
-	if out, err := m.cmds.gh(ctx, m.dir, "pr", "view", m.pr.String(), "--json", staffPRFields); err == nil {
-		if v, err := parseStaffPRView(out, prNumberInt(m.pr)); err == nil {
-			state = v.State
-		}
+	if v, err := readStaffPRView(ctx, m.cmds, m.dir, m.pr); err == nil {
+		state = v.State
 	}
 	return func(s *staffStatus) { s.pr = state }
 }

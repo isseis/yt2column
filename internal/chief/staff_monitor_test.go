@@ -105,20 +105,21 @@ func TestStaffMonitor(t *testing.T) {
 			if got := log.last(t); got != want {
 				t.Errorf("status %+v, want %+v", got, want)
 			}
-			time.Sleep(staffMonitorEvery - time.Second)
-			synctest.Wait()
+			// The times are literal: a read every more than 5s and at most 2min.
 			lines := []string{monitorPRLine(), monitorThreadsLine(t), monitorCILine()}
+			time.Sleep(5 * time.Second)
+			synctest.Wait()
 			for _, line := range lines {
 				if n := len(callsOf(r, line)); n != 1 {
-					t.Errorf("%d reads before the interval of %q", n, line)
+					t.Errorf("%d reads after 5s of %q", n, line)
 				}
 			}
-			time.Sleep(time.Second)
+			time.Sleep(2*time.Minute - 5*time.Second)
 			synctest.Wait()
 			for _, line := range lines {
 				calls := callsOf(r, line)
-				if len(calls) != 2 {
-					t.Fatalf("%d reads after the interval of %q", len(calls), line)
+				if len(calls) < 2 {
+					t.Fatalf("%d reads after 2min of %q", len(calls), line)
 				}
 				for _, c := range calls {
 					if c.limit <= 0 || c.limit > staffMonitorLimit || c.dir != monitorTestDir {
@@ -128,21 +129,68 @@ func TestStaffMonitor(t *testing.T) {
 			}
 		})
 	})
-	t.Run("one failure", func(t *testing.T) {
+	t.Run("a thread read of two pages has one limit", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			r, log := monitorRecorder(t), &statusLog{}
+			first := threadsAnswer(`[]`, `{"hasNextPage":true,"endCursor":"c1"}`)
+			r.replyFunc(monitorThreadsLine(t), func() reply {
+				time.Sleep(20 * time.Second)
+				return reply{out: []byte(first)}
+			})
+			second := ghProgram + " " + strings.Join(threadsArgs(prNumber(t, "41"), "c1"), " ")
+			r.reply(second, []byte(threadsAnswer(`[]`, `{"hasNextPage":false,"endCursor":null}`)))
 			stop := startTestMonitor(t, r, log)
 			defer stop()
+			time.Sleep(21 * time.Second)
 			synctest.Wait()
-			r.fail(monitorThreadsLine(t), errNoReply)
-			time.Sleep(staffMonitorEvery)
-			synctest.Wait()
-			want := staffStatus{pr: PRStateOpen, ci: staffCINoChecks}
-			if got := log.last(t); got != want {
-				t.Errorf("status %+v, want only the threads unknown and no earlier count", got)
+			calls := callsOf(r, second)
+			if len(calls) != 1 || calls[0].limit != 10*time.Second {
+				t.Errorf("second page %+v, want the 10s left of the 30s limit", calls)
 			}
 		})
+	})
+	t.Run("one failure", func(t *testing.T) {
+		t.Parallel()
+		ok := staffStatus{pr: PRStateOpen, threads: 1, threadsRead: true, ci: staffCINoChecks}
+		noPR, noThreads, noCI := ok, ok, ok
+		noPR.pr = PRStateUnknown
+		noThreads.threads, noThreads.threadsRead = 0, false
+		noCI.ci = staffCIUnknown
+		for name, tc := range map[string]struct {
+			line func(t *testing.T) string
+			out  string // empty for a call that fails
+			want staffStatus
+		}{
+			"PR call":       {func(*testing.T) string { return monitorPRLine() }, "", noPR},
+			"PR output":     {func(*testing.T) string { return monitorPRLine() }, `{"number":41}`, noPR},
+			"threads call":  {monitorThreadsLine, "", noThreads},
+			"CI call":       {func(*testing.T) string { return monitorCILine() }, "", noCI},
+			"CI unreadable": {func(*testing.T) string { return monitorCILine() }, `{}`, noCI},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					r, log := monitorRecorder(t), &statusLog{}
+					stop := startTestMonitor(t, r, log)
+					defer stop()
+					synctest.Wait()
+					if got := log.last(t); got != ok {
+						t.Fatalf("first status %+v", got)
+					}
+					if tc.out == "" {
+						r.fail(tc.line(t), errNoReply)
+					} else {
+						r.reply(tc.line(t), []byte(tc.out))
+					}
+					time.Sleep(staffMonitorEvery)
+					synctest.Wait()
+					if got := log.last(t); got != tc.want {
+						t.Errorf("status %+v, want %+v with no earlier value kept", got, tc.want)
+					}
+				})
+			})
+		}
 	})
 	t.Run("another URL", func(t *testing.T) {
 		t.Parallel()
