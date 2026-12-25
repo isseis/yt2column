@@ -846,7 +846,9 @@ its security rules in `docs/dev/security.md` §8.
   generated from one fixed Unicode version), decides where the content column
   and the name column of the table break and are cut (`table.go`), and
   decides how the screen's texts are wrapped and cut and which parts of a row
-  it leaves out (`staff_view.go`); these are the only places those values'
+  it leaves out (`staff_view.go`, where wrapping, cutting, and the fit
+  check count every non-ASCII character as two columns, by `screenWidth`,
+  and only the column padding uses the table); these are the only places those values'
   content selects behavior. Whether a newline or a tab shows as a
   space is chosen by the kind `sanitizeUnits` declares on each unit
   (`displayUnit.kind`), and whether a question pane shows its tab's label or
