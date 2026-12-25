@@ -4,6 +4,9 @@ package fixprguard
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -179,11 +182,8 @@ func TestRelayPromptWrites(t *testing.T) {
 		!values.created.Equal(relayTestNow) || len(values.authors) != 1 || len(values.crossChecks) != 1 {
 		t.Errorf("values = %+v", values)
 	}
-	// The token holds the prompt file's digest and parses back.
-	token, err := ParseRelayToken(res.Token.String())
-	if err != nil || token.PromptDigest() != recordDigest([]byte(content)) || token.PromptID() != res.PromptID {
-		t.Errorf("token = %q, %v", res.Token.String(), err)
-	}
+	// The token names the prompt and the baseline record that was written.
+	baseline := checkBaselineRecord(t, w, filepath.Join(r.Dir, ".git"), res, content)
 	// The sections come in their order after the value section.
 	order := []string{relayValuesEnd + "\n", "## Rules", "## Role, perspective, and material", "Review the code for trust boundaries.", "## Result file"}
 	last := -1
@@ -195,15 +195,71 @@ func TestRelayPromptWrites(t *testing.T) {
 		last = i
 	}
 	build, records := relayWritten(t, r)
-	if want := []string{relayRecords(res.PromptID).begin}; !slices.Equal(records, want) {
+	if want := []string{relayBaselineName(res.PromptID), relayRecords(res.PromptID).begin}; !slices.Equal(records, want) {
 		t.Errorf("records = %v, want %v", records, want)
 	}
 	if want := []string{filepath.Base(res.PromptFile)}; !slices.Equal(build, want) {
 		t.Errorf("build/ = %v, want only the prompt file %v", build, want)
 	}
-	// The prompt file did not change the git state the token holds.
-	if err := w.CheckState(t.Context(), token.Baseline(), relayRecords(res.PromptID)); err != nil {
+	// The prompt file and the records did not change the git state recorded.
+	if err := w.CheckState(t.Context(), baseline, relayRecords(res.PromptID)); err != nil {
 		t.Errorf("CheckState after the prompt = %v", err)
+	}
+}
+
+// checkBaselineRecord checks the baseline record of res in gitDir against the
+// prompt file's content, the git state w reads now, and res's token, whose
+// digest it computes here from the file: the product's own digest function
+// serves the writer and the reader alike, so reading back with it would not
+// show a wrong digest. It returns the record's baseline.
+func checkBaselineRecord(t *testing.T, w *Worktree, gitDir string, res RelayPromptResult, promptContent string) Baseline {
+	t.Helper()
+	name := filepath.Join(gitDir, "fixprguard-relay-"+res.PromptID.String()+"-baseline")
+	info, err := os.Lstat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode() != 0o600 {
+		t.Errorf("the baseline record's mode = %v, want a regular file of 0600", info.Mode())
+	}
+	base, err := w.baselineOf(t.Context(), baselineRelay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra, err := w.relayExtra(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := readTestFile(t, name)
+	promptSum := sha256.Sum256([]byte(promptContent))
+	if want := strings.Join([]string{hex.EncodeToString(promptSum[:]), extra.replace, extra.ops, base.String()}, ".") + "\n"; record != want {
+		t.Errorf("the baseline record = %q, want %q", record, want)
+	}
+	recordSum := sha256.Sum256([]byte(record))
+	token, err := ParseRelayToken(res.Token.String())
+	if err != nil || token != res.Token || token.PromptID() != res.PromptID ||
+		!strings.HasSuffix(token.String(), "."+base64.RawURLEncoding.EncodeToString(recordSum[:16])) {
+		t.Errorf("token = %q, %v", res.Token.String(), err)
+	}
+	return base
+}
+
+// TestRelayPromptWritesInLinkedWorktree: a linked worktree's baseline record
+// is in its own git directory, not in the shared one.
+func TestRelayPromptWritesInLinkedWorktree(t *testing.T) {
+	t.Parallel()
+	r := newRelayRepo(t)
+	dir := filepath.Join(t.TempDir(), "linked")
+	r.AddWorktree(dir, "linked-branch")
+	files := formatRelayFiles(t, relayTestInputs(t, r), relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini})
+	w, _ := newTestWorktree(t, dir, r.Home)
+	res, err := w.RelayPrompt(t.Context(), relayGitHub(t, relayPRJSON("OPEN", "main", "linked-branch", r.head, false)), files.request(t))
+	if err != nil {
+		t.Fatalf("RelayPrompt: %v", err)
+	}
+	checkBaselineRecord(t, w, filepath.Join(r.Dir, ".git", "worktrees", "linked"), res, readTestFile(t, filepath.Join(dir, res.PromptFile)))
+	if _, records := relayWritten(t, r); records != nil {
+		t.Errorf("records in the shared git directory: %v", records)
 	}
 }
 
@@ -407,7 +463,14 @@ func TestRelayPromptOpenWindow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first RelayPrompt: %v", err)
 	}
-	firstRecord := readTestFile(t, filepath.Join(r.Dir, ".git", relayRecords(first.PromptID).begin))
+	firstRecords := []string{relayBaselineName(first.PromptID), relayRecords(first.PromptID).begin}
+	readFirst := func() (contents []string) {
+		for _, name := range firstRecords {
+			contents = append(contents, readTestFile(t, filepath.Join(r.Dir, ".git", name)))
+		}
+		return contents
+	}
+	before := readFirst()
 
 	_, err = w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))
 	open, ok := errors.AsType[*OpenPromptsError](err)
@@ -423,12 +486,28 @@ func TestRelayPromptOpenWindow(t *testing.T) {
 	if second.PromptID == first.PromptID {
 		t.Fatal("the two prompts share an ID")
 	}
-	if got := readTestFile(t, filepath.Join(r.Dir, ".git", relayRecords(first.PromptID).begin)); got != firstRecord {
-		t.Error("the second prompt changed the first prompt's record")
+	if !slices.Equal(readFirst(), before) {
+		t.Error("the second prompt changed the first prompt's records")
 	}
 	_, records := relayWritten(t, r)
-	if len(records) != 2 {
-		t.Errorf("records = %v, want both prompts' begin records", records)
+	if len(records) != 4 {
+		t.Errorf("records = %v, want both prompts' baseline and begin records", records)
+	}
+	for _, res := range []RelayPromptResult{first, second} {
+		k := relayTake{r: r, w: w, prompt: res}
+		k.writeResult(t, k.validResult())
+		if _, _, err := k.run(t, ghSteps(openPRJSON(r))...); err != nil {
+			t.Errorf("RelayTake of %s: %v", res.PromptID, err)
+		}
+	}
+	// A baseline record left without its begin record is no open prompt.
+	for _, res := range []RelayPromptResult{first, second} {
+		if err := os.Remove(filepath.Join(r.Dir, ".git", relayRecords(res.PromptID).begin)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t)); err != nil {
+		t.Errorf("RelayPrompt with only baseline records left = %v", err)
 	}
 }
 
@@ -706,21 +785,52 @@ func TestRecordNamesRequired(t *testing.T) {
 	}
 }
 
-// TestRelayPromptRemovesPromptOnStop: a stop after the prompt file is
-// written (here the begin record cannot be written) takes the prompt file
-// back, so build/ holds no prompt without a token and a begin record.
+// TestRelayPromptRemovesPromptOnStop: a stop at either record takes back what
+// the run wrote, so build/ holds no prompt without a token and a begin record,
+// and leaves what was already at the records' names. A directory at a name
+// keeps one record alone from being written: an empty one is removed by the
+// begin record's cleanup but not replaced by a rename.
 func TestRelayPromptRemovesPromptOnStop(t *testing.T) {
 	t.Parallel()
-	requireNonRoot(t)
-	r := newRelayRepo(t)
-	files := formatRelayFiles(t, relayTestInputs(t, r), relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini})
-	w, _ := newTestWorktree(t, r.Dir, r.Home)
-	chmodForTest(t, filepath.Join(r.Dir, ".git"), 0o555)
-	_, err := w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))
-	if !errors.Is(err, errWriteBeginRecord) {
-		t.Fatalf("RelayPrompt = %v, want %v", err, errWriteBeginRecord)
+	random := []byte("\x01\x23\x45\x67\x89\xab\xcd\xef" + "temporary")
+	id, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if build, records := relayWritten(t, r); len(build) != 0 || records != nil {
-		t.Errorf("written: build/ %v, records %v", build, records)
+	for _, tc := range []struct {
+		name string
+		// taken is the record name a directory is at, with a file in it when
+		// filled is true.
+		taken  string
+		filled bool
+		// want is the error of the write that must stop the run.
+		want error
+	}{
+		{"baseline_record", relayBaselineName(id), false, errWriteRelayBaseline},
+		{"begin_record", relayRecords(id).stop, true, errWriteBeginRecord},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRelayRepo(t)
+			files := formatRelayFiles(t, relayTestInputs(t, r), relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini})
+			taken := filepath.Join(r.Dir, ".git", tc.taken)
+			mkdir(t, taken)
+			if tc.filled {
+				writeFile(t, filepath.Join(taken, "file"), "x")
+			}
+			w, _ := newTestWorktree(t, r.Dir, r.Home)
+			w.rand = bytes.NewReader(random)
+			_, err := w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))
+			if StopKind(err) != StopGitFailed || !errors.Is(err, tc.want) {
+				t.Fatalf("RelayPrompt = %v, want the git-failed stop %v", err, tc.want)
+			}
+			// The path is what must not reach the diagnostic.
+			if strings.Contains(err.Error(), r.Dir) || strings.Contains(err.Error(), tc.taken) {
+				t.Errorf("the error names a path: %v", err)
+			}
+			if build, records := relayWritten(t, r); len(build) != 0 || !slices.Equal(records, []string{tc.taken}) {
+				t.Errorf("left: build/ %v, records %v; want only %s", build, records, tc.taken)
+			}
+		})
 	}
 }

@@ -169,7 +169,7 @@ or `not-run`, the criteria and the gist of the reason the worker gave.
 2. **The read.** Run one call:
 
    ```bash
-   fixprguard pr-state --protocol 12 --read head --read interaction-limits --read mentions --read review-state --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" <number>
+   fixprguard pr-state --protocol 13 --read head --read interaction-limits --read mentions --read review-state --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" <number>
    ```
 
    Read the call as `runpr.md`, "Reading `pr-state`", says, and its items in
@@ -226,15 +226,15 @@ request: start it with the first line and go on with the second. When this run
 posted a request:
 
 ```bash
-fixprguard wait --protocol 12 --for chosen-review --start --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" --posted-request <posted-id> <number>
-fixprguard wait --protocol 12 --for chosen-review --resume <resume> --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" --posted-request <posted-id> <number>
+fixprguard wait --protocol 13 --for chosen-review --start --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" --posted-request <posted-id> <number>
+fixprguard wait --protocol 13 --for chosen-review --resume <resume> --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" --posted-request <posted-id> <number>
 ```
 
 When it posted none (the `state` was `waiting`):
 
 ```bash
-fixprguard wait --protocol 12 --for chosen-review --start --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" <number>
-fixprguard wait --protocol 12 --for chosen-review --resume <resume> --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" <number>
+fixprguard wait --protocol 13 --for chosen-review --start --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" <number>
+fixprguard wait --protocol 13 --for chosen-review --resume <resume> --observed-bot <observed-bot> --request "<accepted-request>" --review <review> --review-request "<review-request>" --approved-urls "<approved-urls>" <number>
 ```
 
 Read each call as `runpr.md`, "Reading `wait`", says (the time limit, the
@@ -328,7 +328,7 @@ Take the baseline first, as step 1 of "The outcome commit" says. Then follow
 - **GUARD** = this call:
 
   ```bash
-  fixprguard review-check --protocol 12 --baseline <baseline>
+  fixprguard review-check --protocol 13 --baseline <baseline>
   ```
 
 Its fix commits stay local until the outcome commit is pushed with them. When
@@ -434,7 +434,7 @@ head past the review's completion for nothing.
    run, from the worktree root, as a call of its own:
 
    ```bash
-   fixprguard review-begin --protocol 12 <number>
+   fixprguard review-begin --protocol 13 <number>
    ```
 
    Keep its `baseline` as `<baseline>` and its `head` as BEGIN_HEAD, and keep
@@ -458,14 +458,14 @@ head past the review's completion for nothing.
 3. **The commit.** Run the check from ROOT, and only when it exits `0`, commit:
 
    ```bash
-   fixprguard review-check --protocol 12 --baseline <baseline>
+   fixprguard review-check --protocol 13 --baseline <baseline>
    git commit --allow-empty -F <file>
    ```
 
 4. **The push.** Run, from ROOT:
 
    ```bash
-   fixprguard review-push --protocol 12 --baseline <baseline>
+   fixprguard review-push --protocol 13 --baseline <baseline>
    ```
 
    It pushes the fix commits of the local CLI review too. Push in no other way.
@@ -503,7 +503,7 @@ When the check does not pass, append nothing, and go on as "A failure of the
 append" says.
 
 ```bash
-fixprguard append-pr --protocol 12 --body-file <paragraph-file> <number>
+fixprguard append-pr --protocol 13 --body-file <paragraph-file> <number>
 ```
 
 ## Reports
