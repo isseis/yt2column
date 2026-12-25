@@ -4,7 +4,9 @@
 // scope, whether the git state still matches the baseline, and the guarded
 // commit, push and GitHub writes.
 //
-// Every subcommand is stateless. Standard output is JSON (fence prints the
+// Every subcommand takes the state it compares with from its arguments: a
+// baseline or a token the caller passes, or a record file in the git directory
+// whose digest an argument carries. Standard output is JSON (fence prints the
 // fenced block itself) and carries the protocol number; a one-line diagnostic
 // goes to standard error. The exit code is 0 to continue, 1 to stop (the
 // output's stop field names why), 2 for a usage error, and 3 when inspect,
@@ -565,7 +567,7 @@ type stopReport struct {
 	// Output is the fenced tail of a failed build check's output: text from
 	// code the round may have changed.
 	Output string `json:"output,omitempty"`
-	// Baseline is the take token's baseline, on a relay review's
+	// Baseline is the checked baseline record's baseline, on a relay review's
 	// git-state-changed, for the record comparison of the guide's 8.1.
 	Baseline *fixprguard.Baseline `json:"baseline,omitempty"`
 	// Rule names the rule a rejected result file broke (result-rejected).
@@ -584,8 +586,8 @@ func stopOutput(err error) stopReport {
 		report.Stage = buildErr.Stage
 		report.Output = buildErr.Output.Text
 	}
-	if relayErr, ok := errors.AsType[*relayStop](err); ok && report.Stop == fixprguard.StopGitStateChanged {
-		base := relayErr.base
+	if relayErr, ok := errors.AsType[*fixprguard.RelayBaselineError](err); ok && report.Stop == fixprguard.StopGitStateChanged {
+		base := relayErr.Baseline()
 		report.Baseline = &base
 	}
 	if rejectErr, ok := errors.AsType[*fixprguard.ResultRejectedError](err); ok {

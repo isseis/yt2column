@@ -115,7 +115,7 @@ GitHub. Its subcommands, outputs, and stop kinds are in
   a `gh` or `git` command, and never fetch review-thread comments any other way:
   no `gh api graphql` query of review threads, no `gh pr view --comments`, no
   opening a thread URL.
-- Every call passes `--protocol 12`. `--reviewer <reviewer>` stands for one
+- Every call passes `--protocol 13`. `--reviewer <reviewer>` stands for one
   `--reviewer` per name in `_context.md`'s "Automated reviewer list": pass
   every name on that list, each once, in the GraphQL form (without `[bot]`).
   Build that sequence once, before Phase 1, and pass the same one to every
@@ -471,7 +471,7 @@ pushed.
    "Reading `pr-state`", says:
 
    ```bash
-   fixprguard pr-state --protocol 12 --read interaction-limits --read mentions --observed-bot <observed-bot> --request "<accepted-request>" <number>
+   fixprguard pr-state --protocol 13 --read interaction-limits --read mentions --observed-bot <observed-bot> --request "<accepted-request>" <number>
    ```
 
    When it exits `2` with exactly the one line
@@ -480,7 +480,7 @@ pushed.
    as `runpr.md` step 1 says (the commit `go version -m` shows, and
    installing it again from an up-to-date `main`), with this command in place
    of `/runpr`. Any other exit code but `0`, output that is not JSON, an
-   item missing from `items`, or an item whose `protocol` is not `12` stops
+   item missing from `items`, or an item whose `protocol` is not `13` stops
    this phase, as a failed call. Apply the
    rules of the two items in this order:
    - the `interaction-limits` item, by the table of `runpr.md` step 1 (the
@@ -514,7 +514,7 @@ creating-command declaration, then choose the launch form ("The launch form"
 at the end of this phase), and go on only when there is one. Then run:
 
 ```
-fixprguard begin --protocol 12 --reviewer <reviewer> --accept <threadId>=<fingerprint> <number>
+fixprguard begin --protocol 13 --reviewer <reviewer> --accept <threadId>=<fingerprint> <number>
 ```
 
 - `<number>` is `$ARGUMENTS` when it was given, without a leading `#`; leave it
@@ -784,7 +784,7 @@ from Phase 2, and the Phase 2 entries of the `valid` and `off-level` threads
 ("The guard tool"), and fence it:
 
 ```
-fixprguard fence --protocol 12 <triage-file>
+fixprguard fence --protocol 13 <triage-file>
 ```
 
 Its output is a fenced block; its nonce is the text after `BEGIN-UNTRUSTED-` on
@@ -1058,7 +1058,7 @@ Before the build checks run any code, check what the fix changed. Run, with one
 each with the `fingerprint` `begin` printed for it:
 
 ```
-fixprguard inspect --protocol 12 --reviewer <reviewer> --baseline <baseline> --thread <threadId>=<fingerprint> <number>
+fixprguard inspect --protocol 13 --reviewer <reviewer> --baseline <baseline> --thread <threadId>=<fingerprint> <number>
 ```
 
 The tool compares the git state with the baseline before it starts `gh`, takes
@@ -1125,8 +1125,8 @@ on the remote branch (not the pre-fix revision).
    body file:
 
    ```
-   fixprguard finish --protocol 12 --baseline <baseline> --judged-set <judgedSet> <number>
-   fixprguard finish --protocol 12 --baseline <baseline> --judged-set <judgedSet> --body-file <correction-file> <number>
+   fixprguard finish --protocol 13 --baseline <baseline> --judged-set <judgedSet> <number>
+   fixprguard finish --protocol 13 --baseline <baseline> --judged-set <judgedSet> --body-file <correction-file> <number>
    ```
 
    It checks that the work tree still matches the judged set and the git state
@@ -1182,7 +1182,7 @@ on the remote branch (not the pre-fix revision).
 2. Only if a commit was made, push it:
 
    ```
-   fixprguard push --protocol 12 --baseline <baseline> --commit <commit>
+   fixprguard push --protocol 13 --baseline <baseline> --commit <commit>
    ```
 
    It checks again, just before pushing, that HEAD is that commit on top of the
@@ -1238,7 +1238,7 @@ check failed. Never rewrite the text to get past the check. When the check fails
 Otherwise run:
 
 ```
-fixprguard reply --protocol 12 --reviewer <reviewer> --thread-id <threadId> --comment-id <databaseId> --fingerprint <fingerprint> --body-file <reply-file> --accept <threadId>=<fingerprint> <number>
+fixprguard reply --protocol 13 --reviewer <reviewer> --thread-id <threadId> --comment-id <databaseId> --fingerprint <fingerprint> --body-file <reply-file> --accept <threadId>=<fingerprint> <number>
 ```
 
 Pass `--accept` (the same pair Phase 1 passed) only for a named thread
@@ -1335,7 +1335,7 @@ it is, and list it in the Final report.
 Otherwise run:
 
 ```
-fixprguard edit-pr --protocol 12 --title-file <title-file> --body-file <body-file> <number>
+fixprguard edit-pr --protocol 13 --title-file <title-file> --body-file <body-file> <number>
 ```
 
 The tool passes the title and body to `gh` without a shell, reading the title
@@ -1353,7 +1353,7 @@ description", gives, to a file outside the work tree, run the mention check
 above on it, and only when it passes run:
 
 ```
-fixprguard append-pr --protocol 12 --body-file <paragraph-file> <number>
+fixprguard append-pr --protocol 13 --body-file <paragraph-file> <number>
 ```
 
 The tool reads the current description, appends the paragraph after a blank

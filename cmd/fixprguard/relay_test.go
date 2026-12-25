@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -339,31 +341,178 @@ func TestRelayRejectedRuleOutput(t *testing.T) {
 	}
 }
 
-// TestRelayStateChangedBaseline: a relay review's git-state-changed prints
-// the take token's baseline, which is the rb4 baseline whose tenth field the
-// per-prompt begin record matches; another stop prints none.
+// baselineFile is the path of the prompt's baseline record.
+func (r relayRun) baselineFile() string {
+	return filepath.Join(r.repo.Dir, ".git", "fixprguard-relay-"+r.prompt.PromptID+"-baseline")
+}
+
+func (r relayRun) readBaseline(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(r.baselineFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// tokenFor is a token of r's prompt that names record, its digest computed
+// here.
+func (r relayRun) tokenFor(record string) string {
+	sum := sha256.Sum256([]byte(record))
+	return r.prompt.Token[:strings.LastIndex(r.prompt.Token, ".")+1] + base64.RawURLEncoding.EncodeToString(sum[:16])
+}
+
+// tokenLines are the command lines of the six subcommands that take a token,
+// each passing every check before the baseline record.
+func (r relayRun) tokenLines(t *testing.T) map[string][]string {
+	t.Helper()
+	digest, commit := strings.Repeat("a", 64), strings.Repeat("1", 40)
+	return map[string][]string{
+		cmdRelayTake:    r.takeArgs(t),
+		cmdRelayChanges: r.withFlags(cmdRelayChanges, digest, "--fix", "F1", testPR),
+		cmdRelayFinish:  r.withFlags(cmdRelayFinish, digest, "--fix", "F1", "--judged-set", digest, "--message-file", writeTemp(t, relayFix), testPR),
+		cmdRelayRecord: r.withFlags(cmdRelayRecord, digest, "--necessary", "1", "--optional", "0", "--rejected", "0",
+			"--unverified", "0", "--fixed", "F1", testPR),
+		cmdRelayPush:    r.withFlags(cmdRelayPush, digest, "--commit", commit, testPR),
+		cmdRelaySection: r.withFlags(cmdRelaySection, digest, "--section-file", writeTemp(t, relayText), "--expect-head", commit, testPR),
+	}
+}
+
+// TestRelayStateChangedBaseline: every subcommand's git-state-changed prints
+// the baseline of the checked baseline record, an rb4 baseline whose tenth
+// field the per-prompt begin record matches; another stop prints none, and
+// neither does a git-state-changed before the record is found.
 func TestRelayStateChangedBaseline(t *testing.T) {
 	t.Parallel()
 	r := newRelayRun(t)
 	r.writeResult(t, r.result())
 	r.repo.Git("config", "core.pager", "cat")
-	run := r.run(t, nil)
-	if code := run.Run(t, r.takeArgs(t)...); code != exitStop {
-		t.Fatalf("relay-take: exit %d, want %d (%s)", code, exitStop, run.Stderr)
+	want := strings.TrimSuffix(strings.SplitN(r.readBaseline(t), ".", 4)[3], "\n")
+	if !strings.HasPrefix(want, "rb4.") {
+		t.Fatalf("the record's baseline = %q", want)
 	}
-	out := decodeMap(t, run)
-	baseline, _ := out["baseline"].(string)
-	if out["stop"] != fixprguard.StopGitStateChanged || !strings.HasPrefix(baseline, "rb4.") {
-		t.Errorf("stop = %v, want git-state-changed with an rb4 baseline", out)
+	for name, line := range r.tokenLines(t) {
+		run := r.run(t, nil)
+		if code := run.Run(t, line...); code != exitStop {
+			t.Fatalf("%s: exit %d, want %d (%s)", name, code, exitStop, run.Stderr)
+		}
+		if out := decodeMap(t, run); out["stop"] != fixprguard.StopGitStateChanged || out["baseline"] != want {
+			t.Errorf("%s: stop = %v, want git-state-changed with the record's baseline", name, out)
+		}
 	}
 	r.repo.Git("config", "--unset", "core.pager")
 	if err := os.Remove(filepath.Join(r.repo.Dir, r.prompt.ResultFile)); err != nil {
 		t.Fatal(err)
 	}
-	run = r.run(t, nil)
+	run := r.run(t, nil)
 	run.Run(t, r.takeArgs(t)...)
 	if out := decodeMap(t, run); out["stop"] != fixprguard.StopMissingFile || out["baseline"] != nil {
 		t.Errorf("stop = %v, want missing-file without a baseline", out)
+	}
+	gitDir := filepath.Join(r.repo.Dir, ".git")
+	if err := os.Rename(gitDir, filepath.Join(t.TempDir(), "moved")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gitDir, []byte("not a git file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, line := range r.tokenLines(t) {
+		run := r.run(t, nil)
+		if code := run.Run(t, line...); code != exitStop {
+			t.Fatalf("%s: exit %d, want %d (%s)", name, code, exitStop, run.Stderr)
+		}
+		if out := decodeMap(t, run); out["stop"] != fixprguard.StopGitStateChanged || out["baseline"] != nil {
+			t.Errorf("%s: stop = %v, want git-state-changed without a baseline", name, out)
+		}
+	}
+}
+
+// TestRelayStaleToken: a token of the earlier form is token-stale for every
+// subcommand, in a repository without a baseline record, so the version is
+// read before the record.
+func TestRelayStaleToken(t *testing.T) {
+	t.Parallel()
+	r := newRelayRun(t)
+	if err := os.Remove(r.baselineFile()); err != nil {
+		t.Fatal(err)
+	}
+	digest, oid := strings.Repeat("a", 64), strings.Repeat("1", 40)
+	r.prompt.Token = strings.Join([]string{
+		"rt1", r.prompt.PromptID, digest, digest, digest,
+		"rb4", oid, digest, oid, digest, digest, digest, digest, digest, digest,
+	}, ".")
+	for name, line := range r.tokenLines(t) {
+		run := r.run(t, nil)
+		if code := run.Run(t, line...); code != exitStop {
+			t.Fatalf("%s: exit %d, want %d (%s)", name, code, exitStop, run.Stderr)
+		}
+		if got := run.StopKind(t); got != fixprguard.StopTokenStale {
+			t.Errorf("%s: stop = %q, want token-stale", name, got)
+		}
+	}
+}
+
+// TestRelayRecordChangedOutput: record-changed exits 1 with the protocol and
+// the stop kind alone, and its diagnostic holds the condition's word, not the
+// record's content or a path. The words are the contract here.
+func TestRelayRecordChangedOutput(t *testing.T) {
+	t.Parallel()
+	r := newRelayRun(t)
+	good := r.readBaseline(t)
+	noLineEnd := strings.TrimSuffix(good, "\n")
+	flipped := "0"
+	if good[0] == '0' {
+		flipped = "1"
+	}
+	for _, tc := range []struct {
+		name string
+		// content is the record's; the record is removed when it is empty.
+		content string
+		token   string
+		word    string
+	}{
+		{"missing", "", r.prompt.Token, "missing"},
+		// Without the cap the digest would refuse it with another word.
+		{"over_the_cap", good + strings.Repeat("x", 1024), r.prompt.Token, "unreadable"},
+		{"altered", flipped + good[1:], r.prompt.Token, "mismatch"},
+		// The digest matches, and the form's own error is an invalid input,
+		// which would exit 2.
+		{"other_form", noLineEnd + ".x\n", r.tokenFor(noLineEnd + ".x\n"), "mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.Remove(r.baselineFile()); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.WriteFile(r.baselineFile(), []byte(good), 0o600); err != nil {
+					t.Error(err)
+				}
+			})
+			if tc.content != "" {
+				if err := os.WriteFile(r.baselineFile(), []byte(tc.content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			k := r
+			k.prompt.Token = tc.token
+			run := k.run(t, nil)
+			if code := run.Run(t, k.takeArgs(t)...); code != exitStop {
+				t.Fatalf("exit %d, want %d (%s)", code, exitStop, run.Stderr)
+			}
+			out := decodeMap(t, run)
+			if len(out) != 2 || out["stop"] != fixprguard.StopRecordChanged || out["protocol"] != float64(fixprguard.Protocol) {
+				t.Errorf("output = %v, want the protocol and record-changed alone", out)
+			}
+			diagnostic := run.Stderr.String()
+			if !strings.HasSuffix(diagnostic, ": "+tc.word+"\n") {
+				t.Errorf("diagnostic = %q, want the word %q", diagnostic, tc.word)
+			}
+			for _, secret := range []string{r.repo.Dir, "-baseline", good[1:20], r.head} {
+				if strings.Contains(diagnostic, secret) {
+					t.Errorf("diagnostic = %q, holds %q", diagnostic, secret)
+				}
+			}
+		})
 	}
 }
 
@@ -538,10 +687,15 @@ func relayStopSituations() map[string]func(t *testing.T) *testRun {
 	}
 	return map[string]func(t *testing.T) *testRun{
 		fixprguard.StopTokenStale: func(t *testing.T) *testRun {
-			r := newRelayRun(t)
-			_, rest, _ := strings.Cut(r.prompt.Token, ".")
+			r := newRelayRepo(t)
+			_, rest, _ := strings.Cut(validRelayToken(t), ".")
 			r.prompt.Token = "rt0." + rest
 			return stopWith(t, r, nil, r.withFlags(cmdRelayChanges, "d", "--fix", "F1", testPR))
+		},
+		fixprguard.StopRecordChanged: func(t *testing.T) *testRun {
+			r := newRelayRepo(t)
+			r.prompt.Token = validRelayToken(t)
+			return stopWith(t, r, nil, r.withFlags(cmdRelayChanges, strings.Repeat("a", 64), "--fix", "F1", testPR))
 		},
 		fixprguard.StopInputsVersion: func(t *testing.T) *testRun {
 			r := newRelayRepo(t)

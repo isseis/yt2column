@@ -126,7 +126,8 @@
 | 結果のファイル | result file | 受け渡しのレビューで、レビュアーが `build/` の下に書き、結果のフェーズが信頼しない入力として検査するファイル（タスク 0154） |
 | 先頭の宣言 | header | 結果のファイルの先頭に置く、レビュアーのモデル・系統・見た範囲・プロンプトの識別子の宣言。自己申告で、確かめられない（タスク 0154） |
 | プロンプトの識別子 | prompt ID | 受け渡しのレビューの 1 回のプロンプトを指す識別子。プロンプトと結果のファイルの名前、PR 本文の小見出し、記録の行に現れる（タスク 0154） |
-| 受け渡しの識別子 | token | プロンプトのフェーズが出し、結果のフェーズの引数に渡す不透明な文字列。中身を読まずにそのまま渡す（`docs/dev/guides/fixprguard_guide.md` の 5 章、タスク 0154） |
+| 受け渡しの識別子 | token | プロンプトのフェーズが出し、結果のフェーズの引数に渡す不透明な文字列。中身を読まずにそのまま渡す。ツールは、これで基準値の記録を見つけ、照合する（`docs/dev/guides/fixprguard_guide.md` の 5 章、タスク 0154・0172） |
+| 基準値の記録 | baseline record | `fixprguard relay-prompt` が、受け渡しのレビューの基準値とプロンプトのファイルの要約値を書く、git のディレクトリのファイル。ツールは、受け渡しの識別子と照合できたときだけ使う（`docs/dev/guides/fixprguard_guide.md` の 5 章、タスク 0172） |
 | head のずれ | head drift | 受け渡しのレビューで、プロンプトのフェーズの後に、手元の HEAD、push 先、GitHub の PR の head のどれかがプロンプトの head から動いたこと。`fixprguard` は `head-drift` で止まる（タスク 0154） |
 | 必要・任意・棄却・未検証（受け渡しのレビュー） | necessary / optional / rejected / unverified | 受け渡しのレビューの結果のフェーズで、指摘を分ける 4 つの区分。`_lib/triage-pattern.md` の `verdict` と `severity` に当てる。ほかのレビューの記録の行の「退けた」（rejected）と「判断のつかない」（unclear）は、既存の語として残す（タスク 0154） |
 | 全体像の水準の事実 | overview-level fact | レビュー体制の解説ガイド（`docs/dev/guides/review_system.md`）が持つ事実の粒度。これを変える PR は、同じ PR でガイドを直す。定義はガイドの冒頭にある。ガイドができるまでは、タスク 0148 の要件定義書の「要件定義の際に決めたこと」にある（ADR-0013 の決定 2） |
@@ -160,10 +161,10 @@
 | CI 専用ツール | CI tool | 開発ツールのうち、GitHub Actions ワークフロー内から `go run` で直接実行する CLI ツール（例: `ciskip`）。ローカルへのインストール（`make install-*`）やプロトコル番号の対象外 |
 | 区切りのブロック | fenced block | 信頼できないテキストを、実行ごとの乱数（nonce）を含む `BEGIN-UNTRUSTED-<nonce>` と `END-UNTRUSTED-<nonce>` の行で囲んだもの |
 | 指紋 | fingerprint | スレッドの ID と、コメントの ID・著者・時刻、コメントの数、続きのページの有無から作る識別子。コメントの追加・編集・削除で変わる |
-| 基準値 | baseline | `fixprguard begin` が出力する git の状態の識別子の組。セッションが会話に持ち、後のサブコマンドに渡す |
+| 基準値 | baseline | `fixprguard begin` などが採る git の状態の識別子の組。`begin` と `review-begin` のものは、セッションが会話に持ち、後のサブコマンドに渡す。受け渡しのレビューのものは、基準値の記録に置く |
 | 監視の一覧 | watch list | `fixprguard` が、git が無視していても基準値と比べるファイルの、パスの形の一覧。範囲の規則の拒否リストとは別に持つ |
 | 対象のファイル | target file | git が無視するファイルのうち監視の一覧に当たるもの。`.claude/settings.local.json` は必ず含める |
-| 記録のファイル | record file | `fixprguard` が git のディレクトリに書く、対象のファイルごとに状態の digest と引用したパスを 1 行に書いたファイル。`begin` の記録と止まった時点の記録がある |
+| 記録のファイル | record file | `fixprguard` が git のディレクトリに書く、対象のファイルごとに状態の digest と引用したパスを 1 行に書いたファイル。`begin` の記録と止まった時点の記録がある。利用者のためのもので、ツールが読んで照合する基準値の記録とは別である |
 | 判定した集合 | judged set | `fixprguard inspect` が範囲と照合した変更の集合。その識別子は `judgedSet` |
 | 名指し | naming | 利用者が内容を確かめた想定外の著者のスレッドを、スレッド ID と指紋の組で指定して処理を求めること。動詞は "name"（例: a named thread） |
 | バックグラウンド | background | 端末の前面でなく裏で動くプロセスやジョブ（例: バックグラウンドのプロセス）。「背景」とは訳さない |
