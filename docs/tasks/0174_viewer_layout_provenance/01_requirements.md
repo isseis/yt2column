@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-24 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-26 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -288,3 +288,7 @@ CLAUDE.md の「Accessibility」に従う。F-001〜F-006 のほかに、次を�
 ## 6. 用語集 (Glossary)
 
 本書の用語は §3.1 で定める。既存の用語は [translation_glossary.md](../../translation_glossary.md) に従う。
+
+## 変更履歴
+
+- 2026-12-26 承認（isseis、#1494）
