@@ -288,7 +288,7 @@ func rowLine(number int, r staffRow, current bool, nameWidth, cols int, now time
 	parts := []string{name, r.content, dest, round, elapsed}
 	// The indexes of parts in the order they are dropped.
 	for _, drop := range []int{1, 2, 4, 3, 0} {
-		if unitWidth(head+joinParts(parts)) <= cols {
+		if screenWidth(head+joinParts(parts)) <= cols {
 			break
 		}
 		parts[drop] = ""
@@ -503,8 +503,8 @@ func oneLine(text string) string {
 // markedLines wraps untrusted text into lines that each start with mark; the
 // first line also starts with lead, and the others with spaces of its width.
 func markedLines(mark, lead, text string, cols int) []string {
-	indent := strings.Repeat(" ", unitWidth(lead))
-	wrapped := wrapText(text, max(cols-unitWidth(mark)-unitWidth(lead), minWrapWidth))
+	indent := strings.Repeat(" ", screenWidth(lead))
+	wrapped := wrapText(text, max(cols-screenWidth(mark)-screenWidth(lead), minWrapWidth))
 	out := make([]string, len(wrapped))
 	for i, w := range wrapped {
 		prefix := indent
@@ -514,6 +514,26 @@ func markedLines(mark, lead, text string, cols int) []string {
 		out[i] = cutText(mark+prefix+w, cols)
 	}
 	return out
+}
+
+// screenWidth returns the columns staff's screen allows for text when it
+// wraps, cuts, and leaves parts out: an ASCII byte is 1 and every other
+// character 2.
+//
+// Contract: no terminal setting for East Asian ambiguous characters makes a
+// line take more columns than this, so a question counted as shown whole is
+// not pushed off the screen by lines the terminal folds. Columns are aligned
+// with unitWidth, not with this.
+func screenWidth(text string) int {
+	width := 0
+	for _, r := range text {
+		if r < utf8.RuneSelf {
+			width++
+		} else {
+			width += 2
+		}
+	}
+	return width
 }
 
 // wrapText sanitizes text and breaks it into lines of at most cols columns,
@@ -537,7 +557,7 @@ func wrapText(text string, cols int) []string {
 		case unitTab:
 			s = " "
 		}
-		w := unitWidth(s)
+		w := screenWidth(s)
 		if width+w > cols && width > 0 {
 			flush()
 		}
@@ -553,13 +573,13 @@ func wrapText(text string, cols int) []string {
 // cutText cuts text that is already sanitized to cols columns, with an
 // ellipsis when something was dropped.
 func cutText(text string, cols int) string {
-	if unitWidth(text) <= cols {
+	if screenWidth(text) <= cols {
 		return text
 	}
-	room := cols - unitWidth(staffTextEllipsis)
+	room := cols - screenWidth(staffTextEllipsis)
 	width, end := 0, 0
 	for i, r := range text {
-		w := unitWidth(string(r))
+		w := screenWidth(string(r))
 		if width+w > room {
 			break
 		}

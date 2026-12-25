@@ -41,13 +41,18 @@ func (f *fakeStaffTerm) ReadKeys(p []byte) (int, error) {
 
 // writeLog records every write; with err set every write fails.
 type writeLog struct {
-	writes []string
-	err    error
+	writes  []string
+	err     error
+	onWrite func() // runs inside one write
 }
 
 func (w *writeLog) Write(p []byte) (int, error) {
 	if w.err != nil {
 		return 0, w.err
+	}
+	if hook := w.onWrite; hook != nil {
+		w.onWrite = nil
+		hook()
 	}
 	w.writes = append(w.writes, string(p))
 	return len(p), nil
@@ -208,6 +213,20 @@ func TestStaffInputDiscarded(t *testing.T) {
 			if got := h.answer(); got != 1 {
 				t.Errorf("%s: answer %d after the hold, want 1", name, got)
 			}
+		}
+	})
+	t.Run("a slow write of a replacement", func(t *testing.T) {
+		t.Parallel()
+		h := shownQuestion(t)
+		next := staffTestQuestion()
+		next.id = 2
+		next.question.Text = "Another one?" // so that the screen is written
+		h.view.ask(next)
+		// The hold counts from the end of the write, not from before it.
+		h.out.onWrite = func() { h.now = h.now.Add(staffReplaceHold + time.Millisecond) }
+		h.read("", "1", "", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("answer %d inside the hold after a slow write", got)
 		}
 	})
 	t.Run("a withdrawn question", func(t *testing.T) {

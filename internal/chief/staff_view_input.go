@@ -230,7 +230,7 @@ func (v *staffView) step() {
 	frame := buildStaffFrame(state, size, sizeErr == nil, now)
 	if v.draw(frame, now) && state.question != nil && generation != v.shownGen {
 		if v.shownGen != 0 {
-			v.holdUntil = now.Add(staffReplaceHold)
+			v.holdUntil = v.now().Add(staffReplaceHold)
 		}
 		v.shownGen = generation
 	}

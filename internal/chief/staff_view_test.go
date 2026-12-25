@@ -352,6 +352,37 @@ func TestStaffViewBlockedQuestion(t *testing.T) {
 	}
 }
 
+// TestStaffViewAmbiguousWidth: no line folds on a terminal that draws the
+// East Asian ambiguous characters in two columns, so a question counted as
+// shown whole is on the screen.
+func TestStaffViewAmbiguousWidth(t *testing.T) {
+	t.Parallel()
+	const ambiguous = "…─│┃→"
+	long := strings.Repeat("…─", 60)
+	q := staffTestQuestion()
+	q.above.lines = []string{long}
+	q.question.Text = long
+	q.question.Options[0].Label = long
+	q.question.Options[0].Description = long
+	for _, cols := range []int{20, 31, 80} {
+		got := staffTestFrame(staffScreenState{progress: staffTestProgress(), question: &q, entry: []byte("1")}, cols, 200)
+		if !got.answerable {
+			t.Fatalf("width %d: no answer is accepted", cols)
+		}
+		for _, l := range got.lines {
+			w := unitWidth(l)
+			for _, r := range l {
+				if strings.ContainsRune(ambiguous, r) {
+					w++
+				}
+			}
+			if w > cols {
+				t.Errorf("width %d: the line folds at %d columns: %q", cols, w, l)
+			}
+		}
+	}
+}
+
 // TestStaffViewTooSmall: a question that cannot be shown whole, or a size
 // that cannot be read, accepts no answer.
 func TestStaffViewTooSmall(t *testing.T) {

@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-23 |
-| Review date | 2026-12-23 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 02_architecture.md の決定の変更に伴って draft に戻した |
 
 ## 1. 実装の概要 (Implementation Overview)
 
@@ -873,3 +873,4 @@ Diff record (AC-54):
 
 - 2026-12-23 承認（isseis、#1473）
 - 2026-12-23 セッション中の再承認：pane を閉じたときの後始末の決定に、ステップ 1-1 の完了の条件、利用ガイドの説明、実地の確かめを合わせ、(b) の確かめを PR-6 の最初に移して PR-6 の自動送信を `hold` にし、端末の設定と対応する Linux の変更を合わせた（isseis、#1482）
+- 2026-12-25 draft への戻し：02_architecture.md の決定の変更に伴う（#1490）
