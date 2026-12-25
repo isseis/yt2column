@@ -164,7 +164,7 @@
 -   [x] ステップ 1-3: プロトコル番号と文書
 -   [x] ステップ 1-4: グリーンゲートと記録
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1491
-- [ ] PR がマージされた
+- [x] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
