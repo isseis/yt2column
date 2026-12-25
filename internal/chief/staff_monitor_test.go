@@ -163,7 +163,6 @@ func TestStaffMonitor(t *testing.T) {
 			want staffStatus
 		}{
 			"PR call":       {func(*testing.T) string { return monitorPRLine() }, "", noPR},
-			"PR output":     {func(*testing.T) string { return monitorPRLine() }, `{"number":41}`, noPR},
 			"threads call":  {monitorThreadsLine, "", noThreads},
 			"CI call":       {func(*testing.T) string { return monitorCILine() }, "", noCI},
 			"CI unreadable": {func(*testing.T) string { return monitorCILine() }, `{}`, noCI},

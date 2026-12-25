@@ -1460,39 +1460,31 @@ func TestUnknownValues(t *testing.T) {
 	suiteValues := func(status string, conclusion *string) func(*testSuiteSpec) {
 		return func(s *testSuiteSpec) { s.status, s.conclusion = status, conclusion }
 	}
-	cases := []struct {
+	type unknownCase struct {
 		name    string
 		edit    func(*testSuiteSpec)
 		unknown bool
 		state   State
-	}{
+	}
+	cases := []unknownCase{
 		{"unknown run status", runValues("PAUSED", nil), true, StatePending},
 		{"unknown run conclusion", runValues(statusCompleted, new("PARTIAL")), true, StateFailed},
 		{"empty conclusion of a pending run", runValues("IN_PROGRESS", new("")), true, StatePending},
 		{"unknown suite status", suiteValues("PAUSED", nil), true, StatePending},
 		{"unknown suite conclusion", suiteValues(statusCompleted, new("PARTIAL")), true, StateFailed},
-		{"null conclusion of a queued run", runValues("QUEUED", nil), false, StatePending},
 		{"null conclusion of a queued suite", suiteValues("QUEUED", nil), false, StatePending},
 	}
-	for _, status := range knownStatuses[1:] {
-		cases = append(cases, struct {
-			name    string
-			edit    func(*testSuiteSpec)
-			unknown bool
-			state   State
-		}{"known status " + status, runValues(status, nil), false, StatePending})
+	// The values GitHub lists, written here so that one missing from the
+	// package's lists fails the test.
+	for _, status := range []string{"IN_PROGRESS", "PENDING", "QUEUED", "REQUESTED", "WAITING"} {
+		cases = append(cases, unknownCase{"known status " + status, runValues(status, nil), false, StatePending})
 	}
-	for _, conclusion := range knownConclusions {
-		state := StateFailed
-		if isPassingConclusion(conclusion) {
-			state = StatePassed
-		}
-		cases = append(cases, struct {
-			name    string
-			edit    func(*testSuiteSpec)
-			unknown bool
-			state   State
-		}{"known conclusion " + conclusion, runValues(statusCompleted, new(conclusion)), false, state})
+	for conclusion, state := range map[string]State{
+		"ACTION_REQUIRED": StateFailed, "CANCELLED": StateFailed, "FAILURE": StateFailed,
+		"NEUTRAL": StateFailed, "SKIPPED": StatePassed, "STALE": StateFailed,
+		"STARTUP_FAILURE": StateFailed, "SUCCESS": StatePassed, "TIMED_OUT": StateFailed,
+	} {
+		cases = append(cases, unknownCase{"known conclusion " + conclusion, runValues("COMPLETED", new(conclusion)), false, state})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

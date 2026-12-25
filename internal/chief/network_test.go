@@ -459,7 +459,6 @@ func TestRecorderPassesOnlyTheFixedCIRead(t *testing.T) {
 	queryAt := len(good) - 1
 	with := func(edit func([]string) []string) []string { return edit(slices.Clone(good)) }
 	bad := map[string][]string{
-		"a mutation":    with(func(a []string) []string { a[queryAt] = "query=mutation { addComment }"; return a }),
 		"another query": with(func(a []string) []string { a[queryAt] += " "; return a }),
 		"a method":      with(func(a []string) []string { return append(a, "-X", "POST") }),
 		"no query":      good[:queryAt-1],

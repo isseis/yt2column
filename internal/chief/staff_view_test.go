@@ -449,7 +449,9 @@ func TestStaffViewStatus(t *testing.T) {
 	state := staffScreenState{progress: progress, question: &q, status: read}
 	roomy := staffTestFrame(state, 100, 60)
 	all := strings.Join(roomy.lines, "\n")
-	if !roomy.answerable || strings.Index(all, "CI: 実行中") > strings.Index(all, "first line above") {
+	assertHas(t, all, "CI: 実行中")
+	list, status, above := strings.Index(all, staffBeforeCheckName), strings.Index(all, "CI: 実行中"), strings.Index(all, "first line above")
+	if !roomy.answerable || list < 0 || list > status || status > above {
 		t.Errorf("the status is not between the list and the text above:\n%s", all)
 	}
 	// Zero rows is an unreadable size, so the loop starts at one.
