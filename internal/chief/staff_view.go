@@ -214,10 +214,11 @@ type staffScreenState struct {
 
 // buildStaffFrame builds the lines of the screen for a terminal of size. A
 // size that was not read, or is not positive, draws an 80 by 24 screen that
-// accepts no answer. The question and its input come first, the list next, the
-// status of the PR after it when it fits, and the text above the question takes
-// what is left, its lines nearest the question first; a question that cannot be
-// shown whole accepts no answer.
+// accepts no answer. The question and its input come first, the list next, then
+// the status of the PR, and the text above the question takes what is left, its
+// lines nearest the question first. The status is left out when it does not
+// fit, or when it would leave no line of the text above. A question that cannot
+// be shown whole accepts no answer.
 func buildStaffFrame(s staffScreenState, size terminal.Size, sizeRead bool, now time.Time) staffFrame {
 	readable := sizeRead && size.Columns > 0 && size.Rows > 0
 	if !readable {
@@ -246,10 +247,14 @@ func buildStaffFrame(s staffScreenState, size terminal.Size, sizeRead bool, now 
 	if len(status) > rest-reserved {
 		status = nil
 	}
-	rest -= len(status)
 	var above []string
 	if s.question != nil && q.answerable {
-		above = aboveLines(s.question.above, cols, rest)
+		var shown bool
+		above, shown = aboveLines(s.question.above, cols, rest-len(status))
+		if !shown && len(status) > 0 {
+			status = nil
+			above, _ = aboveLines(s.question.above, cols, rest)
+		}
 	}
 	out := slices.Concat(list, status, above, q.lines)
 	if len(out) > rows {
@@ -489,18 +494,20 @@ func tooSmallQuestion(q *staffQuestion, cols int) questionLines {
 
 // aboveLines builds the block of the text above a question in at most limit
 // lines: a heading, then as many lines as fit, the ones nearest the question,
-// each with the tool's mark, and a line saying how many were left out.
-func aboveLines(a aboveText, cols, limit int) []string {
+// each with the tool's mark, and a line saying how many were left out. shown
+// reports that lines hold some of the text, or the message that there is none
+// to hold.
+func aboveLines(a aboveText, cols, limit int) (lines []string, shown bool) {
 	if limit <= 0 {
-		return nil
+		return nil, false
 	}
 	state, texts := a.displayRows()
 	switch state {
 	case aboveEmpty:
-		return wholeOrCut(staffTextAboveEmpty, cols, limit)
+		return wholeOrCut(staffTextAboveEmpty, cols, limit), true
 	case abovePresent:
 	default:
-		return wholeOrCut(staffTextAboveMissing, cols, limit)
+		return wholeOrCut(staffTextAboveMissing, cols, limit), true
 	}
 	var marked []string
 	for _, t := range texts {
@@ -508,14 +515,14 @@ func aboveLines(a aboveText, cols, limit int) []string {
 	}
 	heading := wrapText(staffTextAboveHeading, cols)
 	if len(heading)+len(marked) <= limit {
-		return append(heading, marked...)
+		return append(heading, marked...), true
 	}
 	keep := limit - len(heading) - 1
 	if keep <= 0 {
-		return []string{cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)), cols)}
+		return []string{cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)), cols)}, false
 	}
 	note := cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)-keep), cols)
-	return slices.Concat(heading, []string{note}, marked[len(marked)-keep:])
+	return slices.Concat(heading, []string{note}, marked[len(marked)-keep:]), true
 }
 
 // wholeOrCut wraps a fixed text, or cuts it to one line when it does not fit

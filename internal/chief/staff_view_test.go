@@ -464,6 +464,10 @@ func TestStaffViewStatus(t *testing.T) {
 		if len(short.lines) > rows {
 			t.Errorf("at %d rows the screen has %d lines", rows, len(short.lines))
 		}
+		// The status never takes the last line of the text above.
+		if strings.Contains(strings.Join(full.lines, "\n"), "line above") && !strings.Contains(strings.Join(short.lines, "\n"), "line above") {
+			t.Errorf("at %d rows the status hides the whole text above", rows)
+		}
 		// The status never pushes the list off the top.
 		if full.answerable && short.lines[0] != full.lines[0] {
 			t.Errorf("at %d rows the screen starts with %q, want %q", rows, short.lines[0], full.lines[0])

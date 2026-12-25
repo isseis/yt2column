@@ -1473,6 +1473,9 @@ func TestUnknownValues(t *testing.T) {
 		{"unknown suite status", suiteValues("PAUSED", nil), true, StatePending},
 		{"unknown suite conclusion", suiteValues(statusCompleted, new("PARTIAL")), true, StateFailed},
 		{"null conclusion of a queued suite", suiteValues("QUEUED", nil), false, StatePending},
+		{"unknown status of a suite with nothing to run", func(s *testSuiteSpec) {
+			s.status, s.conclusion, s.runs, s.hasWorkflowRun = "PAUSED", nil, nil, false
+		}, true, StatePending},
 	}
 	// The values GitHub lists, written here so that one missing from the
 	// package's lists fails the test.

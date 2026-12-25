@@ -924,7 +924,10 @@ func parseCheckRun(node strictjson.Value) (parsedCheckRun, error) {
 func evaluateSuites(head string, suites []parsedCheckSuite) Result {
 	evaluated := selectEvaluatedSuites(suites)
 	res := resultOfSuites(head, evaluated)
-	res.UnknownValue = hasUnknownValue(evaluated)
+	// A suite ignored for having nothing to run may be ignored only because
+	// its status is not a listed one, so its values are checked too.
+	ignored := slices.DeleteFunc(slices.Clone(suites), func(s parsedCheckSuite) bool { return !isIgnoredSuite(s) })
+	res.UnknownValue = hasUnknownValue(slices.Concat(evaluated, ignored))
 	return res
 }
 
@@ -1052,13 +1055,19 @@ func allSuitesAndRunsPassed(evaluated []parsedCheckSuite) bool {
 	return true
 }
 
+// isIgnoredSuite reports a suite that has nothing to evaluate: no check run,
+// no workflow run, and not completed.
+func isIgnoredSuite(suite parsedCheckSuite) bool {
+	return len(suite.runs) == 0 && !suite.hasWorkflowRun && suite.status != statusCompleted
+}
+
 func selectEvaluatedSuites(suites []parsedCheckSuite) []parsedCheckSuite {
 	var unnamed []parsedCheckSuite
 	latestByWorkflow := map[string]parsedCheckSuite{}
 	var workflowOrder []string
 
 	for _, suite := range suites {
-		if len(suite.runs) == 0 && !suite.hasWorkflowRun && suite.status != statusCompleted {
+		if isIgnoredSuite(suite) {
 			continue
 		}
 		if suite.hasWorkflowRun && suite.workflowName != "" {
