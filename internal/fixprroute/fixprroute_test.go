@@ -733,3 +733,16 @@ func TestParsePRViewRejectsUntrustedTextFields(t *testing.T) {
 		}
 	}
 }
+
+// TestPRURLRepository returns the owner and repository of the PR's URL, and
+// nothing for another PR's.
+func TestPRURLRepository(t *testing.T) {
+	t.Parallel()
+	owner, repo, ok := PRURLRepository("https://github.com/octo-org/my.repo_x/pull/41", 41)
+	if !ok || owner != "octo-org" || repo != "my.repo_x" {
+		t.Errorf("got %q %q %v", owner, repo, ok)
+	}
+	if owner, repo, ok := PRURLRepository("https://github.com/octo-org/r/pull/410", 41); ok || owner != "" || repo != "" {
+		t.Errorf("another PR's URL: got %q %q %v", owner, repo, ok)
+	}
+}

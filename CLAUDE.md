@@ -1029,14 +1029,16 @@ its security rules in `docs/dev/security.md` §8.
   `gh`'s output for a pull request's CI checks (`internal/ghci/ghci.go`).
   Scope: a check suite's `app.slug` (only `github-actions` is evaluated); the
   `status` and `conclusion` of a check suite and a check run, compared with
-  `COMPLETED`, `SUCCESS`, and `SKIPPED`; the workflow name, which groups a
+  `COMPLETED`, `SUCCESS`, and `SKIPPED`, and with the tables of the values
+  GitHub lists for `CheckStatusState` and `CheckConclusionState`; the workflow name, which groups a
   workflow's check suites so that only the newest by `createdAt` is
   evaluated; the form of `createdAt` (`parseRFC3339`); the prefix and host of
   a check run's `url`; and, when `gh api graphql` exits with status 1, the
   `type` and `extensions.code` of each GraphQL error on standard output,
   compared with fixed allowlists. This is the only place their content
   selects behavior: callers receive only the resulting `State`,
-  `UnreadableReason`, counts, and failing checks. Reason: these values are
+  `UnreadableReason`, counts, failing checks, and whether a status or
+  conclusion outside the two tables was seen. Reason: these values are
   written by GitHub and `gh`, external values the package cannot express in
   a type, and telling GitHub Actions CI from the external reviewer apps and a
   finished run from one in progress is the purpose of the package. Boundary:
