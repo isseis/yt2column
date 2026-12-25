@@ -165,19 +165,26 @@ func TestRelayPushThenSection(t *testing.T) {
 		t.Errorf("body = %q, want %q", got, want)
 	}
 	f.wantRecords(t, "after the write", false)
+	if !f.recordLeft(t, relayBaselineName(f.prompt.PromptID)) {
+		t.Error("the baseline record was removed")
+	}
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("another prompt's record: %v", err)
 	}
 }
 
 // TestRelaySectionWithoutFix: a run that fixed nothing writes with HEAD and
-// the expected head at the prompt's head.
+// the expected head at the prompt's head, after which the same token takes the
+// result again.
 func TestRelaySectionWithoutFix(t *testing.T) {
 	t.Parallel()
 	f := newRelayFix(t)
 	res, _, err := f.section(t, f.sectionRequest(t, sectionText, f.r.head, false), sectionSteps(t, f.r.head, "", true)...)
 	if err != nil || !res.Written || f.recordsLeft(t) {
 		t.Errorf("RelaySection = %+v, %v; records left %t", res, err, f.recordsLeft(t))
+	}
+	if _, _, err := f.run(t, ghSteps(openPRJSON(f.r))...); err != nil {
+		t.Errorf("RelayTake after the section: %v", err)
 	}
 }
 

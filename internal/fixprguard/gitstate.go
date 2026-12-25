@@ -30,14 +30,11 @@ const (
 	// baseline. It differs from baselineVersion, so neither subcommand family
 	// accepts the other's token; when the fields change, both change.
 	mergeGateBaselineVersion = "mg4"
-	// relayBaselineVersion prefixes the baseline a relay review's take token
-	// holds. It differs from the other two, so no subcommand family accepts
-	// another's baseline; when the fields change, all three change.
+	// relayBaselineVersion prefixes the baseline a relay review's baseline
+	// record holds. It differs from the other two, so no subcommand family
+	// accepts another's baseline; when the fields change, all three change,
+	// and relayTokenVersion with them, as its comment says.
 	relayBaselineVersion = "rb4"
-	// relayBaselineVersionPrefix starts every relay baseline version, so a
-	// take token made by a tool of another baseline version is stale, not
-	// malformed.
-	relayBaselineVersionPrefix = "rb"
 	// baselineFields is the number of "."-separated fields after the version.
 	baselineFields = 9
 	// noRemoteBranch stands for a push target branch that does not exist yet.
@@ -84,13 +81,15 @@ func GitStateParts() []string {
 // settings, and of the info files. Last come two digests of the target
 // files: one over the state of every target file, and one of the begin
 // record file, which lists each target file's path and entry digest; neither
-// names a file. The session keeps it as a token and passes it back; it is
-// parsed strictly, never repaired. The zero value is not usable.
+// names a file. The session keeps begin's and review-begin's as a token and
+// passes it back; a relay review's stays in the prompt's baseline record,
+// checked against the take token (openRelayBaseline). It is parsed strictly,
+// never repaired. The zero value is not usable.
 //
 // A baseline is of one kind (baselineKind), which its token's version prefix
-// carries: begin's, for a /fixpr round, or review-begin's, for /runpr's merge
-// gate. Each subcommand that takes a baseline accepts one kind only and
-// refuses the other as invalid input.
+// carries: begin's, for a /fixpr round, review-begin's, for /runpr's merge
+// gate, or a relay review's. Each subcommand that takes a baseline accepts one
+// kind only and refuses the others as invalid input.
 type Baseline struct {
 	tokenKind     baselineKind
 	head          string
@@ -116,8 +115,8 @@ const (
 	// baselineMergeGate is review-begin's: review-check and review-push take
 	// it.
 	baselineMergeGate
-	// baselineRelay is the one a relay review's take token holds: only the
-	// relay subcommands take it, through RelayToken.
+	// baselineRelay is the one a relay review's baseline record holds: only
+	// the relay subcommands take it, through relayBaselineRecord.
 	baselineRelay
 )
 

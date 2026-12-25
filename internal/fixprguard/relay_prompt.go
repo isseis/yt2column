@@ -22,7 +22,8 @@ const (
 	// per-worktree git directory.
 	relayRecordPrefix = "fixprguard-relay-"
 	// relayBeginSuffix and relayStopSuffix end a prompt's record file names,
-	// and relayTakeSuffix the name of its take record (relayTakeRecord).
+	// and relayTakeSuffix the name of its take record (relayTakeRecord). The
+	// baseline record's is relayBaselineSuffix.
 	relayBeginSuffix = "-begin"
 	relayStopSuffix  = "-stop"
 	relayTakeSuffix  = "-take"
@@ -116,10 +117,14 @@ type relayPromptInputs struct {
 // against origin/main and HEAD, the answers against the inputs, the model
 // values, and the other prompts' open records (*OpenPromptsError). Only then
 // is build/ opened (created when missing) and the prompt file written under a
-// new name, without following or replacing anything; after it the baseline,
-// the state outside it, and this prompt's begin record are taken. The prompt
-// file is under build/, which git ignores and the target files leave out, so
-// it never changes the baseline.
+// new name, without following or replacing anything; after it the baseline
+// and the state outside it are taken, and this prompt's baseline record and
+// then its begin record are written. The begin record comes last because it
+// marks the prompt as open: a run killed between the two leaves no open prompt
+// that cannot be taken. A stop on the way removes what this run wrote, never
+// what was already at the baseline record's name. The prompt file is under
+// build/, which git ignores and the target files leave out, so it never
+// changes the baseline.
 func (w *Worktree) RelayPrompt(ctx context.Context, gh *GitHub, req RelayPromptRequest) (RelayPromptResult, error) {
 	files, err := readRelayPromptFiles(req)
 	if err != nil {
@@ -154,8 +159,8 @@ func (w *Worktree) RelayPrompt(ctx context.Context, gh *GitHub, req RelayPromptR
 }
 
 // writeRelayPrompt writes the prompt file under a new prompt ID, then takes
-// the baseline and the state outside it, writes the begin record, and builds
-// the token.
+// the baseline and the state outside it, writes the baseline record, whose
+// digest gives the token, and writes the begin record.
 func (w *Worktree) writeRelayPrompt(ctx context.Context, pr relayPR, values relayValues, material string) (RelayPromptResult, error) {
 	root, err := openBuildDir(w.dir, true)
 	if err != nil {
@@ -173,13 +178,18 @@ func (w *Worktree) writeRelayPrompt(ctx context.Context, pr relayPR, values rela
 	if err := writeBuildFile(root, promptName, content, w.rand); err != nil {
 		return RelayPromptResult{}, err
 	}
-	// A stop after the write takes the prompt file back, so build/ holds no
-	// prompt without a token and a begin record. The name was created new,
-	// so it is this run's file.
-	written := false
+	// A stop after a write takes the file back, so no prompt is left without
+	// a token and a begin record. The prompt file's name was created new, and
+	// the baseline record counts only once this run's write put it there, so
+	// both are this run's files.
+	written, baselineWritten := false, false
 	defer func() {
-		if !written {
-			_ = root.Remove(promptName)
+		if written {
+			return
+		}
+		_ = root.Remove(promptName)
+		if baselineWritten {
+			w.removeRelayBaseline(id)
 		}
 	}()
 	base, err := w.baselineOf(ctx, baselineRelay)
@@ -197,6 +207,11 @@ func (w *Worktree) writeRelayPrompt(ctx context.Context, pr relayPR, values rela
 	if err != nil {
 		return RelayPromptResult{}, err
 	}
+	token, err := w.writeRelayBaseline(newRelayBaselineRecord(id, recordDigest(content), extra, base))
+	if err != nil {
+		return RelayPromptResult{}, err
+	}
+	baselineWritten = true
 	if err := w.WriteBeginRecord(ctx, base, relayRecords(id)); err != nil {
 		return RelayPromptResult{}, err
 	}
@@ -206,7 +221,7 @@ func (w *Worktree) writeRelayPrompt(ctx context.Context, pr relayPR, values rela
 		PromptID:           id,
 		PromptFile:         relayBuildDir + "/" + promptName,
 		ResultFile:         resultFile,
-		Token:              newRelayToken(id, recordDigest(content), extra, base),
+		Token:              token,
 		Head:               base.head,
 		PerspectiveChanged: values.perspectiveChanged(),
 	}, nil

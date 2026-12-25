@@ -50,8 +50,10 @@ type RelayRecordResult struct {
 }
 
 // RelayRecord makes a relay review's record commit, an empty commit right
-// after the fix commit whose body is the record line. Contract: the git
-// state matches the token's baseline with HEAD the fix commit (a commit
+// after the fix commit whose body is the record line. Contract: the baseline
+// record the token names is opened first (openRelayBaseline), before any git,
+// and every later error carries its baseline (*RelayBaselineError); the git
+// state matches that baseline with HEAD the fix commit (a commit
 // whose only parent is the prompt's head) and the push target at the
 // prompt's head (relayGitStateStop sorts a difference); the work tree and the
 // index hold no change (ErrDirtyWorkTree); the handoff files read back
@@ -73,15 +75,22 @@ func (w *Worktree) RelayRecord(ctx context.Context, req RelayRecordRequest) (Rel
 	if err := checkRelayFixes(req.Fixed); err != nil {
 		return RelayRecordResult{}, err
 	}
-	base := req.Token.Baseline()
-	state, err := w.compareRelayState(ctx, req.Token, headRule{kind: headRelayFixed, remote: base.head}, checkWithRemote)
+	return withRelayBaseline(w, req.Token, func(record relayBaselineRecord) (RelayRecordResult, error) {
+		return w.relayRecordWith(ctx, req, record)
+	})
+}
+
+// relayRecordWith is RelayRecord after the baseline record is checked.
+func (w *Worktree) relayRecordWith(ctx context.Context, req RelayRecordRequest, record relayBaselineRecord) (RelayRecordResult, error) {
+	base := record.baseline()
+	state, err := w.compareRelayState(ctx, record, headRule{kind: headRelayFixed, remote: base.head}, checkWithRemote)
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
 	if err := w.CheckClean(ctx); err != nil {
 		return RelayRecordResult{}, err
 	}
-	checked, err := w.readRelayChecked(ctx, req.PR, req.Token, req.ResultDigest)
+	checked, err := w.readRelayChecked(ctx, req.PR, record, req.ResultDigest)
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
@@ -92,21 +101,21 @@ func (w *Worktree) RelayRecord(ctx context.Context, req RelayRecordRequest) (Rel
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
-	fixed, err := checkFixMessage(fixMessage, req.PR, req.Token.PromptID(), checked.result.findings)
+	fixed, err := checkFixMessage(fixMessage, req.PR, record.prompt(), checked.result.findings)
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
 	if !slices.Equal(sortedInts(req.Fixed), fixed) {
 		return RelayRecordResult{}, fmt.Errorf("%w: the fixed findings are not the fix commit's", ErrInvalidInput)
 	}
-	message, err := relayRecordMessage(req.Token.PromptID(), relayRecordLine(checked, req.Counts, req.Fixed))
+	message, err := relayRecordMessage(record.prompt(), relayRecordLine(checked, req.Counts, req.Fixed))
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
 	if _, err := w.gitWithin(ctx, w.commitLimit, "commit", gitCommit, "-q", "--allow-empty", "--cleanup=verbatim", "-m", message); err != nil {
 		return RelayRecordResult{}, err
 	}
-	commit, err := w.checkRecordCommit(ctx, req.Token, state.head, fixTree, message)
+	commit, err := w.checkRecordCommit(ctx, record, state.head, fixTree, message)
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
@@ -138,8 +147,8 @@ func checkRelayCounts(c RelayCounts) error {
 // only parent is the fix commit, its tree is the fix commit's, and its stored
 // message is message. Any difference is a GitStateError, never sorted into
 // head-drift or wrong-branch.
-func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix, fixTree, message string) (string, error) {
-	guard := w.relayGuard(token)
+func (w *Worktree) checkRecordCommit(ctx context.Context, record relayBaselineRecord, fix, fixTree, message string) (string, error) {
+	guard := w.relayGuard(record)
 	if err := guard.checkUnsorted(ctx, w); err != nil {
 		return "", err
 	}
@@ -201,7 +210,7 @@ var relayRecordCounts = regexp.MustCompile(`; necessary ([0-9]{1,9}), optional (
 // handoff files checked again, the fixed findings of the fix commit, and the
 // counts the line itself declares, which must again fit the well-formed
 // findings (countsFit). Anything else is a GitStateError on head.
-func checkRecordMessage(message string, token RelayToken, checked relayChecked, fixed []int) error {
+func checkRecordMessage(message string, prompt RelayPromptID, checked relayChecked, fixed []int) error {
 	m := relayRecordCounts.FindStringSubmatch(message)
 	if m == nil {
 		return &GitStateError{Parts: []string{PartHead}}
@@ -215,7 +224,7 @@ func checkRecordMessage(message string, token RelayToken, checked relayChecked, 
 		n[i] = v
 	}
 	counts := RelayCounts{Necessary: n[0], Optional: n[1], Rejected: n[2], Unverified: n[3]}
-	want, err := relayRecordMessage(token.PromptID(), relayRecordLine(checked, counts, fixed))
+	want, err := relayRecordMessage(prompt, relayRecordLine(checked, counts, fixed))
 	if err != nil || message != want || !countsFit(counts, len(checked.result.findings)) {
 		return &GitStateError{Parts: []string{PartHead}}
 	}
