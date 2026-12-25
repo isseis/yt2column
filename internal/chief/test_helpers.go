@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/ghci"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
 
@@ -635,8 +637,47 @@ func (rr recordingRunner) Run(ctx context.Context, name string, args ...string) 
 	return rep.out, rep.err
 }
 
+// runnerFunc is a cmdrunner.Runner of one function.
+type runnerFunc func(name string, args []string) ([]byte, error)
+
+func (f runnerFunc) Run(_ context.Context, name string, args ...string) ([]byte, error) {
+	return f(name, args)
+}
+
+// ciReadArgs returns the arguments ghci.ReadPR gives gh for the PR number of
+// owner/repo, taken from the call itself, or nil when ghci refuses them.
+func ciReadArgs(owner, repo string, number int) []string {
+	var args []string
+	req := ghci.Request{Owner: owner, Repo: repo, PRNumber: number}
+	_, err := ghci.ReadPR(context.Background(), runnerFunc(func(_ string, a []string) ([]byte, error) {
+		args = a
+		return nil, errNoReply
+	}), req)
+	if err != nil {
+		return nil
+	}
+	return args
+}
+
+// isCIRead reports whether args are exactly the call ghci.ReadPR makes for the
+// owner, repository, and number they name, and nothing else.
+func isCIRead(args []string) bool {
+	values := map[string]string{}
+	for _, a := range args {
+		if k, v, ok := strings.Cut(a, "="); ok && (k == "owner" || k == "name" || k == "number") {
+			values[k] = v
+		}
+	}
+	number, err := strconv.Atoi(values["number"])
+	if err != nil {
+		return false
+	}
+	want := ciReadArgs(values["owner"], values["name"], number)
+	return want != nil && slices.Equal(args, want)
+}
+
 func isReadOnly(c recordedCall) bool {
-	if c.name == ghProgram && (isIssueRead(c.args) || isThreadsRead(c.args)) {
+	if c.name == ghProgram && (isIssueRead(c.args) || isThreadsRead(c.args) || isCIRead(c.args)) {
 		return true
 	}
 	if c.name == gitProgram && isFixprrouteRead(c.args) {

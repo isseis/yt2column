@@ -138,6 +138,51 @@ var staffNoticeTexts = map[staffNotice]string{
 // staffNoticeText returns the words of n, nothing for no notice.
 func staffNoticeText(n staffNotice) string { return staffNoticeTexts[n] }
 
+// staffCIState is the CI state of the PR as the screen shows it. The zero
+// value is staffCIUnknown, a state that was not read.
+type staffCIState int
+
+const (
+	staffCIUnknown staffCIState = iota
+	staffCIPassed
+	staffCIFailed
+	staffCIRunning
+	staffCINoChecks
+	staffCIStateCount // the number of states, not a state
+)
+
+var staffCIStateTexts = map[staffCIState]string{
+	staffCIUnknown:  staffTextUnknown,
+	staffCIPassed:   "成功",
+	staffCIFailed:   "失敗",
+	staffCIRunning:  "実行中",
+	staffCINoChecks: "チェックなし",
+}
+
+// staffCIStateText returns the words of s; a state outside the list reads as
+// unknown.
+func staffCIStateText(s staffCIState) string {
+	if t, ok := staffCIStateTexts[s]; ok {
+		return t
+	}
+	return staffTextUnknown
+}
+
+var staffPRStateTexts = map[PRState]string{
+	PRStateOpen:   "開いている",
+	PRStateMerged: "マージ済み",
+	PRStateClosed: "閉じられた",
+}
+
+// staffPRStateText returns the words of s; PRStateUnknown, and a value
+// outside the list, read as unknown.
+func staffPRStateText(s PRState) string {
+	if t, ok := staffPRStateTexts[s]; ok {
+		return t
+	}
+	return staffTextUnknown
+}
+
 // stopText is what happened and what the human does next.
 type stopText struct {
 	reason, remedy string
@@ -299,6 +344,10 @@ const (
 	staffTextSending        = "答えを送っています"
 	staffTextTooSmall       = "画面が小さく、問いと選択肢を全部示せないので、答えを受け付けていません。pane を広げるか、pane %s で答えてください"
 	staffTextSizeUnreadable = "画面の大きさを読めないので、答えを受け付けていません。pane %s で答えてください"
+	staffTextUnknown        = "不明"
+	staffTextStatusPR       = "PR の状態: "
+	staffTextStatusThreads  = "未解決のスレッド: "
+	staffTextStatusCI       = "CI: "
 	staffTextMarkAbove      = "│ "
 	staffTextMarkQuestion   = "┃ "
 	staffTextEllipsis       = "…"
