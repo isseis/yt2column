@@ -322,6 +322,7 @@ const (
 	staffCondNoActive
 	staffCondNoUnfinished
 	staffCondNoChiefSend
+	staffCondCount // the number of conditions, not a condition
 )
 
 // StaffStartFailure is one start check that did not hold: its number in the

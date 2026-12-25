@@ -6,7 +6,7 @@
 |---|---|
 | Status | `approved` |
 | Created | 2026-12-23 |
-| Review date | 2026-12-23 |
+| Review date | 2026-12-25 |
 | Reviewer | isseis |
 | Comments | - |
 
@@ -144,6 +144,13 @@ flowchart LR
     -   採らなかった案: 設計のままにして、既知の制限とする案。防ぐ手間が小さい。
     -   ADR: なし。タスクの中で閉じるためである。
 -   **対応する Linux（3.3 節）:** amd64 と arm64 に限る。理由は [01_requirements.md](01_requirements.md) の「実装の際に決めたこと（2026-12-23）」に書いた。
+    -   ADR: なし。タスクの中で閉じるためである。
+
+**実装の際に決めたこと（2026-12-24）:**
+
+-   **入れ替わった問いの入力（3.9 節）:** 前の問いと入れ替えて示した問いは、書いてから 1 秒の間に打たれた入力を捨てる。
+    -   理由: 問いの前の入力を捨てるだけでは、書いてから約 0.1 秒で受け付けが始まる。人が前の問いに向けて打った番号と Enter が、新しい問いの答えになりうる。
+    -   採らなかった案: 今のままにして、残る危険とする案。防ぐ手間が小さく、失うのは入れ替わりの直後の 1 秒の入力だけである。
     -   ADR: なし。タスクの中で閉じるためである。
 
 ### 1.4. 引き継ぎの項目の扱い
@@ -632,8 +639,9 @@ type staffQuestion struct {
 type staffFrontend interface {
 	// progress replaces the whole of the current progress.
 	progress(p staffProgressState)
-	// ask replaces the question shown. For a question with the same number, it
-	// keeps the input typed so far.
+	// ask replaces the question shown. It keeps the input typed so far only
+	// when the number, the pane, the question, and the notice are unchanged. A
+	// question shown again after an answer has a new number.
 	ask(q staffQuestion)
 	// withdraw removes the question and discards the input typed so far.
 	withdraw()
@@ -647,6 +655,7 @@ type staffFrontend interface {
 // staffEnding is how the run ended and what was done with the record.
 type staffEnding struct {
 	exit      StaffExit
+	prState   PRState         // the PR's state when the run ended because of it
 	stop      StaffStopReason // the reason when stopped
 	refusal   *staffRefusal   // the reason when refused (section 4.2)
 	remedy    staffRemedy     // the kind of remedy that the stop reason alone does not decide
@@ -681,7 +690,7 @@ type staffAnswer struct {
 **描き方:**
 
 -   **描き直すとき:** 進み具合、問い、状況、入力、大きさが変わったときと、1 秒ごとに描き直す。1 回の描き直しは 1 回の書き込みにまとめる。1 秒は、経過時間を秒で示すためであり、AC-42 の 5 秒より短い。
--   **幅:** 文字の幅は `unitWidth`（`internal/chief/textwidth.go:19`）で数える。足りないときは、内容、送り先とモデル、経過時間、回数、手順の名前の順に省く。状態の記号と文字は最後まで残す（AC-44）。
+-   **幅:** 列をそろえる空白は `unitWidth`（`internal/chief/textwidth.go:19`）で数える。折り返し、切り方、省くかどうかの判定は、ASCII 以外の文字をすべて 2 桁と数える。曖昧な幅の文字（`…`・`│` など）を 2 桁で描く端末でも行が折り返さず、問いの全体が表示されないまま答えを受け付けることがないようにするためである（AC-30）。足りないときは、内容、送り先とモデル、経過時間、回数、手順の名前の順に省く。状態の記号と文字は最後まで残す（AC-44）。
 -   **高さ:** 問いと入力欄を先に置き、残りに進み具合の一覧、その残りに問いの上の文を置く。上の文は、問いに近い行を残し、省いた行数を示す。
 -   **問いを示しきれないとき:** 問いの文とすべての選択肢（番号、ラベル、説明）と入力欄を折り返して置けなければ、答えを受け付けず、広げるかワーカーの pane で答えるよう示す（AC-30）。
 -   **読めない大きさ:** 大きさを読めないか 0 なら、80 桁 24 行として描き、答えは受け付けない。
@@ -697,6 +706,7 @@ type staffAnswer struct {
 -   数字と、1 文字消すキーと Enter だけを扱う。矢印キーなど、制御文字で始まる並びは丸ごと捨てる。並びの中の数字を、打った番号と読まないためである。
 -   Enter は、今の入力に対する選択肢の名前を画面に書いた後に届いたものだけを受け付ける。書く前に届いていた Enter は捨てる。番号と改行をまとめて貼り付けても、名前を見る前に答えが決まることはない（AC-25a）。
 -   問いを画面に書く前に届いた入力は捨てる（AC-27）。
+-   前の問いと入れ替えて示した問いは、書いてから 1 秒の間に打たれた入力を捨てる（AC-27）。前の問いに向けて打ったキーは、人が新しい問いを見るまで区別できないためである。
 
 **状況の読み取り:** 進行の部品は、依頼を送ってから終わりを確かめるまで（問いで止まっている間も含む）、`staff_monitor.go` を動かす。PR の番号と URL は動かすときに渡す。`staff_monitor.go` は 30 秒ごとに次の 3 つを並行して読む。1 つの読み取りの上限は 30 秒とする（未解決のスレッドの読み取りの今の上限は 60 秒なので、表示のときは短くする）。更新の間隔は長くても 1 分ほどになる。前の読み取りが終わるまで、同じ項目の次の読み取りは始めない。読めなかった項目は、前の値を残さずに「不明」とする。
 
@@ -793,7 +803,7 @@ CI の表示は `ghci` の結果から次のように決める。`passed` は成
 
 ### 3.13. 方針の例外
 
-要件定義書の 5 節が定めた例外のほかに、設計で足すか広げる例外が 2 つある。
+要件定義書の 5 節が定めた例外のほかに、設計で足すか広げる例外が 3 つある。
 
 -   **0149 の「staff の書き手はキーを送れない」という守り:**
     -   元の方針: `StaffPaneWriter` はキーを送る関数を持たず、問いに答えられないことを型で表す（`internal/chief/staff_send.go:11-20`、[0149 設計書](../0149_staff_workflow/02_architecture.md)）。
@@ -803,6 +813,10 @@ CI の表示は `ghci` の結果から次のように決める。`passed` は成
     -   元の方針: `status` と `conclusion` は `COMPLETED`・`SUCCESS`・`SKIPPED` とだけ比べ、呼び出し元は状態、読めない理由、数、失敗したチェックだけを受け取る。
     -   広げる範囲: GitHub が定めた値の表との一致を見ることと、知らない値があったことを示す項目を呼び出し元が受け取ることを足す。
     -   広げる理由: 要件 4.2 節の CI の値の境界を満たすためである（1.3 節）。値を GitHub が書くので、型で受け取れないことは今と同じである。
+-   **`CLAUDE.md` の「Declare, don't infer」にある表示の幅の例外:**
+    -   元の方針: 幅の数え方は、状況の表の配置にだけ使う。
+    -   広げる範囲: `chief staff` の画面の折り返し、切り方、問いを示しきれるかの判定を足す。この判定は、答えを受け付けるかを左右する。
+    -   広げる理由: 画面に示していない選択肢を人が選ばないようにするためである（AC-30）。
 
 `CLAUDE.md` の「Declare, don't infer」については、`internal/terminal` と答えの入力は例外に当たらない。人が打つ 1 桁の番号は、決めた形に全体で一致したときだけ受け付ける入力の確かめであり、文の中身から動作を推し量るものではない。
 
@@ -928,7 +942,7 @@ flowchart LR
 | 偽の `herdr` を `PATH` に置く | なし | 受け入れる |
 | ワーカーの文が staff の問いを装う | 無害化、すべての行の印、照合値に使わないこと | 人が文の内容を信じること |
 | 上の文が案内する番号の取り違え | 入力欄の注意、Enter の前の名前 | 名前を見ずに Enter を押すこと |
-| 古い問いへの答えが新しい問いに届く | 照合値、直前の読み直し、問いの前の入力を捨てること | 読み直しからキーが届くまでのわずかな間（chief の中継と同じ） |
+| 古い問いへの答えが新しい問いに届く | 照合値、直前の読み直し、問いの前の入力を捨てること、入れ替わった問いの直後の 1 秒の入力を捨てること | 読み直しからキーが届くまでのわずかな間（chief の中継と同じ） |
 | 記録のファイルの書き換え | 今の読み方の確かめ | 同じ利用者のプロセスは書き換えられる |
 | 後から経緯をたどれない | 依頼、待ち、実行の終わりの記録 | 中継した答えと、作業が残ったまま止まった理由は記録に残らない。理由は画面に出るだけで、端末が切れていれば失われる |
 
@@ -1162,3 +1176,6 @@ staff の pane の記録と照合する今の処理はなくなる。確認の�
 
 - 2026-12-23 承認（isseis、#1468）
 - 2026-12-23 セッション中の再承認：pane を閉じたときの後始末は、終わることを約束しないことにし、中継した答えの形を確かめる時期を PR-6 の最初に移し、端末の設定で `IEXTEN` も外し、対応する Linux を amd64 と arm64 に限った（isseis、#1482）
+- 2026-12-24 セッション中の再承認：前の問いと入れ替えて示した問いは、書いてから 1 秒の入力を捨てることにした（isseis、#1490）
+- 2026-12-25 draft への戻し：staff の画面の折り返しと切り方は、ASCII 以外の文字を 2 桁と数える（#1490）
+- 2026-12-25 承認（isseis、#1490）

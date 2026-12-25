@@ -299,6 +299,15 @@ type stepOutcome struct {
 	outcome AssignmentOutcome
 }
 
+// stepDisplay is the name and content shown on a step's line of the list. The
+// texts are the constants of staff_text.go. Only runprWorkflow makes one
+// (guardedTypes).
+type stepDisplay struct {
+	step    WorkflowStep
+	name    string
+	content string
+}
+
 // StaffWorkflow declares the steps of one workflow and the transition for
 // each pair of a step and an outcome, the start included as WorkflowStepNone.
 // A pair the declaration does not list stops the workflow as unreadable.
@@ -307,6 +316,8 @@ type StaffWorkflow struct {
 	kind  WorkflowKind
 	steps map[WorkflowStep]StepSpec
 	table map[stepOutcome]Transition
+	// display lists every step once, in the order the list shows them.
+	display []stepDisplay
 }
 
 // fixprCap is how many /fixpr assignments one run of the runpr workflow
@@ -364,6 +375,11 @@ func runprWorkflow() StaffWorkflow {
 			{WorkflowStepRunprMergeGate, AssignmentOutcomeThreads}:          toCappedFixpr,
 			{WorkflowStepRunprMergeGate, AssignmentOutcomeNoThreads}:        noMerge,
 			{WorkflowStepRunprMergeGate, AssignmentOutcomeNoThreadsUnasked}: noMerge,
+		},
+		display: []stepDisplay{
+			{step: WorkflowStepFixpr, name: staffStepFixprName, content: staffStepFixprContent},
+			{step: WorkflowStepRunpr, name: staffStepRunprName, content: staffStepRunprContent},
+			{step: WorkflowStepRunprMergeGate, name: staffStepRunprGateName, content: staffStepRunprGateContent},
 		},
 	}
 }

@@ -839,12 +839,17 @@ its security rules in `docs/dev/security.md` §8.
   other spacing in the place of `{version}`; and a cell without
   `{version}` is still compared as a whole.
   Exception: the chief tool's status table (`internal/chief/table.go` and
-  `internal/chief/textwidth.go`) chooses behavior by inspecting the content
-  of the values the table shows. Scope: it counts each character's display
-  width (`textwidth.go`, by a table of East Asian Width generated from one
-  fixed Unicode version) and decides where the content column and the name
-  column break and are cut (`table.go`); this is the only place those
-  values' content selects behavior. Whether a newline or a tab shows as a
+  `internal/chief/textwidth.go`) and `chief staff`'s screen
+  (`internal/chief/staff_view.go`) choose behavior by inspecting the content
+  of the values the table and the screen show. Scope: it counts each
+  character's display width (`textwidth.go`, by a table of East Asian Width
+  generated from one fixed Unicode version), decides where the content column
+  and the name column of the table break and are cut (`table.go`), and
+  decides how the screen's texts are wrapped and cut and which parts of a row
+  it leaves out (`staff_view.go`, where wrapping, cutting, and the fit
+  check count every non-ASCII character as two columns, by `screenWidth`,
+  and only the column padding uses the table); these are the only places those values'
+  content selects behavior. Whether a newline or a tab shows as a
   space is chosen by the kind `sanitizeUnits` declares on each unit
   (`displayUnit.kind`), and whether a question pane shows its tab's label or
   its pane ID by the value the tab list reader declares
@@ -855,7 +860,10 @@ its security rules in `docs/dev/security.md` §8.
   cannot express in a type, and lining up columns on a monospace terminal
   needs each character's width, which only its content gives. Boundary: the
   result is used for the table's layout only, never to decide what is sent,
-  a row's state or urgency, or the values of `rows`; a value is changed only
+  a row's state or urgency, or the values of `rows`, with one case on
+  `chief staff`'s screen: it counts the widths of the question and option
+  texts to wrap them, and a question that does not fit the terminal takes no
+  answer, so the human never chooses an option that was not shown; a value is changed only
   by the cap on its length, by dropping the spaces at a break, before a cut,
   and at the end of a line, and by the ellipsis put where it is cut; and the
   split into display
@@ -1556,6 +1564,16 @@ Only the conventions a linter does not check are worth stating:
   identifiers stay English. It is not an item of the guard-test literal
   exception: the words are the text the tool shows, not text that has to
   equal a document's.
+- The same exception covers the fixed texts of `chief staff`,
+  `internal/chief/staff_text.go`: the step names and contents, row states,
+  stop reasons and remedies, start conditions, refusal reasons, the words of
+  the question, and the last output, which the tool shows to the human in
+  Japanese. Reason: the same as the status table exception, the words are the
+  text the tool shows. Scope: that file, and the same words in the tests of
+  the staff files. Boundary: no other non-test staff file of `internal/chief`
+  holds a literal outside ASCII (`TestJapaneseLiteralsLiveInStaffText`); a
+  staff file asks this one for a text by a declared kind; comments and
+  identifiers stay English.
 - The same exception covers the heading of the relay review's section in a
   PR description: the one literal `## 受け渡しのレビュー`
   (`RelaySectionHeading` in `internal/fixprguard/relay_section.go`); tests
