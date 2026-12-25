@@ -199,7 +199,7 @@ OK: expected readings
 | 初めの選択の位置と、選んだ選択肢 | 初めの位置は `1. Apple`（中継の前に読んだ画面の `❯`）、選んだのはカーソルのない `2. Banana` |
 | 中継の前に画面を読んだ時点の、選択肢の描かれ方（薄い色か普通の色か） | 薄い色（すべての選択肢が `ESC[38;5;8m`） |
 | chief が示した結果 | `sent`。入力は `2. Banana`、`detail` は `the key of the option was pressed and the agent left the question; an answer given in the pane at the same moment would look the same` |
-| transcript の答え | `"Which fruit do you prefer?"="Banana"`、`annotations` は空。中継の後の pane の画面も `→ Banana` を示した。サンプル `transcript/claude-answer-relayed.jsonl` は、取り込み前に 2.1.357 で採ったものを使い続ける |
+| transcript の答え | `"Which fruit do you prefer?"="Banana"`、`annotations` は空。中継の後の pane の画面も `→ Banana` を示した。この答えの行（2.1.358）の `toolUseResult` のメンバーは `answers`・`annotations`・`questions` の 3 つで、サンプルと同じである。問いの呼び出しと答えの 2 行をサンプルと置き換えた一時コピーでも `TestAnswerIsHumanInput` が通り、chief は人の入力を含まない行と読んだ。そのため、サンプル `transcript/claude-answer-relayed.jsonl` は、取り込み前に 2.1.357 で採ったものを使い続ける |
 
 ## 8. 完了基準 (Success Criteria)
 
