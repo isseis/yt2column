@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-24 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-26 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -243,3 +243,7 @@ F-005 で切り替えないと決めた場合に限って行う。
 - **字数の区分・字幕の字数・超過の警告:** `docs/translation_glossary.md` の定義による。
 - **ゼロデータ保持（ZDR）:** 送った内容と応答を、Anthropic が原則として保存しない契約。
 - **基準・候補・評価記録・合格件数:** §3.1 の定義による。
+
+## 変更履歴
+
+- 2026-12-26 承認（isseis、#1492）
