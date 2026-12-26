@@ -149,8 +149,11 @@ def shown(value, unknown="不明"):
     return unknown if value is None else "{:,}".format(value)
 
 
-def speed_rows(samples):
-    """samples: (label, output tokens or None for a truncated call, seconds)."""
+def speed_rows(samples, unmeasured=()):
+    """samples: (label, output tokens or None for a truncated call, seconds).
+
+    unmeasured: successful calls whose output tokens the log does not give.
+    """
     truncated = [s for s in samples if s[1] is None]
     measured = [s for s in samples if s[1] is not None]
     if not measured:
@@ -158,12 +161,16 @@ def speed_rows(samples):
     largest = max(measured, key=lambda s: s[1])
     slowest = min(measured, key=lambda s: s[1] / s[2])
     speed = slowest[1] / slowest[2]
-    return [
+    undecided = "判定できない" if unmeasured else "満たす"
+    rows = [
         ["最大の出力（トークン）", "40,000 以上" if truncated else shown(largest[1]), (truncated or [largest])[0][0]],
         ["最も遅い速さ（トークン/秒）", "%.1f" % speed, slowest[0]],
-        ["条件 (a)（最大の出力が 20,000 以下）", "満たさない" if truncated or largest[1] > MAX_OUTPUT else "満たす", ""],
-        ["条件 (b)（最も遅い速さが約 88.9 以上）", "満たす" if speed >= MIN_SPEED else "満たさない", ""],
+        ["条件 (a)（最大の出力が 20,000 以下）", "満たさない" if truncated or largest[1] > MAX_OUTPUT else undecided, ""],
+        ["条件 (b)（最も遅い速さが約 88.9 以上）", undecided if speed >= MIN_SPEED else "満たさない", ""],
     ]
+    if unmeasured:
+        rows.append(["出力のトークン数が不明の呼び出し", len(unmeasured), "、".join(unmeasured)])
+    return rows
 
 
 def legacy_samples(directory):
@@ -202,7 +209,7 @@ def tables(args):
     calls = evallog.read_calls(args.root / "log")
     articles, missing = collect(args.root, calls)
 
-    runs, stage_rows, article_rows, check_rows, samples = [], [], [], [], []
+    runs, stage_rows, article_rows, check_rows, samples, unmeasured = [], [], [], [], [], []
     averages = []
     for article, stages in articles.items():
         video = article.rsplit("-", 1)[0]
@@ -213,8 +220,9 @@ def tables(args):
             stage_rows.append([article, STAGE_NAMES[name], shown(stage.input), shown(stage.output),
                                "%.1f" % stage.call.seconds, shown(stage.cost)])
             if stage.output is None:
-                raise Stop("the output tokens of %s are unknown" % label)
-            samples.append((label, stage.output, stage.call.seconds))
+                unmeasured.append(label)
+            else:
+                samples.append((label, stage.output, stage.call.seconds))
         if article in missing:
             article_rows.append([article, "得られなかった", "", "", "", "", ""])
             continue
@@ -242,7 +250,7 @@ def tables(args):
         if call.attempt == "writeout":
             continue
         cost, how = (decided[call.name], "decided") if call.name in decided else run_stage.call_cost(call, calls)
-        word = {"decided": "人が決めた額", "estimated": "見積もり"}.get(how)
+        word = {"decided": "人が決めた額", "estimated": "見積もり", "rejected key": "401（0 USD と数える）"}.get(how)
         if word:
             unknown.append([call.name, word, cost])
         if call.exit_code == 0 or run_stage.config_error(call):
@@ -282,7 +290,7 @@ def tables(args):
         table(["呼び出し", "記事", "工程", "種類", "推定コスト（USD）", "額の出どころ"], failed),
         table(["区分 1 の平均", "値"], [["記事の件数", len(averages)], ["記事 1 件の推定コスト（USD）", mean_cost],
                                         ["記事 1 件の時間（秒）", mean_seconds]]),
-        table(["項目", "値", "呼び出し"], speed_rows(samples)
+        table(["項目", "値", "呼び出し"], speed_rows(samples, unmeasured)
               + ([["期限切れの呼び出し（条件 (b) の判定に含めない）", len(expired), "、".join(expired)]] if expired else [])),
         table(["費用が不明の呼び出し", "額の出どころ", "合計に含めた額（USD）"], unknown),
         table(["項目", "値"], [["推定コストの合計（USD）", total], ["費用が不明の呼び出しの数", len(unknown)],
