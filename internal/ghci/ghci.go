@@ -248,10 +248,11 @@ type Result struct {
 	Suites  int              `json:"suites"`
 	Checks  int              `json:"checks"`
 	Failing []FailingCheck   `json:"failing"`
-	// UnknownValue reports that an evaluated check suite or check run had a
-	// status or conclusion GitHub does not list; State was decided as for any
-	// other value. A null conclusion is no value. It is not part of the
-	// encoded result.
+	// UnknownValue reports a status or conclusion GitHub does not list, in an
+	// evaluated check suite, in one of its check runs, or in a suite left out
+	// of the evaluation because it had nothing to run, so it can be true when
+	// Suites is 0. State was decided as for any other value. A null conclusion
+	// is no value. It is not part of the encoded result.
 	UnknownValue bool `json:"-"`
 }
 

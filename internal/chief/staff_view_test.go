@@ -3,6 +3,7 @@
 package chief
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -454,23 +455,28 @@ func TestStaffViewStatus(t *testing.T) {
 	if !roomy.answerable || list < 0 || list > status || status > above {
 		t.Errorf("the status is not between the list and the text above:\n%s", all)
 	}
-	// Zero rows is an unreadable size, so the loop starts at one.
-	for rows := 1; rows < 40; rows++ {
-		short := staffTestFrame(state, 100, rows)
-		full := staffTestFrame(staffScreenState{progress: progress, question: &q}, 100, rows)
-		if short.answerable != full.answerable {
-			t.Errorf("at %d rows the status changed whether the question is answerable", rows)
-		}
-		if len(short.lines) > rows {
-			t.Errorf("at %d rows the screen has %d lines", rows, len(short.lines))
-		}
-		// The status never takes the last line of the text above.
-		if strings.Contains(strings.Join(full.lines, "\n"), "line above") && !strings.Contains(strings.Join(short.lines, "\n"), "line above") {
-			t.Errorf("at %d rows the status hides the whole text above", rows)
-		}
-		// The status never pushes the list off the top.
-		if full.answerable && short.lines[0] != full.lines[0] {
-			t.Errorf("at %d rows the screen starts with %q, want %q", rows, short.lines[0], full.lines[0])
+	// Without a question, and with one too tall to answer, only the fit check
+	// keeps the status from pushing the list off the top.
+	for _, question := range []*staffQuestion{&q, nil} {
+		// Zero rows is an unreadable size, so the loop starts at one.
+		for rows := 1; rows < 40; rows++ {
+			short := staffTestFrame(staffScreenState{progress: progress, question: question, status: read}, 100, rows)
+			full := staffTestFrame(staffScreenState{progress: progress, question: question}, 100, rows)
+			at := fmt.Sprintf("at %d rows (question: %t)", rows, question != nil)
+			if short.answerable != full.answerable {
+				t.Errorf("%s the status changed whether the question is answerable", at)
+			}
+			if len(short.lines) > rows {
+				t.Errorf("%s the screen has %d lines", at, len(short.lines))
+			}
+			// The status never takes the last line of the text above.
+			if strings.Contains(strings.Join(full.lines, "\n"), "line above") && !strings.Contains(strings.Join(short.lines, "\n"), "line above") {
+				t.Errorf("%s the status hides the whole text above", at)
+			}
+			// The status never pushes the list off the top.
+			if short.lines[0] != full.lines[0] {
+				t.Errorf("%s the screen starts with %q, want %q", at, short.lines[0], full.lines[0])
+			}
 		}
 	}
 }
