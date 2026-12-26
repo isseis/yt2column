@@ -506,7 +506,7 @@ PR は番号の順に進める。PR-3 と PR-4 では、ステップごとにコ
 | AC-38 | 1-1 | `test`: `internal/extjob/prepare_test.go::TestVideoTitleAgreesWithWriter`、`internal/writer/prompt_test.go::TestWriteRejectsInvalidTranscript`、`internal/writer/article_test.go::TestArticleCheckPublishable`、`cmd/yt2column/run_test.go::TestRunRejectsInvalidVideoTitle` |
 | AC-39 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckVideoTitle`、`article_test.go::TestArticleCheckPublishableOmitsValues` |
 | AC-40 | 4-1 | `diff`: 差分の読み取りの記録（下の AC-40。比べるパスは `prompts/` の 6 つのテンプレート） |
-| AC-41 | 4-1 | `manual`: PR のレビューで読む。`test`: `cmd/yt2column/docs_test.go` の、`production_profile.md` の工程の表を既定の構成と比べる今のテスト |
+| AC-41 | 4-1 | `manual`: PR のレビューで読む（テンプレートの版を定めるコードはなく、版を比べるテストを作れない） |
 | AC-42 | 1-2・4-2 | `manual`: PR のレビューで読む。`static`: `make readme-sync-check` |
 | AC-43 | 1-2・2-6・3-4 | `manual`: PR のレビューで読む |
 | AC-44 | 1-2・2-1・2-3・2-6・4-2 | `manual`: PR のレビューで読む。`test`: `cmd/yt2column/output_layout_docs_test.go::TestOutputLayoutDocsContract`（`cli.md` の例）、`jobCodes.test.ts::job record values match the development guide` |
