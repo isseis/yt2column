@@ -57,8 +57,8 @@ def video_material(eval_dir, video):
     if "".join("".join(expected).split()) != "".join("".join(t for _, t in lines).split()) or not lines:
         raise Stop("the transcript of %s is not complete in the material" % video)
     return "\n".join((
-        "## 動画タイトル", info["title"], "", "## チャンネル名", info.get("channel", ""), "",
-        "## 概要欄", info.get("description", ""), "", "## 字幕（時刻つき）",
+        "## Video title", info["title"], "", "## Channel name", info.get("channel", ""), "",
+        "## Description", info.get("description", ""), "", "## Timed transcript",
         "\n".join("[%s] %s" % line for line in lines)))
 
 
@@ -101,7 +101,7 @@ def main():
         parts = [(HERE / prompt).read_text(encoding="utf-8"), rubric(args.video), video_material(args.eval_dir, args.video)]
         mapping = {}
         for letter, path in zip(NAMES, paths):
-            name = "記事" + letter
+            name = "Article " + letter
             mapping[name] = str(Path(path).resolve())
             parts.append("# %s\n\n%s" % (name, article_text(path, args.video)))
         material = "\n\n".join(parts) + "\n"
