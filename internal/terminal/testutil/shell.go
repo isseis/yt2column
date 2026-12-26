@@ -143,8 +143,9 @@ func pipe(t *testing.T) (r, w *os.File) {
 	return r, w
 }
 
-// Foreground puts the program in the foreground, as fg does. Like bash and zsh,
-// it sends SIGCONT only to a stopped program.
+// Foreground puts the program in the foreground, as fg does. Like the bash and
+// the zsh of macOS, it sends SIGCONT only to a stopped program; bash 5.3 sends
+// it to a running one too.
 func (s *Shell) Foreground(t *testing.T) {
 	t.Helper()
 	s.command(t, commandForeground)

@@ -35,6 +35,8 @@ const (
 	markFront    = "foreground"   // the process has the terminal, after the cut
 	markReturn   = "return"       // the test lets the input's call return
 	markSecond   = "second-input" // the rest of the input was sent
+	markChecking = "checking"     // the checks before a send began
+	markChecked  = "checked"      // the checks ended, and the send may begin
 	markCleanup  = "cleanup"      // the cleanup started
 	markFree     = "free"         // the test lets the cleanup's lock go
 	markAnswered = "answered"
@@ -46,17 +48,20 @@ const (
 const (
 	standInWaits   = "staff-waits"  // shows a question and waits
 	standInSends   = "staff-sends"  // is in the middle of a send
+	standInChecks  = "staff-checks" // checks until markReturn, then would send
 	standInLocked  = "staff-locked" // its cleanup waits for markFree
 	standInPanics  = "staff-panics" // panics on an answer
 	standInReads   = "staff-reads"  // only reads keys, until a read fails
 	staffExitShift = 40             // tells a result from an exit code of Go's
 	blockedAfter   = 300 * time.Millisecond
+	// checksSettle leaves the test time to stop the process in the wait.
+	checksSettle = time.Second
 )
 
 // staffStandIns are the programs RunChild runs in a copy of the test binary.
 func staffStandIns() map[string]func() int {
 	programs := map[string]func() int{}
-	for _, name := range []string{standInWaits, standInSends, standInLocked, standInPanics} {
+	for _, name := range []string{standInWaits, standInSends, standInChecks, standInLocked, standInPanics} {
 		programs[name] = func() int { return runStaffStandIn(name) }
 	}
 	programs[standInReads] = readUntilFailure
@@ -111,6 +116,9 @@ func runStaffStandIn(name string) int {
 		// Only what the test does ends the cleanup.
 		s.cleanupLimit, s.job.cleanupLimit = time.Hour, time.Hour
 	}
+	if name == standInChecks {
+		s.job.settle = checksSettle
+	}
 	w := &staffStandIn{name: name, job: s.job, view: view, spawn: s.spawn, foreground: s.foreground}
 	return staffExitShift + int(s.run(func(*staffJob) staffEnding { return w.run() }))
 }
@@ -155,6 +163,17 @@ func (w *staffStandIn) rounds() (lost bool) {
 		ctx, err := w.job.proceed()
 		if err != nil {
 			return false
+		}
+		if w.name == standInChecks && id == 1 {
+			_ = mark(markChecking)
+			for !marked(markReturn) {
+				time.Sleep(time.Millisecond)
+			}
+			_ = mark(markChecked)
+			if w.job.beginSend(ctx) {
+				_ = mark(markSending)
+				_ = w.job.endSend()
+			}
 		}
 		if w.name == standInSends && w.job.beginSend(ctx) {
 			_ = mark(markSending)
@@ -207,9 +226,12 @@ func startStaffStandIn(t *testing.T, name string) *staffOnPTY {
 	p := terminaltestutil.OpenPTY(t)
 	s := &staffOnPTY{t: t, pty: p, before: p.Settings(t)}
 	s.shell = p.StartShell(t, name)
-	if name == standInSends {
+	switch name {
+	case standInSends:
 		s.waitMark(markSending)
-	} else {
+	case standInChecks:
+		s.waitMark(markChecking)
+	default:
 		s.waitShown(staffTextNumberRuleStart(), 1)
 	}
 	if p.Settings(t) == s.before {
@@ -570,6 +592,44 @@ func TestStaffStoppedByAnother(t *testing.T) {
 	s.pty.Type(t, "\x03")
 	s.waitExit(StaffExitStopped, false)
 	s.waitLastWords(staffTextRecordDone)
+}
+
+// TestStaffStoppedBeforeSend: no send begins from checks that ended before the
+// process was continued, also when it was stopped while the send was waiting to
+// begin. The next round goes on.
+func TestStaffStoppedBeforeSend(t *testing.T) {
+	letCheckEnd := func(t *testing.T) {
+		t.Helper()
+		if err := mark(markReturn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, stop := range map[string]func(t *testing.T, s *staffOnPTY){
+		"during the checks": func(t *testing.T, s *staffOnPTY) {
+			t.Helper()
+			stopByAnother(s)
+			letCheckEnd(t)
+		},
+		"after the checks": func(t *testing.T, s *staffOnPTY) {
+			t.Helper()
+			letCheckEnd(t)
+			s.waitMark(markChecked)
+			stopByAnother(s)
+			time.Sleep(2 * checksSettle) // the wait is long over when the process goes on
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := startStaffStandIn(t, standInChecks)
+			stop(t, s)
+			s.shell.Foreground(t)
+			s.waitShown(staffTextNumberRuleStart(), 1)
+			if marked(markSending) {
+				t.Error("a send began from checks made before the stop")
+			}
+			s.pty.Type(t, "\x03")
+			s.waitExit(StaffExitStopped, false)
+		})
+	}
 }
 
 // TestStaffSuspendedSend: Ctrl-Z during a send waits for the running call,

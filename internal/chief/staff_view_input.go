@@ -196,10 +196,15 @@ func (v *staffView) pause(leave bool, limit time.Duration) {
 	if v.paused != nil && (v.paused.leave || !leave) {
 		return
 	}
-	v.endPause()
+	earlier := v.paused
+	v.dropUnseenPause()
 	p := &staffPause{leave: leave, parked: make(chan struct{}), resume: make(chan struct{})}
 	v.paused = p
 	v.pauses <- p
+	// Only now, so the loop finds the new pause when it leaves the earlier one.
+	if earlier != nil {
+		close(earlier.resume)
+	}
 	select {
 	case <-p.parked:
 	case <-time.After(limit):
@@ -211,12 +216,16 @@ func (v *staffView) endPause() {
 	if v.paused == nil {
 		return
 	}
+	v.dropUnseenPause()
+	close(v.paused.resume)
+	v.paused = nil
+}
+
+func (v *staffView) dropUnseenPause() {
 	select {
 	case <-v.pauses:
 	default:
 	}
-	close(v.paused.resume)
-	v.paused = nil
 }
 
 // resume draws the screen anew once the terminal was set up again, and ends a

@@ -34,8 +34,9 @@ const (
 	// the signal to end.
 	staffAbortGrace = 500 * time.Millisecond
 	// staffStopSettle is how long the supervisor looks for an ending signal
-	// before it stops the process. One that arrived while the process was
-	// stopped is delivered along with SIGCONT, in no fixed order.
+	// before it stops the process, and how long a send waits for a signal that
+	// ends its round. One that arrived while the process was stopped is
+	// delivered along with SIGCONT, in no fixed order.
 	staffStopSettle = 50 * time.Millisecond
 )
 
@@ -61,6 +62,7 @@ var (
 // the context cleanup gives.
 type staffJob struct {
 	cleanupLimit time.Duration
+	settle       time.Duration
 	// changed wakes the supervisor when standsBy or inCleanup may have changed.
 	changed chan struct{}
 
@@ -79,7 +81,7 @@ type staffJob struct {
 }
 
 func newStaffJob(cleanupLimit time.Duration) *staffJob {
-	j := &staffJob{cleanupLimit: cleanupLimit, changed: make(chan struct{}, 1)}
+	j := &staffJob{cleanupLimit: cleanupLimit, settle: staffStopSettle, changed: make(chan struct{}, 1)}
 	j.reads, j.cancel = context.WithCancel(context.Background())
 	return j
 }
@@ -129,7 +131,21 @@ func (j *staffJob) sleep(ctx context.Context, d time.Duration) (time.Duration, e
 // round whose context is given. When it reports false nothing may be sent or
 // recorded: that round's checks are from before a suspension or a stop, so the
 // component starts the next round, which checks everything again.
+//
+// It waits for settle first. A process that was just continued runs before its
+// supervisor has seen the signal, and would send from checks as old as the
+// suspension. A wait that took much longer than settle holds such a suspension
+// itself, so it is done again.
 func (j *staffJob) beginSend(round context.Context) bool {
+	for {
+		start := time.Now()
+		if _, err := j.sleep(round, j.settle); err != nil {
+			return false
+		}
+		if time.Since(start) < j.settle+staffStopSettle {
+			break
+		}
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if round.Err() != nil {
@@ -427,10 +443,11 @@ func (s *staffSupervisor) run(work func(*staffJob) staffEnding) (exit StaffExit)
 			exit = s.failed(staffPanicText(r))
 		}
 	}()
+	// A panic changes the exit; what is left is a run a signal cut off.
+	s.job.expect(staffEnding{exit: StaffExitStopped, record: staffRecordNotCreated})
 	if err := s.view.start(s.spawn); err != nil {
 		return s.finish(staffEnding{detail: err.Error(), record: staffRecordNotCreated})
 	}
-	s.job.expect(staffEnding{record: staffRecordNotCreated})
 	s.spawn(func() { s.done <- work(s.job) })
 	for {
 		select {
@@ -472,8 +489,8 @@ func (s *staffSupervisor) carryOutHold() {
 		return
 	}
 	s.holding = false
-	// fg sends no SIGCONT to a job that is running, so this is where a process
-	// held in the background learns that it is back.
+	// Not every shell's fg sends SIGCONT to a job that is running, so this is
+	// where a process held in the background learns that it is back.
 	if s.background && s.foreground() {
 		s.comeBack()
 		return

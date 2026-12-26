@@ -35,13 +35,19 @@ func (f *fakeJobTerminal) ForegroundGroup() (int, error) {
 // fakeDisplay keeps the ending shown.
 type fakeDisplay struct {
 	startErr error
+	onStart  func()
 	onFinish func()
 	shown    chan staffEnding
 	paused   int
 	resumed  int
 }
 
-func (f *fakeDisplay) start(func(func())) error  { return f.startErr }
+func (f *fakeDisplay) start(func(func())) error {
+	if f.onStart != nil {
+		f.onStart()
+	}
+	return f.startErr
+}
 func (f *fakeDisplay) pause(bool, time.Duration) { f.paused++ }
 func (f *fakeDisplay) resume()                   { f.resumed++ }
 func (f *fakeDisplay) finish(end staffEnding) {
@@ -155,6 +161,44 @@ func TestStaffCleanupLimit(t *testing.T) {
 	}
 }
 
+// TestStaffAbortBeforeRecord: a run cut off before the component said what to
+// expect was stopped by the human, and created no record.
+func TestStaffAbortBeforeRecord(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.s.cleanupLimit, h.s.abortGrace = testLimit, testLimit
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	exit, end := h.run(t, func(*staffJob) staffEnding {
+		h.s.signals.terminate <- syscall.SIGHUP
+		<-never
+		return staffEnding{}
+	})
+	if exit != StaffExitStopped || end.record != staffRecordNotCreated {
+		t.Errorf("exit %v, ending %+v", exit, end)
+	}
+}
+
+// TestStaffSignalBeforeSend: a signal that arrived before a send began keeps it
+// from beginning, however late the supervisor sees it.
+func TestStaffSignalBeforeSend(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.s.job.settle = longLimit
+	h.run(t, func(job *staffJob) staffEnding {
+		round, err := job.proceed()
+		if err != nil {
+			t.Error(err)
+			return keptEnding
+		}
+		h.s.signals.terminate <- syscall.SIGTERM
+		if job.beginSend(round) {
+			t.Error("a send began after the signal")
+		}
+		return keptEnding
+	})
+}
+
 // TestStaffAbortDoesNotWait: a component that never returns does not hold up
 // the end past the grace, and the ending is the one it said to expect.
 func TestStaffAbortDoesNotWait(t *testing.T) {
@@ -196,6 +240,16 @@ func TestStaffPanic(t *testing.T) {
 		}
 		if <-cleaned {
 			t.Error("the component could clean up after the panic")
+		}
+	})
+	t.Run("the start", func(t *testing.T) {
+		t.Parallel()
+		h := newSupervisorHarness()
+		h.s.abortGrace = testLimit
+		h.view.onStart = func() { panic("broken start") }
+		exit, end := h.run(t, func(*staffJob) staffEnding { return keptEnding })
+		if exit != StaffExitFailure || end.record != staffRecordNotCreated {
+			t.Errorf("exit %v, ending %+v", exit, end)
 		}
 	})
 	t.Run("the component", func(t *testing.T) {
