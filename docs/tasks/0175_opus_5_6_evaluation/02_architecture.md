@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-26 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：0170 の `claude-opus-5-6` のログを出力と速さの計算とその確かめに使い、評価の前の PR の後のスクリプト・抜粋・指示の変更を、セッションでの人の承認で使えるようにした |
+| Review date | 2026-12-26 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
 
@@ -597,3 +597,4 @@ ADR の変更は 2 つ目の PR に入る。切り替える場合は ADR-0004・
 
 - 2026-12-26 承認（isseis、#1498）
 - 2026-12-26 draft への戻し：0170 の `claude-opus-5-6` のログを出力と速さの計算とその確かめに使い、評価の前の PR の後のスクリプト・抜粋・指示の変更を、セッションでの人の承認で使えるようにした（#1500）
+- 2026-12-26 承認（isseis、#1500）

@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-26 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-26 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -456,3 +456,7 @@ Diff record (AC-19):
 - 切り替えた場合は、評価記録の AC-09 の記述を材料に、#1478 の扱いをその issue で決める。
 - プロンプトの調整の余地が見つかれば、別の issue にする（要件書 §2.3）。
 - issue #1483 を閉じるかを、PR-2 のマージの後に人に確かめる。
+
+## 変更履歴
+
+- 2026-12-26 承認（isseis、#1500）
