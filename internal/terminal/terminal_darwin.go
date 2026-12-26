@@ -19,6 +19,11 @@ func resumeOutput(fd uintptr) error {
 	return ioctlValue(fd, syscall.TIOCSTART, 0)
 }
 
+// selectRead waits until a descriptor below n in set can be read.
+func selectRead(n int, set *syscall.FdSet, timeout *syscall.Timeval) error {
+	return syscall.Select(n, set, nil, nil, timeout)
+}
+
 // discardInput drops the input that has arrived and was not read.
 func discardInput(fd uintptr) error {
 	which := int32(flushRead)

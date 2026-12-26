@@ -72,13 +72,15 @@ func (t *Terminal) EnterKeyMode() error {
 }
 
 // ReadKeys reads the input that has arrived. With no input it returns 0 after a
-// short time. No terminal read is left pending between calls. Call it only
-// between EnterKeyMode and Restore: under other settings it waits for a line.
+// short time, under any settings: another process may change them while this
+// one is stopped. Outside EnterKeyMode and Restore it returns whole lines. No
+// terminal read is left pending between calls.
 //
 // Contract: a caller that reads in a loop paces it. Once the terminal is gone,
-// 0 or an error comes back at once. In a background process group the OS stops
-// the process with SIGTTIN; when that signal is ignored or blocked, or the
-// group is orphaned, an error comes back at once instead.
+// 0 or an error comes back at once. When input has arrived in a background
+// process group, the OS stops the process with SIGTTIN; when that signal is
+// ignored or blocked, or the group is orphaned, an error comes back at once
+// instead.
 func (t *Terminal) ReadKeys(p []byte) (int, error) {
 	defer runtime.KeepAlive(t)
 	n, err := readInput(t.in.Fd(), p)
