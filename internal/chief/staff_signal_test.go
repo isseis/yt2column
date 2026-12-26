@@ -37,6 +37,7 @@ type fakeDisplay struct {
 	startErr error
 	onStart  func()
 	onFinish func()
+	onPause  func()
 	shown    chan staffEnding
 	paused   int
 	resumed  int
@@ -48,8 +49,14 @@ func (f *fakeDisplay) start(func(func())) error {
 	}
 	return f.startErr
 }
-func (f *fakeDisplay) pause(bool, time.Duration) { f.paused++ }
-func (f *fakeDisplay) resume()                   { f.resumed++ }
+
+func (f *fakeDisplay) pause(bool, time.Duration) {
+	f.paused++
+	if f.onPause != nil {
+		f.onPause()
+	}
+}
+func (f *fakeDisplay) resume() { f.resumed++ }
 func (f *fakeDisplay) finish(end staffEnding) {
 	if f.onFinish != nil {
 		f.onFinish()
@@ -277,6 +284,52 @@ func TestStaffPanic(t *testing.T) {
 	})
 }
 
+// TestStaffPanicAlongWithEnd: a panic that is there when the component's ending
+// is taken still ends the run as a failure, with one ending shown. A select
+// takes either of two ready channels at random, so each case runs many times.
+func TestStaffPanicAlongWithEnd(t *testing.T) {
+	t.Parallel()
+	work := func(*staffJob) staffEnding { return staffEnding{exit: StaffExitEnded} }
+	for name, end := range map[string]func(h *supervisorHarness, ready func()) StaffExit{
+		"run": func(h *supervisorHarness, ready func()) StaffExit {
+			h.view.onStart = ready
+			return h.s.run(work)
+		},
+		"aborted": func(h *supervisorHarness, ready func()) StaffExit {
+			ready()
+			return h.s.aborted()
+		},
+	} {
+		for range 50 {
+			h := newSupervisorHarness()
+			exit := end(h, func() {
+				h.s.done <- work(h.s.job)
+				h.s.panics <- "broken part"
+			})
+			if exit != StaffExitFailure || len(h.view.shown) != 1 {
+				t.Fatalf("%s: exit %v, %d endings shown", name, exit, len(h.view.shown))
+			}
+			if shown := <-h.view.shown; shown.exit != StaffExitFailure || shown.detail != "broken part" {
+				t.Fatalf("%s: ending %+v", name, shown)
+			}
+		}
+	}
+}
+
+// TestStaffPanicDuringLastWrite: a panic of another part while the ending is
+// written makes the run a failure and leaves its text, with no second ending.
+func TestStaffPanicDuringLastWrite(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.view.onFinish = func() { h.s.panics <- "broken part" }
+	var errOut strings.Builder
+	h.s.errOut = &errOut
+	exit, end := h.run(t, func(*staffJob) staffEnding { return staffEnding{exit: StaffExitEnded} })
+	if exit != StaffExitFailure || end.exit != StaffExitEnded || !strings.Contains(errOut.String(), "broken part") {
+		t.Errorf("exit %v, ending %+v, standard error %q", exit, end, errOut.String())
+	}
+}
+
 // TestStaffDisplayDoesNotStart: without a display no work runs.
 func TestStaffDisplayDoesNotStart(t *testing.T) {
 	t.Parallel()
@@ -379,6 +432,28 @@ func TestStaffContinued(t *testing.T) {
 				t.Errorf("%s, %s: %+v, want %+v", name, where, got, c.want)
 			}
 		}
+	}
+}
+
+// TestStaffContinuedBeforeSend: a process continued in the background begins no
+// send from the checks made before the stop, however long the display takes to
+// stand by.
+func TestStaffContinuedBeforeSend(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.term.group = 1
+	round, err := h.s.job.proceed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.view.onPause = func() {
+		if h.s.job.beginSend(round) {
+			t.Error("a send began while the display was being paused")
+		}
+	}
+	h.s.continued()
+	if h.view.paused != 1 {
+		t.Errorf("paused %d times", h.view.paused)
 	}
 }
 

@@ -390,7 +390,7 @@ type staffSupervisor struct {
 	away     bool
 	stopping bool
 	expired  <-chan time.Time
-	// errOut gets the text of a panic in the last write.
+	// errOut gets the text of a panic during the last write.
 	errOut io.Writer
 }
 
@@ -452,7 +452,7 @@ func (s *staffSupervisor) run(work func(*staffJob) staffEnding) (exit StaffExit)
 	for {
 		select {
 		case end := <-s.done:
-			return s.finish(end)
+			return s.ended(end)
 		case text := <-s.panics:
 			return s.failed(text)
 		case <-s.expired:
@@ -535,12 +535,19 @@ func (s *staffSupervisor) mayTouchTerminal() bool {
 // starts a new round; in the background everything stands by and the process
 // stops again, unless it is back in the foreground by then. In the foreground a
 // hold already waiting for the component goes on.
+//
+// The hold comes before the pause, which may wait for the display longer than
+// beginSend waits: a send would begin meanwhile from checks as old as the stop.
 func (s *staffSupervisor) continued() {
 	foreground := s.foreground()
+	if foreground && s.holding {
+		return
+	}
+	held := s.job.hold()
 	if !foreground {
 		s.view.pause(false, s.lastWriteLimit)
 	}
-	if foreground && s.holding || !s.job.hold() {
+	if !held {
 		return
 	}
 	s.holding, s.background = !foreground, !foreground
@@ -607,11 +614,11 @@ func (s *staffSupervisor) aborted() StaffExit {
 	s.job.abort()
 	select {
 	case end := <-s.done:
-		return s.finish(end)
+		return s.ended(end)
 	case text := <-s.panics:
 		return s.failed(text)
 	case <-time.After(s.abortGrace):
-		return s.finish(s.job.expected())
+		return s.ended(s.job.expected())
 	}
 }
 
@@ -623,14 +630,39 @@ func (s *staffSupervisor) failed(text string) StaffExit {
 	case <-s.done:
 	case <-time.After(s.abortGrace):
 	}
-	end := s.job.expected()
+	return s.finish(s.job.expected().panicked(text))
+}
+
+// panicked is the ending with a panic's text as its failure; what it says of
+// the records stands.
+func (end staffEnding) panicked(text string) staffEnding {
 	end.exit, end.detail = StaffExitFailure, text
+	return end
+}
+
+// ended ends the run with an ending that is not a panic's. A panic may have
+// arrived along with it, and a select takes either one, so it is looked for
+// here. The component is not waited for again, as failed would.
+func (s *staffSupervisor) ended(end staffEnding) StaffExit {
+	if text := s.pendingPanic(); text != "" {
+		end = end.panicked(text)
+	}
 	return s.finish(end)
 }
 
+// pendingPanic returns the text of a panic nobody took yet, empty without one.
+func (s *staffSupervisor) pendingPanic() string {
+	select {
+	case text := <-s.panics:
+		return text
+	default:
+		return ""
+	}
+}
+
 // finish shows the ending and puts the terminal back, unless the terminal
-// belongs to the shell. A last write that takes too long is given up, and one
-// that panics leaves the panic's text.
+// belongs to the shell. A last write that takes too long is given up. A panic
+// in it, or in another part meanwhile, leaves its text after the ending.
 func (s *staffSupervisor) finish(end staffEnding) StaffExit {
 	if !s.mayTouchTerminal() {
 		return end.exit
@@ -638,6 +670,9 @@ func (s *staffSupervisor) finish(end staffEnding) StaffExit {
 	broken := s.lastWrite(func() { s.view.finish(end) })
 	// The display put the terminal back unless it was stuck or panicked.
 	_ = s.term.Restore()
+	if broken == "" {
+		broken = s.pendingPanic()
+	}
 	if broken != "" {
 		end.exit = StaffExitFailure
 		s.lastWrite(func() { _, _ = io.WriteString(s.errOut, Sanitize(broken)+"\n") })
