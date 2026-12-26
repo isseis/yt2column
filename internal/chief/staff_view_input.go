@@ -25,8 +25,9 @@ type staffTerminal interface {
 }
 
 var (
-	_ staffTerminal = (*terminal.Terminal)(nil)
-	_ staffFrontend = (*staffView)(nil)
+	_ staffTerminal   = (*terminal.Terminal)(nil)
+	_ staffFrontend   = (*staffView)(nil)
+	_ staffStatusSink = (*staffView)(nil)
 )
 
 // The control sequences of the alternate screen.
@@ -82,6 +83,7 @@ type staffView struct {
 	mu       sync.Mutex
 	current  staffProgressState
 	question *staffQuestion
+	status   *staffStatus
 	// generation changes whenever the question to answer changes.
 	generation int
 
@@ -158,6 +160,16 @@ func (v *staffView) progress(p staffProgressState) {
 	v.current = p
 }
 
+func (v *staffView) showStatus(s *staffStatus) {
+	if s != nil {
+		copied := *s
+		s = &copied
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.status = s
+}
+
 func (v *staffView) ask(q staffQuestion) {
 	q.question.Options = slices.Clone(q.question.Options)
 	v.mu.Lock()
@@ -213,7 +225,7 @@ func (v *staffView) step() {
 	now := v.now()
 	size, sizeErr := v.term.ReadSize()
 	v.mu.Lock()
-	state := staffScreenState{progress: v.current}
+	state := staffScreenState{progress: v.current, status: v.status}
 	generation := v.generation
 	if v.question != nil {
 		q := *v.question

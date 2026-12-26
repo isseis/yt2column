@@ -258,22 +258,22 @@
 #### ステップ 4-4：`ghci` と `fixprroute` の変更
 
 -   **変えるファイル:** `internal/ghci/ghci.go`・`ghci_test.go`、`internal/fixprroute/fixprroute.go`・`fixprroute_test.go`、`CLAUDE.md`
--   [ ] `ghci.Result` に、GitHub が定めた値の一覧にない `status` か `conclusion` があったことを示す項目を足す。値の一覧と、まだ結果がない `null` の扱いは設計 3.9 のとおりとする。
--   [ ] 今の `State` の期待値を変えずに、知らない値、定めた値のすべて、`null` を確かめる。
--   [ ] `mergepr` と `fixprguard ci-checks` の出力が変わらないことを確かめる。`ci-checks` は項目を自分の型に写している（`internal/fixprguard/ci_checks.go:66-74`）ので、新しい項目は出力に加わらない。
--   [ ] `fixprroute` の PR の URL の確かめから、所有者とリポジトリの名前を返せるようにする。受け付ける URL の形は変えない。
--   [ ] `CLAUDE.md` の `internal/ghci` の例外を、設計 3.13 のとおり広げる。
+-   [x] `ghci.Result` に、GitHub が定めた値の一覧にない `status` か `conclusion` があったことを示す項目を足す。値の一覧と、まだ結果がない `null` の扱いは設計 3.9 のとおりとする。
+-   [x] 今の `State` の期待値を変えずに、知らない値、定めた値のすべて、`null` を確かめる。
+-   [x] `mergepr` と `fixprguard ci-checks` の出力が変わらないことを確かめる。`ci-checks` は項目を自分の型に写している（`internal/fixprguard/ci_checks.go:66-74`）ので、新しい項目は出力に加わらない。
+-   [x] `fixprroute` の PR の URL の確かめから、所有者とリポジトリの名前を返せるようにする。受け付ける URL の形は変えない。
+-   [x] `CLAUDE.md` の `internal/ghci` の例外を、設計 3.13 のとおり広げる。
 -   **完了の条件:** `internal/mergepr`・`internal/fixprguard`・`internal/decide` のテストが変更なしで通る。
 
 #### ステップ 4-5：状況の読み取り
 
 -   **変えるファイル:** `internal/chief/staff_monitor.go`・`staff_monitor_test.go`、`staff_view.go`・`staff_view_test.go`、`staff_text.go`・`staff_text_test.go`、`runner.go`・`runner_test.go`、`test_helpers.go`
--   [ ] `Commands` から、`gh` の環境と作業ディレクトリの規則を保った `cmdrunner.Runner` を得られるようにし、`ghci` に渡す。
--   [ ] 設計 3.9 の「状況の読み取り」のとおり、3 つの項目を並行して読む。結果は表示の部品だけに渡し、進行の部品が受け取る口は作らない。設計の `staffFrontend` は進行から見た口なので、状況を受け取る関数はそこに足さず、表示の部品に置く。
--   [ ] 表示の部品に、PR の状態、未解決のスレッドの数、CI の状態を示す行を足す。読めない項目は「不明」と示し、値が変わったら描き直す。
--   [ ] 偽の実行部品が CI の問い合わせを通すようにする。通すのは、引数の全体が、`ghci.ReadPR` を偽の `Runner` で呼んで得た引数と一致するときだけとする。引数の先頭だけの一致では通さず、ほかの `gh api graphql` が失敗することを確かめる（今の `TestRecorderPassesOnlyTheFixedThreadsRead` と同じ形）。
--   [ ] 間隔、1 つの読み取りの上限、前の読み取りが終わるまで次を始めないこと、1 つだけ失敗したときにその項目だけ「不明」になること、止めた後に結果を渡さないことを確かめる。
--   [ ] CI の表示の 5 つの値を、`ghci` の結果のそれぞれから確かめる。
+-   [x] `Commands` から、`gh` の環境と作業ディレクトリの規則を保った `cmdrunner.Runner` を得られるようにし、`ghci` に渡す。
+-   [x] 設計 3.9 の「状況の読み取り」のとおり、3 つの項目を並行して読む。結果は表示の部品だけに渡し、進行の部品が受け取る口は作らない。設計の `staffFrontend` は進行から見た口なので、状況を受け取る関数はそこに足さず、表示の部品に置く。
+-   [x] 表示の部品に、PR の状態、未解決のスレッドの数、CI の状態を示す行を足す。読めない項目は「不明」と示し、値が変わったら描き直す。
+-   [x] 偽の実行部品が CI の問い合わせを通すようにする。通すのは、引数の全体が、`ghci.ReadPR` を偽の `Runner` で呼んで得た引数と一致するときだけとする。引数の先頭だけの一致では通さず、ほかの `gh api graphql` が失敗することを確かめる（今の `TestRecorderPassesOnlyTheFixedThreadsRead` と同じ形）。
+-   [x] 間隔、1 つの読み取りの上限、前の読み取りが終わるまで次を始めないこと、1 つだけ失敗したときにその項目だけ「不明」になること、止めた後に結果を渡さないことを確かめる。
+-   [x] CI の表示の 5 つの値を、`ghci` の結果のそれぞれから確かめる。
 -   **完了の条件:** `make test-race` が `internal/chief` で通る。
 
 ### PR-4 作成ポイント: staff status monitor
@@ -290,10 +290,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1496
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 5: 切り替え
 
@@ -679,7 +679,7 @@ PR は番号の順に進める。PR-8 のマージから人が `chief` を入れ
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 2-1 / 2-2）
 - [x] PR-2 マージ済み（対象ステップ: 3-1 / 3-2）
 - [x] PR-3 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
-- [ ] PR-4 マージ済み（対象ステップ: 4-4 / 4-5）
+- [x] PR-4 マージ済み（対象ステップ: 4-4 / 4-5）
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3）
 - [ ] PR-6 マージ済み（対象ステップ: 5-4 / 5-5 / 5-6）
 - [ ] PR-7 マージ済み（対象ステップ: 5-7 / 5-8 / 5-9）

@@ -446,3 +446,29 @@ func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 		t.Errorf("writes %q; want only the prompts %q", got, w.rec.prompts())
 	}
 }
+
+// TestRecorderPassesOnlyTheFixedCIRead pins the recorder's rule for the CI
+// read: only the whole call ghci makes passes; another `gh api graphql` call,
+// a prefix of the call, or a call with more arguments fails the test.
+func TestRecorderPassesOnlyTheFixedCIRead(t *testing.T) {
+	t.Parallel()
+	good := ciReadArgs("octo-org", "yt2column", 41)
+	if good == nil || !isReadOnly(recordedCall{name: ghProgram, args: good}) {
+		t.Fatalf("the call of ghci is not read-only: %v", good)
+	}
+	queryAt := len(good) - 1
+	with := func(edit func([]string) []string) []string { return edit(slices.Clone(good)) }
+	bad := map[string][]string{
+		"another query": with(func(a []string) []string { a[queryAt] += " "; return a }),
+		"a method":      with(func(a []string) []string { return append(a, "-X", "POST") }),
+		"no query":      good[:queryAt-1],
+	}
+	for name, args := range bad {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if isReadOnly(recordedCall{name: ghProgram, args: args}) {
+				t.Errorf("the recorder passes %v", args)
+			}
+		})
+	}
+}

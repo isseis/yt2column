@@ -134,3 +134,26 @@ func TestPSRunsTheFixedProgram(t *testing.T) {
 		t.Errorf("time left = %v, want at most %v", c.limit, psTimeout)
 	}
 }
+
+// TestGHRunnerRunsOnlyGH: the runner a package takes runs gh in the
+// directory, without the variables that point gh elsewhere, and no other
+// program.
+func TestGHRunnerRunsOnlyGH(t *testing.T) {
+	t.Parallel()
+	r := newRecorder(t)
+	r.reply("gh pr view 41", nil)
+	run := r.commands([]string{"GH_REPO=o/r", "HOME=/h"}).ghRunner("/repo")
+	if _, err := run.Run(context.Background(), ghProgram, "pr", "view", "41"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run.Run(context.Background(), gitProgram, "status"); !errors.Is(err, errNotGH) {
+		t.Errorf("git: %v, want errNotGH", err)
+	}
+	calls := r.recorded()
+	if len(calls) != 1 {
+		t.Fatalf("%d calls, want one", len(calls))
+	}
+	if calls[0].dir != "/repo" || calls[0].limit <= 0 || calls[0].limit > ghTimeout || slices.Contains(calls[0].env, "GH_REPO=o/r") || !slices.Contains(calls[0].env, "HOME=/h") {
+		t.Errorf("call %+v", calls[0])
+	}
+}

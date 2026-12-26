@@ -3,6 +3,7 @@ package chief
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -82,6 +83,22 @@ type staffQuestion struct {
 type staffAnswer struct {
 	question int
 	option   int
+}
+
+// staffStatus is what the screen shows of the PR while staff waits. A value
+// that was not read is unknown, which the zero value of each field is; only
+// the display gets it, never the workflow component.
+type staffStatus struct {
+	pr          PRState
+	threads     int
+	threadsRead bool
+	ci          staffCIState
+}
+
+// staffStatusSink is the part of the display the status reads give values to.
+type staffStatusSink interface {
+	// showStatus replaces the status shown; nil removes it.
+	showStatus(s *staffStatus)
 }
 
 // staffRefusal is why the tool refused without changing anything.
@@ -190,15 +207,18 @@ type staffFrame struct {
 type staffScreenState struct {
 	progress staffProgressState
 	question *staffQuestion
+	status   *staffStatus
 	entry    []byte // the input typed so far
 	sending  bool   // an answer to the question shown was accepted
 }
 
 // buildStaffFrame builds the lines of the screen for a terminal of size. A
 // size that was not read, or is not positive, draws an 80 by 24 screen that
-// accepts no answer. The question and its input come first, the list next, and
-// the text above the question takes what is left, its lines nearest the
-// question first; a question that cannot be shown whole accepts no answer.
+// accepts no answer. The question and its input come first, the list next, then
+// the status of the PR, and the text above the question takes what is left, its
+// lines nearest the question first. The status is left out when it does not
+// fit, or when it would leave no line of the text above. A question that cannot
+// be shown whole accepts no answer.
 func buildStaffFrame(s staffScreenState, size terminal.Size, sizeRead bool, now time.Time) staffFrame {
 	readable := sizeRead && size.Columns > 0 && size.Rows > 0
 	if !readable {
@@ -223,15 +243,41 @@ func buildStaffFrame(s staffScreenState, size terminal.Size, sizeRead bool, now 
 	}
 	list = fitList(list, active, rest-reserved, cols)
 	rest = max(rest-len(list), 0)
+	status := statusLines(s.status, cols)
+	if len(status) > rest-reserved {
+		status = nil
+	}
 	var above []string
 	if s.question != nil && q.answerable {
-		above = aboveLines(s.question.above, cols, rest)
+		var shown bool
+		above, shown = aboveLines(s.question.above, cols, rest-len(status))
+		if !shown && len(status) > 0 {
+			status = nil
+			above, _ = aboveLines(s.question.above, cols, rest)
+		}
 	}
-	out := slices.Concat(list, above, q.lines)
+	out := slices.Concat(list, status, above, q.lines)
 	if len(out) > rows {
 		out = out[len(out)-rows:]
 	}
 	return staffFrame{lines: out, answerable: q.answerable && !s.sending, chosen: q.chosen}
+}
+
+// statusLines builds the lines of the PR's status, none when there is no
+// status to show.
+func statusLines(s *staffStatus, cols int) []string {
+	if s == nil {
+		return nil
+	}
+	threads := staffTextUnknown
+	if s.threadsRead {
+		threads = strconv.Itoa(s.threads)
+	}
+	return wrapText(joinParts([]string{
+		staffTextStatusPR + staffPRStateText(s.pr),
+		staffTextStatusThreads + threads,
+		staffTextStatusCI + staffCIStateText(s.ci),
+	}), cols)
 }
 
 // listLines builds the header and the rows of the list, and reports the index
@@ -448,18 +494,20 @@ func tooSmallQuestion(q *staffQuestion, cols int) questionLines {
 
 // aboveLines builds the block of the text above a question in at most limit
 // lines: a heading, then as many lines as fit, the ones nearest the question,
-// each with the tool's mark, and a line saying how many were left out.
-func aboveLines(a aboveText, cols, limit int) []string {
+// each with the tool's mark, and a line saying how many were left out. shown
+// reports that lines hold some of the text, or the message that there is none
+// to hold.
+func aboveLines(a aboveText, cols, limit int) (lines []string, shown bool) {
 	if limit <= 0 {
-		return nil
+		return nil, false
 	}
 	state, texts := a.displayRows()
 	switch state {
 	case aboveEmpty:
-		return wholeOrCut(staffTextAboveEmpty, cols, limit)
+		return wholeOrCut(staffTextAboveEmpty, cols, limit), true
 	case abovePresent:
 	default:
-		return wholeOrCut(staffTextAboveMissing, cols, limit)
+		return wholeOrCut(staffTextAboveMissing, cols, limit), true
 	}
 	var marked []string
 	for _, t := range texts {
@@ -467,14 +515,14 @@ func aboveLines(a aboveText, cols, limit int) []string {
 	}
 	heading := wrapText(staffTextAboveHeading, cols)
 	if len(heading)+len(marked) <= limit {
-		return append(heading, marked...)
+		return append(heading, marked...), true
 	}
 	keep := limit - len(heading) - 1
 	if keep <= 0 {
-		return []string{cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)), cols)}
+		return []string{cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)), cols)}, false
 	}
 	note := cutText(fmt.Sprintf(staffTextAboveOmitted, len(marked)-keep), cols)
-	return slices.Concat(heading, []string{note}, marked[len(marked)-keep:])
+	return slices.Concat(heading, []string{note}, marked[len(marked)-keep:]), true
 }
 
 // wholeOrCut wraps a fixed text, or cuts it to one line when it does not fit

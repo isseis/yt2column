@@ -3,6 +3,7 @@
 package chief
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -417,4 +418,65 @@ func TestStaffViewTooSmall(t *testing.T) {
 		}
 	}
 	t.Error("no height accepts an answer")
+}
+
+// TestStaffViewStatus: the status lines show each item or "unknown", follow
+// the list, give way to the question, and go when there is no status.
+func TestStaffViewStatus(t *testing.T) {
+	t.Parallel()
+	progress := staffTestProgress()
+	read := &staffStatus{pr: PRStateOpen, threads: 2, threadsRead: true, ci: staffCIRunning}
+	got := staffTestFrame(staffScreenState{progress: progress, status: read}, 100, 40)
+	assertHas(t, got.lines[len(got.lines)-1], "PR の状態: 開いている", "未解決のスレッド: 2", "CI: 実行中")
+
+	unread := staffTestFrame(staffScreenState{progress: progress, status: &staffStatus{}}, 100, 40)
+	assertHas(t, unread.lines[len(unread.lines)-1], "PR の状態: 不明", "未解決のスレッド: 不明", "CI: 不明")
+
+	none := staffTestFrame(staffScreenState{progress: progress}, 100, 40)
+	if strings.Contains(strings.Join(none.lines, "\n"), "CI: ") {
+		t.Errorf("a status with none to show:\n%s", strings.Join(none.lines, "\n"))
+	}
+
+	// A narrow screen keeps every item, on more lines.
+	narrow := staffTestFrame(staffScreenState{progress: progress, status: read}, 30, 40)
+	assertHas(t, strings.Join(narrow.lines, ""), "開いている", "未解決のスレッド: 2", "実行中")
+	for _, l := range statusLines(read, 30) {
+		if screenWidth(l) > 30 {
+			t.Errorf("a status line is wider than the screen: %q", l)
+		}
+	}
+
+	q := staffTestQuestion()
+	state := staffScreenState{progress: progress, question: &q, status: read}
+	roomy := staffTestFrame(state, 100, 60)
+	all := strings.Join(roomy.lines, "\n")
+	assertHas(t, all, "CI: 実行中")
+	list, status, above := strings.Index(all, staffBeforeCheckName), strings.Index(all, "CI: 実行中"), strings.Index(all, "first line above")
+	if !roomy.answerable || list < 0 || list > status || status > above {
+		t.Errorf("the status is not between the list and the text above:\n%s", all)
+	}
+	// Without a question, and with one too tall to answer, only the fit check
+	// keeps the status from pushing the list off the top.
+	for _, question := range []*staffQuestion{&q, nil} {
+		// Zero rows is an unreadable size, so the loop starts at one.
+		for rows := 1; rows < 40; rows++ {
+			short := staffTestFrame(staffScreenState{progress: progress, question: question, status: read}, 100, rows)
+			full := staffTestFrame(staffScreenState{progress: progress, question: question}, 100, rows)
+			at := fmt.Sprintf("at %d rows (question: %t)", rows, question != nil)
+			if short.answerable != full.answerable {
+				t.Errorf("%s the status changed whether the question is answerable", at)
+			}
+			if len(short.lines) > rows {
+				t.Errorf("%s the screen has %d lines", at, len(short.lines))
+			}
+			// The status never takes the last line of the text above.
+			if strings.Contains(strings.Join(full.lines, "\n"), "line above") && !strings.Contains(strings.Join(short.lines, "\n"), "line above") {
+				t.Errorf("%s the status hides the whole text above", at)
+			}
+			// The status never pushes the list off the top.
+			if short.lines[0] != full.lines[0] {
+				t.Errorf("%s the screen starts with %q, want %q", at, short.lines[0], full.lines[0])
+			}
+		}
+	}
 }

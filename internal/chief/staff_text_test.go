@@ -27,6 +27,16 @@ func TestStaffTextCoversEveryKind(t *testing.T) {
 			t.Errorf("phase %d has no text", p)
 		}
 	}
+	for s := range staffCIStateCount {
+		if staffCIStateTexts[s] == "" {
+			t.Errorf("CI state %d has no text", s)
+		}
+	}
+	for _, s := range prStates {
+		if staffPRStateTexts[s] == "" {
+			t.Errorf("PR state %d has no text", s)
+		}
+	}
 	for k := range relayBlockKindCount {
 		if relayBlockTexts[k] == "" {
 			t.Errorf("relay block %d has no text", k)

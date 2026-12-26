@@ -2,7 +2,8 @@
 // head commit, ignoring external reviewer apps such as CodeRabbit and Sourcery.
 //
 // It is shared by internal/fixprguard and internal/mergepr so both enforce the
-// same GitHub Actions CI boundary. Every response from gh is untrusted: it is
+// same GitHub Actions CI boundary, and by internal/chief, which shows the state
+// to the human. Every response from gh is untrusted: it is
 // bounded in size, validated with internal/strictjson, and never echoed into
 // error messages.
 package ghci
@@ -113,6 +114,17 @@ const prChecksQuery = `query($owner: String!, $name: String!, $number: Int!) {
     }
   }
 }`
+
+// The values GitHub's GraphQL reference lists for CheckStatusState and
+// CheckConclusionState. A value outside them is reported by
+// Result.UnknownValue; it does not change State.
+var (
+	knownStatuses    = []string{statusCompleted, "IN_PROGRESS", "PENDING", "QUEUED", "REQUESTED", "WAITING"}
+	knownConclusions = []string{
+		"ACTION_REQUIRED", "CANCELLED", "FAILURE", "NEUTRAL", conclusionSkipped,
+		"STALE", "STARTUP_FAILURE", conclusionSuccess, "TIMED_OUT",
+	}
+)
 
 var (
 	// ErrInvalidRequest reports invalid caller arguments to ResolveRepo,
@@ -236,6 +248,12 @@ type Result struct {
 	Suites  int              `json:"suites"`
 	Checks  int              `json:"checks"`
 	Failing []FailingCheck   `json:"failing"`
+	// UnknownValue reports a status or conclusion GitHub does not list, in an
+	// evaluated check suite, in one of its check runs, or in a suite left out
+	// of the evaluation because it had nothing to run, so it can be true when
+	// Suites is 0. State was decided as for any other value. A null conclusion
+	// is no value. It is not part of the encoded result.
+	UnknownValue bool `json:"-"`
 }
 
 // WaitOptions bounds polling in WaitPR.
@@ -562,15 +580,17 @@ func unreadableResult(reason UnreadableReason, head string) Result {
 }
 
 type parsedCheckRun struct {
-	name       string
-	status     string
-	conclusion string
-	url        string
+	name          string
+	status        string
+	conclusion    string
+	hasConclusion bool // false for a null conclusion
+	url           string
 }
 
 type parsedCheckSuite struct {
 	status         string
 	conclusion     string
+	hasConclusion  bool // false for a null conclusion
 	createdAt      time.Time
 	hasWorkflowRun bool
 	workflowName   string
@@ -767,6 +787,7 @@ func parseCheckSuite(node strictjson.Value) (parsedCheckSuite, bool, error) {
 	return parsedCheckSuite{
 		status:         status,
 		conclusion:     conclusion,
+		hasConclusion:  hasConclusion,
 		createdAt:      createdAt,
 		hasWorkflowRun: hasWorkflowRun,
 		workflowName:   workflowName,
@@ -890,10 +911,11 @@ func parseCheckRun(node strictjson.Value) (parsedCheckRun, error) {
 		return parsedCheckRun{}, errRejected
 	}
 	return parsedCheckRun{
-		name:       name,
-		status:     status,
-		conclusion: conclusion,
-		url:        rawURL,
+		name:          name,
+		status:        status,
+		conclusion:    conclusion,
+		hasConclusion: hasConclusion,
+		url:           rawURL,
 	}, nil
 }
 
@@ -902,6 +924,17 @@ func parseCheckRun(node strictjson.Value) (parsedCheckRun, error) {
 // passed evaluation.
 func evaluateSuites(head string, suites []parsedCheckSuite) Result {
 	evaluated := selectEvaluatedSuites(suites)
+	res := resultOfSuites(head, evaluated)
+	// A suite ignored for having nothing to run may be ignored only because
+	// its status is not a listed one, so its values are checked too.
+	ignored := slices.DeleteFunc(slices.Clone(suites), func(s parsedCheckSuite) bool { return !isIgnoredSuite(s) })
+	res.UnknownValue = hasUnknownValue(slices.Concat(evaluated, ignored))
+	return res
+}
+
+// resultOfSuites applies the fail-fast, pending, passed order to the
+// evaluated suites.
+func resultOfSuites(head string, evaluated []parsedCheckSuite) Result {
 	totalChecks, failing := collectFailingChecks(evaluated)
 	if len(failing) > 0 {
 		return Result{
@@ -934,6 +967,25 @@ func evaluateSuites(head string, suites []parsedCheckSuite) Result {
 		Checks:  totalChecks,
 		Failing: failing,
 	}
+}
+
+// hasUnknownValue reports a status or a non-null conclusion outside the listed
+// values.
+func hasUnknownValue(evaluated []parsedCheckSuite) bool {
+	unknown := func(status, conclusion string, hasConclusion bool) bool {
+		return !slices.Contains(knownStatuses, status) || (hasConclusion && !slices.Contains(knownConclusions, conclusion))
+	}
+	for _, suite := range evaluated {
+		if unknown(suite.status, suite.conclusion, suite.hasConclusion) {
+			return true
+		}
+		for _, run := range suite.runs {
+			if unknown(run.status, run.conclusion, run.hasConclusion) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func collectFailingChecks(evaluated []parsedCheckSuite) (int, []FailingCheck) {
@@ -1004,13 +1056,19 @@ func allSuitesAndRunsPassed(evaluated []parsedCheckSuite) bool {
 	return true
 }
 
+// isIgnoredSuite reports a suite that has nothing to evaluate: no check run,
+// no workflow run, and not completed.
+func isIgnoredSuite(suite parsedCheckSuite) bool {
+	return len(suite.runs) == 0 && !suite.hasWorkflowRun && suite.status != statusCompleted
+}
+
 func selectEvaluatedSuites(suites []parsedCheckSuite) []parsedCheckSuite {
 	var unnamed []parsedCheckSuite
 	latestByWorkflow := map[string]parsedCheckSuite{}
 	var workflowOrder []string
 
 	for _, suite := range suites {
-		if len(suite.runs) == 0 && !suite.hasWorkflowRun && suite.status != statusCompleted {
+		if isIgnoredSuite(suite) {
 			continue
 		}
 		if suite.hasWorkflowRun && suite.workflowName != "" {

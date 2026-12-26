@@ -570,3 +570,26 @@ func TestStaffViewLoop(t *testing.T) {
 		t.Errorf("writes %q", out.writes)
 	}
 }
+
+// TestStaffViewShowsStatus: a new status redraws the screen, keeps the input
+// typed so far, and its removal takes the lines away.
+func TestStaffViewShowsStatus(t *testing.T) {
+	t.Parallel()
+	h := shownQuestion(t)
+	h.read("1")
+	status := staffStatus{pr: PRStateOpen, threadsRead: true, ci: staffCIPassed}
+	h.view.showStatus(&status)
+	status.ci = staffCIFailed // the view keeps its own copy
+	h.read("")
+	last := func() string { return h.out.writes[len(h.out.writes)-1] }
+	assertHas(t, last(), "CI: 成功")
+	h.view.showStatus(nil)
+	h.read("")
+	if strings.Contains(last(), "CI: ") {
+		t.Errorf("the status stays after its removal:\n%s", last())
+	}
+	h.read("", "\r")
+	if got := h.answer(); got != 1 {
+		t.Errorf("answer %d, want the input typed before the redraws", got)
+	}
+}

@@ -281,35 +281,42 @@ func (p PRFacts) BaseRef() string { return p.baseRef }
 // prURLPrefix starts every PR URL this package accepts.
 const prURLPrefix = "https://github.com/"
 
-// isPRURL reports whether url is https://github.com/<owner>/<repo>/pull/<n>
-// with n the decimal form of number. An owner is 1 to 39 ASCII letters,
-// digits, and hyphens; a repository is ASCII letters, digits, '.', '_', and
-// '-', and neither "." nor "..".
+// isPRURL reports whether url is the URL of the pull request number.
 func isPRURL(url string, number int) bool {
-	rest, ok := strings.CutPrefix(url, prURLPrefix)
-	if !ok {
-		return false
+	_, _, ok := PRURLRepository(url, number)
+	return ok
+}
+
+// PRURLRepository returns the owner and repository of url when it is
+// https://github.com/<owner>/<repo>/pull/<n> with n the decimal form of
+// number. An owner is 1 to 39 ASCII letters, digits, and hyphens; a
+// repository is ASCII letters, digits, '.', '_', and '-', and neither "." nor
+// "..".
+func PRURLRepository(url string, number int) (owner, repo string, ok bool) {
+	rest, found := strings.CutPrefix(url, prURLPrefix)
+	if !found {
+		return "", "", false
 	}
 	parts := strings.Split(rest, "/")
 	const ownerMax = 39
 	if len(parts) != 4 || parts[2] != "pull" || parts[3] != strconv.Itoa(number) {
-		return false
+		return "", "", false
 	}
-	owner, repo := parts[0], parts[1]
+	owner, repo = parts[0], parts[1]
 	if owner == "" || len(owner) > ownerMax || repo == "" || repo == "." || repo == ".." {
-		return false
+		return "", "", false
 	}
 	for i := range len(owner) {
 		if !isASCIIAlnum(owner[i]) && owner[i] != '-' {
-			return false
+			return "", "", false
 		}
 	}
 	for i := range len(repo) {
 		if c := repo[i]; !isASCIIAlnum(c) && c != '.' && c != '_' && c != '-' {
-			return false
+			return "", "", false
 		}
 	}
-	return true
+	return owner, repo, true
 }
 
 func isASCIIAlnum(c byte) bool {

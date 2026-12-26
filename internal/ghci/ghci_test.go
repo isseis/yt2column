@@ -635,6 +635,7 @@ func TestReadPR(t *testing.T) {
 					{Name: "A", Conclusion: "FUTURE_STATE", URL: testRunURL1},
 					{Name: "B", Conclusion: "NEUTRAL", URL: testRunURL2},
 				},
+				UnknownValue: true,
 			},
 		},
 		{
@@ -1427,5 +1428,74 @@ func TestEnumSafetyAndZeroResult(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"state":"unreadable"`) || !strings.Contains(string(raw), `"reason":""`) {
 		t.Fatalf("zero Result marshaled as %s, want state=unreadable and reason=\"\"", raw)
+	}
+}
+
+// TestUnknownValues: a status or conclusion GitHub does not list is reported,
+// every listed value and a null conclusion are not, and the state is decided
+// as before.
+func TestUnknownValues(t *testing.T) {
+	t.Parallel()
+	req := testReq()
+	read := func(t *testing.T, edit func(s *testSuiteSpec)) Result {
+		t.Helper()
+		suite := passingCISuite()
+		edit(&suite)
+		fake := cmdrunnertestutil.New(t, cmdrunnertestutil.Step{
+			Name: ghCommand,
+			Args: testGraphQLArgs(req),
+			Out:  buildGraphQLResponse(t, testHead, testHead, false, []testSuiteSpec{suite}),
+		})
+		got, err := ReadPR(context.Background(), fake, req)
+		if err != nil {
+			t.Fatalf("ReadPR: %v", err)
+		}
+		return got
+	}
+	runValues := func(status string, conclusion *string) func(*testSuiteSpec) {
+		return func(s *testSuiteSpec) {
+			s.runs[0].status, s.runs[0].conclusion = status, conclusion
+		}
+	}
+	suiteValues := func(status string, conclusion *string) func(*testSuiteSpec) {
+		return func(s *testSuiteSpec) { s.status, s.conclusion = status, conclusion }
+	}
+	type unknownCase struct {
+		name    string
+		edit    func(*testSuiteSpec)
+		unknown bool
+		state   State
+	}
+	cases := []unknownCase{
+		{"unknown run status", runValues("PAUSED", nil), true, StatePending},
+		{"unknown run conclusion", runValues(statusCompleted, new("PARTIAL")), true, StateFailed},
+		{"empty conclusion of a pending run", runValues("IN_PROGRESS", new("")), true, StatePending},
+		{"unknown suite status", suiteValues("PAUSED", nil), true, StatePending},
+		{"unknown suite conclusion", suiteValues(statusCompleted, new("PARTIAL")), true, StateFailed},
+		{"null conclusion of a queued suite", suiteValues("QUEUED", nil), false, StatePending},
+		{"unknown status of a suite with nothing to run", func(s *testSuiteSpec) {
+			s.status, s.conclusion, s.runs, s.hasWorkflowRun = "PAUSED", nil, nil, false
+		}, true, StatePending},
+	}
+	// The values GitHub lists, written here so that one missing from the
+	// package's lists fails the test.
+	for _, status := range []string{"IN_PROGRESS", "PENDING", "QUEUED", "REQUESTED", "WAITING"} {
+		cases = append(cases, unknownCase{"known status " + status, runValues(status, nil), false, StatePending})
+	}
+	for conclusion, state := range map[string]State{
+		"ACTION_REQUIRED": StateFailed, "CANCELLED": StateFailed, "FAILURE": StateFailed,
+		"NEUTRAL": StateFailed, "SKIPPED": StatePassed, "STALE": StateFailed,
+		"STARTUP_FAILURE": StateFailed, "SUCCESS": StatePassed, "TIMED_OUT": StateFailed,
+	} {
+		cases = append(cases, unknownCase{"known conclusion " + conclusion, runValues("COMPLETED", new(conclusion)), false, state})
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := read(t, tc.edit)
+			if got.UnknownValue != tc.unknown || got.State != tc.state {
+				t.Errorf("unknown %v state %v, want %v %v", got.UnknownValue, got.State, tc.unknown, tc.state)
+			}
+		})
 	}
 }

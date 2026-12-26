@@ -147,6 +147,26 @@ func (c Commands) gh(ctx context.Context, dir string, args ...string) ([]byte, e
 	return c.run(ctx, ghTimeout, dir, env, ghProgram, args)
 }
 
+// errNotGH reports a program other than gh asked of ghRunner's Runner.
+var errNotGH = errors.New("not the gh program")
+
+// ghRunner returns a cmdrunner.Runner, for a package that takes one, that
+// runs gh in dir with the rules of gh: the environment, the time limit, and
+// the output cap. Contract: a name other than gh runs nothing.
+func (c Commands) ghRunner(dir string) cmdrunner.Runner { return ghOnlyRunner{cmds: c, dir: dir} }
+
+type ghOnlyRunner struct {
+	cmds Commands
+	dir  string
+}
+
+func (r ghOnlyRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	if name != ghProgram {
+		return nil, fmt.Errorf("run %q: %w", name, errNotGH)
+	}
+	return r.cmds.gh(ctx, r.dir, args...)
+}
+
 // ps runs psProgram with psArgs and returns its standard output. Contract: it
 // runs the absolute psProgram, never a ps found on PATH, with psEnv and none
 // of the process environment, within psTimeout and psMaxOutput.
