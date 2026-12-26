@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-26 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-26 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -576,3 +576,5 @@ PR-3 では golden の本文もすべて変わり、差分を読んでフロン�
 -   本タスクより後の機能の追加（投稿日の表示、[#879](https://github.com/isseis/yt2column/issues/879)）は、設計書 §9 のとおり別のタスクで扱う。
 
 ## 変更履歴
+
+- 2026-12-26 承認（isseis、#1502）
