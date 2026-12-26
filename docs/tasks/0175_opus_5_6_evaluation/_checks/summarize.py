@@ -4,9 +4,9 @@
   summarize.py [--extra-logs DIR] check-record RECORD.md   (the tables are in the record verbatim)
   summarize.py reproduce LOG_DIR                           (the values of an earlier run's logs)
 
---extra-logs (default EVAL_DIR/0170/opus56/log) holds logs of earlier candidate
-runs; they count for the output and speed values only, not for costs and
-averages.
+The candidate's earlier logs in EVAL_DIR/0170/opus56/log, and those of any
+--extra-logs directory, count for the output and speed values only, not for
+costs and averages.
 """
 
 import argparse
@@ -258,7 +258,7 @@ def tables(args):
         failed.append([call.name, call.article, STAGE_NAMES[call.stage], kind, cost, word or ""])
 
     # The candidate's earlier articles always count for the output and speed values.
-    for directory in args.extra_logs or [args.eval_dir / "0170" / "opus56" / "log"]:
+    for directory in [args.eval_dir / "0170" / "opus56" / "log"] + args.extra_logs:
         for article, stage, log in legacy_samples(directory):
             samples.append(("%s %s（既存）" % (article, STAGE_NAMES[stage]), log.tokens[(stage, "run")][3], log.legacy_end[1]))
 
