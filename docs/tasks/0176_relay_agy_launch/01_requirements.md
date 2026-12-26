@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-26 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-26 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -240,3 +240,7 @@
 | 自動の起動 | automatic launch | `/relayreview <PR>` が、起動部品で `agy` にレビューさせること |
 | 人が受け渡す形 | manual handover | 利用者がレビュアーにプロンプトのファイルを渡し、結果のフェーズを自分で始める形。`/relayreview <PR> manual` で選ぶ |
 | 材料（受け渡しのレビュー） | relay review material | レビュアーに見せるコミットメッセージ、差分、ファイルの全文、タスクの文書 |
+
+## 変更履歴
+
+- 2026-12-26 承認（isseis、#1497）
