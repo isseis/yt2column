@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-26 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-26 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -651,3 +651,7 @@ PR の境界は実装計画書で決める。日本語のリテラルを加え�
 
 -   **投稿日（[#879](https://github.com/isseis/yt2column/issues/879)）:** 画面の出典は `dl` なので、チャンネルの行に値を足せる。Markdown の出典の行は、`internal/publisher/provenance.go` だけを変えればよい。
 -   **工程の追加:** `publisher.Models` と結果の JSON の `models` に欄を足す。結果の検査は閉じた集合なので、拡張も同じ PR で変える必要がある。
+
+## 変更履歴
+
+- 2026-12-26 承認（isseis、#1499）
