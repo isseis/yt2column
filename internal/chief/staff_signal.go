@@ -1,0 +1,606 @@
+package chief
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// This file receives the signals of a chief staff process apart from the
+// workflow, the display, and the status reads, so a blocked terminal write or
+// a slow command never delays them. staffJob is what the workflow component
+// sees: where it may stand by, and when it has to stop. staffSupervisor is the
+// other side: it handles the signals, suspends the process, bounds the cleanup
+// and the last write, and turns a panic into an ordinary failure.
+
+// The limits of the supervisor.
+const (
+	// staffCleanupLimit is how long the cleanup after a signal may take, the
+	// wait for the worktree's exclusion included.
+	staffCleanupLimit = 10 * time.Second
+	// staffLastWriteLimit is how long the last write to the terminal, and the
+	// one that leaves the alternate screen before a suspension, may take: a
+	// terminal whose other side reads nothing would block them forever.
+	staffLastWriteLimit = 2 * time.Second
+	// staffAbortGrace is how long an aborted workflow component has to
+	// return: a record it was changing is told as it is, and its commands get
+	// the signal to end.
+	staffAbortGrace = 500 * time.Millisecond
+	// staffStopSettle is how long the supervisor looks for an ending signal
+	// before it stops the process. One that arrived while the process was
+	// stopped is delivered along with SIGCONT, in no fixed order.
+	staffStopSettle = 50 * time.Millisecond
+)
+
+// The reasons the workflow component is told to stop by. errStaffHumanStop is
+// a signal, errStaffTerminalLost a terminal that could not be set up again
+// after a suspension, errStaffSendCut a send stopped or suspended before its
+// input was confirmed.
+var (
+	errStaffHumanStop    = errors.New("stopped by the human")
+	errStaffTerminalLost = errors.New("the terminal could not be set up again")
+	errStaffSendCut      = errors.New("the send was cut short")
+	errStaffAborted      = errors.New("the run was aborted")
+)
+
+// staffJob is the workflow component's side of the signals. Its methods up to
+// expect are the component's, called from its one goroutine except cut; the
+// others are the supervisor's.
+//
+// The component works in rounds. It starts each with proceed, reads with the
+// context proceed gave, and when that context ends it drops what it read,
+// counts no failure, and starts the next round. It brackets every send with
+// beginSend and endSend, and it changes the records of the run's end only in
+// the context cleanup gives.
+type staffJob struct {
+	cleanupLimit time.Duration
+	// changed wakes the supervisor when standsBy or inCleanup may have changed.
+	changed chan struct{}
+
+	mu       sync.Mutex
+	reads    context.Context
+	cancel   context.CancelFunc
+	released chan struct{} // closed when a hold ends; nil without one
+	parked   bool
+	sending  bool
+	wasCut   bool
+	stopped  error
+	aborted  bool
+	cleaning bool
+	endClean context.CancelFunc
+	fallback staffEnding
+}
+
+func newStaffJob(cleanupLimit time.Duration) *staffJob {
+	j := &staffJob{cleanupLimit: cleanupLimit, changed: make(chan struct{}, 1)}
+	j.reads, j.cancel = context.WithCancel(context.Background())
+	return j
+}
+
+// proceed stands by while the process is to be suspended, and returns the
+// context of the next round's reads and waits. An error means that the
+// component stops the workflow and cleans up.
+func (j *staffJob) proceed() (context.Context, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.standByLocked()
+	if j.stopped != nil {
+		return nil, j.stopped
+	}
+	return j.reads, nil
+}
+
+// standByLocked waits until no hold is in effect. It gives up the lock while
+// it waits.
+func (j *staffJob) standByLocked() {
+	for j.released != nil {
+		released := j.released
+		j.parked = true
+		j.notify()
+		j.mu.Unlock()
+		<-released
+		j.mu.Lock()
+		j.parked = false
+	}
+}
+
+// sleep waits d in a round's context and returns how much of a wait's limit it
+// used: d for a whole wait, and nothing for one a suspension or a stop ended,
+// so the time the process was suspended never counts.
+func (j *staffJob) sleep(ctx context.Context, d time.Duration) (time.Duration, error) {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-timer.C:
+		return d, nil
+	}
+}
+
+// beginSend starts a send, right before its first record is written, in the
+// round whose context is given. When it reports false nothing may be sent or
+// recorded: that round's checks are from before a suspension or a stop, so the
+// component starts the next round, which checks everything again.
+func (j *staffJob) beginSend(round context.Context) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if round.Err() != nil {
+		return false
+	}
+	j.sending = true
+	return true
+}
+
+// cut reports whether the send in progress must type nothing more. The herdr
+// call that is running goes on to its own limit.
+func (j *staffJob) cut() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.wasCut
+}
+
+// endSend ends the send beginSend started, once its input was confirmed or it
+// stopped. After a suspension or a stop during the send it stands by first,
+// then returns errStaffSendCut: the component stops the workflow, with the
+// pane's work unknown.
+func (j *staffJob) endSend() error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.sending = false
+	if !j.wasCut {
+		return nil
+	}
+	j.standByLocked()
+	return errStaffSendCut
+}
+
+// cleanup starts the cleanup and returns its context, which has a limit when a
+// signal stopped the run. From here on the process is not suspended. ok is
+// false when the run was aborted: the component touches no record then.
+func (j *staffJob) cleanup() (ctx context.Context, ok bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.aborted {
+		return nil, false
+	}
+	j.cleaning = true
+	j.releaseLocked()
+	if j.stopped != nil {
+		ctx, j.endClean = context.WithTimeout(context.Background(), j.cleanupLimit)
+	} else {
+		ctx, j.endClean = context.WithCancel(context.Background())
+	}
+	j.notify()
+	return ctx, true
+}
+
+// expect gives the ending to show when the component cannot return its own: it
+// panicked, or its cleanup was aborted. The component calls it whenever what
+// the ending would say of the records changes.
+func (j *staffJob) expect(end staffEnding) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.fallback = end
+}
+
+func (j *staffJob) expected() staffEnding {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.fallback
+}
+
+func (j *staffJob) notify() {
+	select {
+	case j.changed <- struct{}{}:
+	default:
+	}
+}
+
+// hold asks the component to stand by: it ends the reads, and a send in
+// progress types nothing more. It reports false when the component is past
+// that: stopped or cleaning up.
+func (j *staffJob) hold() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.stopped != nil || j.cleaning {
+		return false
+	}
+	if j.released == nil {
+		j.released = make(chan struct{})
+	}
+	j.wasCut = j.wasCut || j.sending
+	j.cancel()
+	return true
+}
+
+// release ends a hold.
+func (j *staffJob) release() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.releaseLocked()
+}
+
+func (j *staffJob) releaseLocked() {
+	if j.released == nil {
+		return
+	}
+	close(j.released)
+	j.released = nil
+	if j.stopped == nil {
+		j.reads, j.cancel = context.WithCancel(context.Background())
+	}
+}
+
+// halt tells the component to stop the workflow because of cause, which wakes
+// it when it stands by. It reports whether a send is in progress. The first
+// cause stands, and a component already cleaning up goes on.
+func (j *staffJob) halt(cause error) (sending bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.stopped == nil && !j.cleaning {
+		j.stopped = cause
+	}
+	j.wasCut = j.wasCut || j.sending
+	j.cancel()
+	j.releaseLocked()
+	return j.sending
+}
+
+// abort ends the cleanup too, and keeps one that has not started from starting.
+func (j *staffJob) abort() {
+	j.halt(errStaffAborted)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.aborted = true
+	if j.endClean != nil {
+		j.endClean()
+	}
+}
+
+func (j *staffJob) standsBy() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.parked
+}
+
+func (j *staffJob) inCleanup() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.cleaning
+}
+
+// sendWasCut reports whether a send was cut short and has ended, so nothing
+// but the cleanup is left.
+func (j *staffJob) sendWasCut() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.wasCut && !j.sending
+}
+
+// staffSignals are the signals the supervisor handles, by what they do. Each
+// channel holds one signal, so a repeated one is one, and no kind crowds out
+// another. SIGWINCH is not among them: the display reads the size each time it
+// draws.
+type staffSignals struct {
+	interrupt chan os.Signal // SIGINT, SIGQUIT: the human's keys
+	terminate chan os.Signal // SIGTERM, SIGHUP
+	suspend   chan os.Signal // SIGTSTP
+	resume    chan os.Signal // SIGCONT
+}
+
+func newStaffSignals() staffSignals {
+	return staffSignals{
+		interrupt: make(chan os.Signal, 1),
+		terminate: make(chan os.Signal, 1),
+		suspend:   make(chan os.Signal, 1),
+		resume:    make(chan os.Signal, 1),
+	}
+}
+
+// listenStaffSignals starts receiving the signals, for the rest of the
+// process. Call it before the terminal's settings change. SIGTTIN is ignored:
+// a terminal read in the background then fails instead of stopping the process
+// again before it can handle an ending signal.
+func listenStaffSignals() staffSignals {
+	s := newStaffSignals()
+	signal.Ignore(syscall.SIGTTIN)
+	signal.Notify(s.interrupt, syscall.SIGINT, syscall.SIGQUIT)
+	signal.Notify(s.terminate, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(s.suspend, syscall.SIGTSTP)
+	signal.Notify(s.resume, syscall.SIGCONT)
+	return s
+}
+
+// stopStaffProcess stops this process as a shell's job. SIGSTOP needs no
+// change of the SIGTSTP handler, which another Ctrl-Z could meet half done.
+func stopStaffProcess() { _ = syscall.Kill(syscall.Getpid(), syscall.SIGSTOP) }
+
+// staffJobTerminal is the part of *terminal.Terminal the supervisor uses.
+type staffJobTerminal interface {
+	EnterKeyMode() error
+	Restore() error
+	ForegroundGroup() (int, error)
+}
+
+// staffDisplay is the display as the supervisor sees it.
+type staffDisplay interface {
+	// start opens the screen and runs the display's loop with spawn.
+	start(spawn func(func())) error
+	// pause stops the drawing and the input reading, waiting at most limit.
+	// With leave it returns to the original screen first. Pausing again does
+	// nothing.
+	pause(leave bool, limit time.Duration)
+	// resume withdraws the question and draws the screen anew, after the
+	// terminal was set up.
+	resume()
+	finish(end staffEnding)
+}
+
+// staffSupervisor runs one chief staff process under its signals. Its fields
+// below the limits belong to the goroutine of run.
+type staffSupervisor struct {
+	job     *staffJob
+	signals staffSignals
+	term    staffJobTerminal
+	view    staffDisplay
+	group   int    // this process's process group
+	stop    func() // stops the process until SIGCONT
+
+	cleanupLimit   time.Duration
+	lastWriteLimit time.Duration
+	abortGrace     time.Duration
+	settle         time.Duration
+
+	panics chan string
+	done   chan staffEnding
+	// holding is true from a hold until the component stood by.
+	holding bool
+	// away is true while the terminal belongs to the shell.
+	away     bool
+	stopping bool
+	expired  <-chan time.Time
+}
+
+func newStaffSupervisor(signals staffSignals, term staffJobTerminal, view staffDisplay) *staffSupervisor {
+	return &staffSupervisor{
+		job:            newStaffJob(staffCleanupLimit),
+		signals:        signals,
+		term:           term,
+		view:           view,
+		group:          syscall.Getpgrp(),
+		stop:           stopStaffProcess,
+		cleanupLimit:   staffCleanupLimit,
+		lastWriteLimit: staffLastWriteLimit,
+		abortGrace:     staffAbortGrace,
+		settle:         staffStopSettle,
+		panics:         make(chan string, 1),
+		done:           make(chan staffEnding, 1),
+	}
+}
+
+// spawn runs f concurrently. Contract: every goroutine of a chief staff
+// process starts through it, because a panic outside it ends the process with
+// Go's exit code and leaves the terminal as it is.
+func (s *staffSupervisor) spawn(f func()) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				select {
+				case s.panics <- staffPanicText(r):
+				default: // an earlier panic already ends the run
+				}
+			}
+		}()
+		f()
+	}()
+}
+
+// staffPanicText is the detail shown for a recovered panic, with the stack of
+// the goroutine that calls it.
+func staffPanicText(r any) string { return fmt.Sprintf("panic: %v\n%s", r, debug.Stack()) }
+
+// run opens the display, runs work, the workflow component, and returns how
+// the process ends. Contract: when it returns, the terminal has its settings
+// from before the start, unless it belongs to the shell or is gone; the caller
+// ends the process, since an aborted component may still be running.
+func (s *staffSupervisor) run(work func(*staffJob) staffEnding) (exit StaffExit) {
+	defer func() {
+		if r := recover(); r != nil {
+			exit = s.failed(staffPanicText(r))
+		}
+	}()
+	if err := s.view.start(s.spawn); err != nil {
+		return s.finish(staffEnding{detail: err.Error(), record: staffRecordNotCreated})
+	}
+	s.job.expect(staffEnding{record: staffRecordNotCreated})
+	s.spawn(func() { s.done <- work(s.job) })
+	for {
+		select {
+		case end := <-s.done:
+			return s.finish(end)
+		case text := <-s.panics:
+			return s.failed(text)
+		case <-s.expired:
+			return s.aborted()
+		case <-s.signals.interrupt:
+			if s.inCleanup() {
+				return s.aborted()
+			}
+			s.halt(errStaffHumanStop)
+		case <-s.signals.terminate:
+			if !s.inCleanup() {
+				s.halt(errStaffHumanStop)
+			}
+		case <-s.signals.suspend:
+			if !s.holding && s.job.hold() {
+				s.holding = true
+			}
+		case <-s.signals.resume:
+			s.continued()
+		case <-s.job.changed:
+		}
+		if s.holding && s.inCleanup() {
+			s.holding = false
+		}
+		if s.holding && s.job.standsBy() {
+			s.holding = false
+			s.suspend()
+		}
+	}
+}
+
+func (s *staffSupervisor) inCleanup() bool { return s.stopping || s.job.inCleanup() }
+
+// halt stops the workflow because of cause and starts the cleanup's limit. A
+// herdr call that is sending goes on to its own limit first.
+func (s *staffSupervisor) halt(cause error) {
+	s.stopping = true
+	limit := s.cleanupLimit
+	if s.job.halt(cause) {
+		limit += herdrTimeout
+	}
+	s.expired = time.After(limit)
+}
+
+// foreground reports whether this process may use the terminal: false when
+// another group has it, and when that cannot be read.
+func (s *staffSupervisor) foreground() bool {
+	group, err := s.term.ForegroundGroup()
+	return err == nil && group == s.group
+}
+
+// mayTouchTerminal is foreground for the end of the run. A terminal whose
+// group cannot be read is still put back when it was not handed to the shell.
+func (s *staffSupervisor) mayTouchTerminal() bool {
+	group, err := s.term.ForegroundGroup()
+	if err != nil {
+		return !s.away
+	}
+	return group == s.group
+}
+
+// continued handles SIGCONT outside a suspension: another process stopped this
+// one with a signal that cannot be caught, with no chance to put the terminal
+// back. In the foreground the terminal is set up again and the component
+// starts a new round; in the background everything stands by and the process
+// stops again.
+func (s *staffSupervisor) continued() {
+	foreground := s.foreground()
+	if !foreground {
+		s.view.pause(false, s.lastWriteLimit)
+	}
+	if s.holding || s.inCleanup() || !s.job.hold() {
+		return
+	}
+	if foreground {
+		s.comeBack()
+		return
+	}
+	s.holding = true
+}
+
+// suspend stops the process until it is in the foreground again or an ending
+// signal came. The component stands by. A process already in the background
+// leaves the terminal alone, which the shell has.
+func (s *staffSupervisor) suspend() {
+	foreground := s.foreground()
+	s.view.pause(foreground, s.lastWriteLimit)
+	if foreground {
+		_ = s.term.Restore()
+	}
+	s.away = true
+	for {
+		select {
+		case <-s.signals.interrupt:
+			s.halt(errStaffHumanStop)
+			return
+		case <-s.signals.terminate:
+			s.halt(errStaffHumanStop)
+			return
+		case <-s.signals.resume:
+		case <-time.After(s.settle):
+			s.stop()
+			<-s.signals.resume
+		}
+		if s.foreground() {
+			s.comeBack()
+			return
+		}
+	}
+}
+
+// comeBack sets up the terminal and lets the component go on. After a send
+// that was cut short only the cleanup is left, which needs no screen.
+func (s *staffSupervisor) comeBack() {
+	if s.job.sendWasCut() {
+		s.job.release()
+		return
+	}
+	if err := s.term.EnterKeyMode(); err != nil {
+		s.halt(errStaffTerminalLost)
+		return
+	}
+	s.away = false
+	s.view.resume()
+	s.job.release()
+}
+
+// aborted ends the run without waiting for the cleanup, with the ending the
+// component returns within the grace or, failing that, the one it said to
+// expect.
+func (s *staffSupervisor) aborted() StaffExit {
+	s.job.abort()
+	select {
+	case end := <-s.done:
+		return s.finish(end)
+	case text := <-s.panics:
+		return s.failed(text)
+	case <-time.After(s.abortGrace):
+		return s.finish(s.job.expected())
+	}
+}
+
+// failed ends the run after a panic. Contract: no record is touched from here
+// on, even when the component could still clean up.
+func (s *staffSupervisor) failed(text string) StaffExit {
+	s.job.abort()
+	select {
+	case <-s.done:
+	case <-time.After(s.abortGrace):
+	}
+	end := s.job.expected()
+	end.exit, end.detail = StaffExitFailure, text
+	return s.finish(end)
+}
+
+// finish shows the ending and puts the terminal back, unless the terminal
+// belongs to the shell. A last write that takes too long is given up.
+func (s *staffSupervisor) finish(end staffEnding) StaffExit {
+	if !s.mayTouchTerminal() {
+		return end.exit
+	}
+	ended := make(chan bool, 1)
+	s.spawn(func() {
+		shown := false
+		defer func() { ended <- shown }()
+		s.view.finish(end)
+		shown = true
+	})
+	select {
+	case shown := <-ended:
+		if !shown { // it panicked
+			end.exit = StaffExitFailure
+		}
+	case <-time.After(s.lastWriteLimit):
+	}
+	// The display put the terminal back unless it was stuck or panicked.
+	_ = s.term.Restore()
+	return end.exit
+}

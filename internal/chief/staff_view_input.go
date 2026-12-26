@@ -28,6 +28,7 @@ var (
 	_ staffTerminal   = (*terminal.Terminal)(nil)
 	_ staffFrontend   = (*staffView)(nil)
 	_ staffStatusSink = (*staffView)(nil)
+	_ staffDisplay    = (*staffView)(nil)
 )
 
 // The control sequences of the alternate screen.
@@ -86,14 +87,19 @@ type staffView struct {
 	status   *staffStatus
 	// generation changes whenever the question to answer changes.
 	generation int
+	// reopen makes the loop enter the alternate screen and draw it anew.
+	reopen bool
 
 	answerCh chan staffAnswer
+	pauses   chan *staffPause
+	paused   *staffPause // the pause in effect; belongs to the supervisor
 	stop     chan struct{}
 	done     chan struct{}
 	opened   bool
 	finish1  sync.Once
 
-	// The rest belongs to the loop.
+	// The rest belongs to the loop, and to finish once the loop ended.
+	altScreen   bool // the alternate screen was entered and not left
 	entry       []byte
 	entryGen    int // the generation of the question the entry answers
 	sending     bool
@@ -108,6 +114,13 @@ type staffView struct {
 	lastWrite   time.Time
 }
 
+// staffPause asks the loop to stand by: it closes parked once it does, and
+// goes on when resume is closed.
+type staffPause struct {
+	leave          bool // return to the original screen first
+	parked, resume chan struct{}
+}
+
 // newStaffView returns a display on term that writes to out. It does not
 // start the loop; start does.
 func newStaffView(term staffTerminal, out io.Writer, now func() time.Time, sleep func(time.Duration)) *staffView {
@@ -117,40 +130,98 @@ func newStaffView(term staffTerminal, out io.Writer, now func() time.Time, sleep
 		now:      now,
 		sleep:    sleep,
 		answerCh: make(chan staffAnswer, 1),
+		pauses:   make(chan *staffPause),
 		stop:     make(chan struct{}),
 	}
 }
 
-// open reads keys one at a time and switches to the alternate screen.
+// open reads keys one at a time and makes the loop's first step switch to the
+// alternate screen. It writes nothing itself: a write may block, and the
+// caller also handles the signals.
 func (v *staffView) open() error {
 	if err := v.term.EnterKeyMode(); err != nil {
 		// The settings may have changed before the error.
 		_ = v.term.Restore()
 		return err
 	}
-	v.opened = true
-	_, _ = io.WriteString(v.out, enterAltScreen)
+	v.opened, v.reopen = true, true
 	return nil
 }
 
-// start opens the screen and runs the loop.
-func (v *staffView) start() error {
+// start opens the screen and runs the loop with spawn.
+func (v *staffView) start(spawn func(func())) error {
 	if err := v.open(); err != nil {
 		return err
 	}
 	v.done = make(chan struct{})
-	go func() {
+	spawn(func() {
 		defer close(v.done)
 		for {
 			select {
 			case <-v.stop:
 				return
+			case p := <-v.pauses:
+				v.park(p)
 			default:
 				v.step()
 			}
 		}
-	}()
+	})
 	return nil
+}
+
+// park stands by until the pause ends or the view finishes.
+func (v *staffView) park(p *staffPause) {
+	if p.leave && v.altScreen {
+		_, _ = io.WriteString(v.out, leaveAltScreen)
+		v.altScreen = false
+	}
+	close(p.parked)
+	select {
+	case <-p.resume:
+	case <-v.stop:
+	}
+}
+
+// pause makes the loop stand by, after leaving the alternate screen when leave
+// is true, and waits for it at most limit: a loop stuck in a write does not
+// answer. Pausing a paused view does nothing. pause and resume are called from
+// one goroutine.
+func (v *staffView) pause(leave bool, limit time.Duration) {
+	if v.paused != nil {
+		return
+	}
+	p := &staffPause{leave: leave, parked: make(chan struct{}), resume: make(chan struct{})}
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case v.pauses <- p:
+		v.paused = p
+	case <-timer.C:
+		return
+	}
+	select {
+	case <-p.parked:
+	case <-timer.C:
+	}
+}
+
+// resume draws the screen anew once the terminal was set up again, and ends a
+// pause. The question shown before is withdrawn, with the input typed for it
+// and an answer nobody took.
+func (v *staffView) resume() {
+	v.withdraw()
+	select {
+	case <-v.answerCh:
+	default:
+	}
+	v.mu.Lock()
+	v.reopen = true
+	v.mu.Unlock()
+	if v.paused != nil {
+		close(v.paused.resume)
+		v.paused = nil
+	}
 }
 
 func (v *staffView) progress(p staffProgressState) {
@@ -205,9 +276,11 @@ func (v *staffView) close(end staffEnding) {
 	if err != nil || size.Columns <= 0 {
 		size.Columns = fallbackColumns
 	}
-	// A view that never opened the screen has nothing to leave or restore.
-	if v.opened {
+	if v.altScreen {
 		_, _ = io.WriteString(v.out, leaveAltScreen)
+	}
+	// A view that never changed the terminal has nothing to restore.
+	if v.opened {
 		_ = v.term.Restore()
 	}
 	v.mu.Lock()
@@ -231,7 +304,15 @@ func (v *staffView) step() {
 		q := *v.question
 		state.question = &q
 	}
+	reopen := v.reopen
+	v.reopen = false
 	v.mu.Unlock()
+
+	if reopen {
+		v.altScreen = true
+		v.lastFrame = ""
+		_, _ = io.WriteString(v.out, enterAltScreen)
+	}
 
 	if generation != v.entryGen {
 		v.entryGen, v.entry, v.sending = generation, nil, false

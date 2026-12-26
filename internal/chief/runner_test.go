@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/cmdrunner"
 )
 
 // TestCommandsEnvironment checks the environment, directory, and time limit
@@ -155,5 +157,51 @@ func TestGHRunnerRunsOnlyGH(t *testing.T) {
 	}
 	if calls[0].dir != "/repo" || calls[0].limit <= 0 || calls[0].limit > ghTimeout || slices.Contains(calls[0].env, "GH_REPO=o/r") || !slices.Contains(calls[0].env, "HOME=/h") {
 		t.Errorf("call %+v", calls[0])
+	}
+}
+
+// TestCommandsProcessGroup: only the runner made for staff starts its commands
+// in their own process group, with time to end; every kind of command,
+// including the gh a package runs through ghRunner, gets the same options.
+func TestCommandsProcessGroup(t *testing.T) {
+	t.Parallel()
+	var opts []cmdrunner.Options
+	rec := newRecorder(t)
+	rec.reply("herdr agent list", nil)
+	rec.reply("git rev-parse HEAD", nil)
+	rec.reply("gh pr list", nil)
+	rec.reply("gh pr view 41", nil)
+	rec.reply("/bin/ps -A -o pid=,ppid=", nil)
+	plain := NewCommands(func(o cmdrunner.Options) cmdrunner.Runner {
+		opts = append(opts, o)
+		return recordingRunner{r: rec, opts: o}
+	}, nil)
+	for _, tc := range []struct {
+		name  string
+		cmds  Commands
+		group bool
+		grace time.Duration
+	}{
+		{"staff", plain.inOwnGroups(), true, staffGroupStopGrace},
+		{"others", plain, false, 0},
+	} {
+		opts = nil
+		ctx := context.Background()
+		_, herdrErr := tc.cmds.herdr(ctx, "agent", "list")
+		_, gitErr := tc.cmds.git(ctx, "/work/tree", "rev-parse", "HEAD")
+		_, ghErr := tc.cmds.gh(ctx, "/work/tree", "pr", "list")
+		_, runnerErr := tc.cmds.ghRunner("/work/tree").Run(ctx, ghProgram, "pr", "view", "41")
+		_, psErr := tc.cmds.ps(ctx)
+		if err := errors.Join(herdrErr, gitErr, ghErr, runnerErr, psErr); err != nil {
+			t.Fatal(err)
+		}
+		if len(opts) != 5 {
+			t.Fatalf("%s: ran %d commands, want 5", tc.name, len(opts))
+		}
+		for i, o := range opts {
+			if o.ProcessGroup != tc.group || o.GroupStopGrace != tc.grace {
+				t.Errorf("%s: command %d: group %v with grace %v, want %v with %v", tc.name, i, o.ProcessGroup, o.GroupStopGrace, tc.group, tc.grace)
+			}
+		}
 	}
 }

@@ -429,7 +429,7 @@ func TestStaffViewOpenFails(t *testing.T) {
 	term := &fakeStaffTerm{enterErr: errors.New("no terminal")}
 	out := &writeLog{}
 	view := newStaffView(term, out, func() time.Time { return staffTestNow }, func(time.Duration) {})
-	if err := view.start(); !errors.Is(err, term.enterErr) {
+	if err := view.start(func(f func()) { go f() }); !errors.Is(err, term.enterErr) {
 		t.Fatalf("start: %v", err)
 	}
 	view.finish(staffEnding{})
@@ -556,7 +556,7 @@ func TestStaffViewLoop(t *testing.T) {
 	term := &fakeStaffTerm{size: terminal.Size{Columns: 100, Rows: 40}}
 	out := &frameSignal{drawn: make(chan struct{}, 1)}
 	view := newStaffView(term, out, func() time.Time { return staffTestNow }, func(time.Duration) {})
-	if err := view.start(); err != nil {
+	if err := view.start(func(f func()) { go f() }); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -591,5 +591,29 @@ func TestStaffViewShowsStatus(t *testing.T) {
 	h.read("", "\r")
 	if got := h.answer(); got != 1 {
 		t.Errorf("answer %d, want the input typed before the redraws", got)
+	}
+}
+
+// TestStaffViewResume: after a suspension the screen is opened again without
+// the question shown before, and an answer nobody took, or a number typed for
+// that question, settles nothing.
+func TestStaffViewResume(t *testing.T) {
+	t.Parallel()
+	for name, typed := range map[string][]string{
+		"an answer nobody took": {"1", "", "\r"},
+		"a number typed":        {"1", ""},
+	} {
+		h := shownQuestion(t)
+		h.read(typed...)
+		written := len(h.out.writes)
+		h.view.resume()
+		h.read("", "\r")
+		if got := h.answer(); got != 0 {
+			t.Errorf("%s: answered %d", name, got)
+		}
+		drawn := h.out.writes[written:]
+		if len(drawn) < 2 || drawn[0] != enterAltScreen || strings.Contains(drawn[1], staffTextPrompt) {
+			t.Errorf("%s: wrote %q", name, drawn)
+		}
 	}
 }

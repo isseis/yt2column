@@ -30,6 +30,10 @@ const (
 	programGate   = 3
 )
 
+// stopSignalShift is where a wait status holds the signal that stopped the
+// process, on macOS and Linux.
+const stopSignalShift = 8
+
 // The commands a Shell sends its process.
 const (
 	commandForeground = "fg"
@@ -278,8 +282,10 @@ func watchProgram(program int, events *os.File) {
 		}
 		e := Event{Kind: EventExited, Code: status.ExitStatus()}
 		switch {
-		case status.Stopped():
-			e = Event{Kind: EventStopped, Code: int(status.StopSignal())}
+		case status.Stopped(), status.Continued():
+			// On macOS the syscall package reads a stop by SIGSTOP as
+			// Continued, which the wait above never asks for.
+			e = Event{Kind: EventStopped, Code: int(uint8(status >> stopSignalShift))}
 		case status.Signaled():
 			e = Event{Kind: EventKilled, Code: int(status.Signal())}
 		}

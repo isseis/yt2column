@@ -16,6 +16,7 @@ const (
 	requestSetSettings  = 0x5402 // TCSETS
 	requestInputWaiting = syscall.TIOCINQ
 	requestFlow         = 0x540a // TCXONC, whose argument 0 is TCOOFF
+	flowResume          = 1      // TCOON
 )
 
 // openMaster makes a pseudo-terminal and returns its master side and the name
@@ -38,4 +39,12 @@ func openMaster(t *testing.T) (*os.File, string) {
 func (p *PTY) StopOutput(t *testing.T) {
 	t.Helper()
 	control(t, p.Slave, requestFlow, nil)
+}
+
+// ResumeOutput ends StopOutput.
+func (p *PTY) ResumeOutput(t *testing.T) {
+	t.Helper()
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, p.Slave.Fd(), requestFlow, flowResume); errno != 0 {
+		t.Fatalf("resume the output: %v", errno)
+	}
 }

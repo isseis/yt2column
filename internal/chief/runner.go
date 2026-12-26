@@ -23,6 +23,8 @@ type RunnerFactory func(cmdrunner.Options) cmdrunner.Runner
 type Commands struct {
 	newRunner RunnerFactory
 	environ   []string
+	// ownGroup runs each command as the leader of its own process group.
+	ownGroup bool
 }
 
 // NewCommands returns the command runner. environ is the environment the
@@ -30,6 +32,15 @@ type Commands struct {
 // copy filtered for it.
 func NewCommands(newRunner RunnerFactory, environ []string) Commands {
 	return Commands{newRunner: newRunner, environ: slices.Clone(environ)}
+}
+
+// inOwnGroups returns the runner chief staff uses: the same commands, each as
+// the leader of its own process group, so the terminal's Ctrl-C and Ctrl-Z
+// reach staff alone and staff decides what happens to the command. A command
+// stopped early gets staffGroupStopGrace to end by itself.
+func (c Commands) inOwnGroups() Commands {
+	c.ownGroup = true
+	return c
 }
 
 // The time limits of the external commands. Each leaves room over the delays
@@ -60,6 +71,10 @@ const psMaxOutput = 1 << 20
 // commandWaitDelay bounds the wait for a command's output after its time
 // limit stops it.
 const commandWaitDelay = 2 * time.Second
+
+// staffGroupStopGrace is how long a command staff stops may take to end
+// before it is killed, so a git fetch removes the locks the worktrees share.
+const staffGroupStopGrace = 2 * time.Second
 
 // The programs chief runs, by the names it finds them on PATH.
 const (
@@ -181,11 +196,15 @@ func (c Commands) run(ctx context.Context, limit time.Duration, dir string, env 
 func (c Commands) runCapped(ctx context.Context, limit time.Duration, maxOutput int, dir string, env []string, name string, args []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	runner := c.newRunner(cmdrunner.Options{
+	opts := cmdrunner.Options{
 		MaxOutput: maxOutput,
 		WaitDelay: commandWaitDelay,
 		Dir:       dir,
 		Env:       env,
-	})
-	return runner.Run(ctx, name, args...)
+	}
+	if c.ownGroup {
+		opts.ProcessGroup = true
+		opts.GroupStopGrace = staffGroupStopGrace
+	}
+	return c.newRunner(opts).Run(ctx, name, args...)
 }

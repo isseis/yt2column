@@ -38,3 +38,10 @@ func (p *PTY) StopOutput(t *testing.T) {
 	t.Helper()
 	control(t, p.Slave, syscall.TIOCSTOP, nil)
 }
+
+// ResumeOutput ends StopOutput. On macOS the end of the terminal's session
+// waits for its output, so stopped output must be resumed before the test ends.
+func (p *PTY) ResumeOutput(t *testing.T) {
+	t.Helper()
+	control(t, p.Slave, syscall.TIOCSTART, nil)
+}
