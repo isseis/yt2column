@@ -135,10 +135,10 @@
 #### ステップ 1-6: PR-1 の前の確かめ
 
 - **作業:**
-    - [ ] `make test` と `make lint` が成功する。
-    - [ ] 7.2 の予定する実行のうち、PR-1 の作成の前のものを行い、記録する。
-    - [ ] `main` から分かれた後の各コミットの追加行（最終の差分だけではない）をリポジトリの外のファイルに書き出し、そのファイルと本タスクのディレクトリに API キーの値がないことを、0087 の `secretscan.sh` で確かめる。評価に使うキーを、`secretscan.sh` が調べる名前の変数に設定して実行する。この後にコミットを加えたら、push の直前にもう一度行う。
-    - [ ] AC-19 の差分を 7.3 に記録する。
+    - [x] `make test` と `make lint` が成功する。
+    - [x] 7.2 の予定する実行のうち、PR-1 の作成の前のものを行い、記録する。
+    - [x] `main` から分かれた後の各コミットの追加行（最終の差分だけではない）をリポジトリの外のファイルに書き出し、そのファイルと本タスクのディレクトリに API キーの値がないことを、0087 の `secretscan.sh` で確かめる。評価に使うキーを、`secretscan.sh` が調べる名前の変数に設定して実行する。この後にコミットを加えたら、push の直前にもう一度行う。
+    - [x] AC-19 の差分を 7.3 に記録する。
 - **成功条件:** 上の作業がすべて済み、課金される API を呼んでいない。
 
 ### PR-1 作成ポイント: pricing row, evaluation scripts, and scoring rubric
@@ -497,6 +497,90 @@ PR-1 の作成の前
 Diff record (AC-19):
 
 - Compared paths: `internal/pricing/rates.go`, `internal/pricing/rates_test.go`, `internal/pricing/pricing_test.go`
+- Merge-base: `536550878737f9f758fc881e86f28ee4c1f54982`
+- Compared commit: `399e99890091ca99500366c81e77ef9d0d62ed05`
+
+Path diff:
+
+````text
+diff --git a/internal/pricing/pricing_test.go b/internal/pricing/pricing_test.go
+index b5cdd5289a7b065fdbadfe203a02b5005228f786..50db1818b13fb0195d579585b04cba763e0bf70a 100644
+--- a/internal/pricing/pricing_test.go
++++ b/internal/pricing/pricing_test.go
+@@ -33,6 +33,7 @@ func TestEstimateCategories(t *testing.T) {
+ 		// deepseek-flash peak: 1000000*0.3 + 2000000*0.006 + 3000000*0 + 4000000*1.2 = 5.112
+ 		// claude-fable-5-1: 1000000*10 + 2000000*0.25 + 3000000*12.5 + 4000000*50 = 248
+ 		// claude-opus-5-5: 1000000*4 + 2000000*0.2 + 3000000*5 + 4000000*20 = 99.4
++		// claude-opus-5-6: 1000000*4 + 2000000*0.2 + 3000000*5 + 4000000*20 = 99.4
+ 		// claude-sonnet-5-5: 1000000*2 + 2000000*0.1 + 3000000*2.5 + 4000000*10 = 49.7
+ 		// claude-haiku-5-5 (short prompt): 1000*0.1 + 2000*0.01 + 3000*0.125 + 4000000*0.5 = 2.000495
+ 		// claude-haiku-5-5 (long prompt, input over the threshold): 200000*0.5 + 300000*0.05 + 400000*0.625 + 500000*2.5 = 1.615
+@@ -42,6 +43,7 @@ func TestEstimateCategories(t *testing.T) {
+ 		{"deepseek-flash peak", "deepseek-flash", broad, peak, "5.112000"},
+ 		{"claude-fable-5-1", "claude-fable-5-1", broad, offPeak, "248.000000"},
+ 		{"claude-opus-5-5", "claude-opus-5-5", broad, offPeak, "99.400000"},
++		{"claude-opus-5-6", "claude-opus-5-6", broad, offPeak, "99.400000"},
+ 		{"claude-sonnet-5-5", "claude-sonnet-5-5", broad, offPeak, "49.700000"},
+ 		{"claude-haiku-5-5 short prompt", "claude-haiku-5-5", llm.KnownUsage(llm.TokenCounts{Input: 1000, CacheRead: 2000, CacheWrite: 3000, Output: 4000000}), offPeak, "2.000495"},
+ 		{"claude-haiku-5-5 long prompt", "claude-haiku-5-5", llm.KnownUsage(llm.TokenCounts{Input: 200000, CacheRead: 300000, CacheWrite: 400000, Output: 500000}), offPeak, "1.615000"},
+@@ -112,7 +114,7 @@ func TestEstimateIgnoresCallTime(t *testing.T) {
+ 		time.Date(2026, 10, 19, 4, 0, 0, 0, time.UTC), // off-peak
+ 		{}, // zero
+ 	}
+-	for _, model := range []string{"claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"} {
++	for _, model := range []string{"claude-fable-5-1", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"} {
+ 		t.Run(model, func(t *testing.T) {
+ 			var first string
+ 			var firstBasis RateBasis
+diff --git a/internal/pricing/rates.go b/internal/pricing/rates.go
+index 4a1c8df56c14c46178b8107b3e800fbe0c0631e8..262e5194bee1887ebdf40aea4fc044ce3d0391c5 100644
+--- a/internal/pricing/rates.go
++++ b/internal/pricing/rates.go
+@@ -113,6 +113,12 @@ var rateTable = []modelRates{
+ 		scheme: schemeFlat,
+ 		base:   rates{input: 4000000, cacheRead: 200000, cacheWrite: 5000000, output: 20000000}, //nolint:mnd // published per-million-token rates
+ 	},
++	// Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-26)
++	{
++		model:  "claude-opus-5-6",
++		scheme: schemeFlat,
++		base:   rates{input: 4000000, cacheRead: 200000, cacheWrite: 5000000, output: 20000000}, //nolint:mnd // published per-million-token rates
++	},
+ 	// Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-10-16)
+ 	{
+ 		model:  "claude-sonnet-5-5",
+diff --git a/internal/pricing/rates_test.go b/internal/pricing/rates_test.go
+index 488e9f2c29beacf5eb7df6d79acd41de672f810f..eb7bd091f5823c5c122979e28421e77baea354b0 100644
+--- a/internal/pricing/rates_test.go
++++ b/internal/pricing/rates_test.go
+@@ -39,6 +39,7 @@ func TestRateTableModels(t *testing.T) {
+ 		{"deepseek-flash", schemeTimeOfDay, 2, llm.PricingContextUnspecified},
+ 		{"claude-fable-5-1", schemeFlat, 1, llm.PricingContextUnspecified},
+ 		{"claude-opus-5-5", schemeFlat, 1, llm.PricingContextUnspecified},
++		{"claude-opus-5-6", schemeFlat, 1, llm.PricingContextUnspecified},
+ 		{"claude-sonnet-5-5", schemeFlat, 1, llm.PricingContextUnspecified},
+ 		{"claude-haiku-5-5", schemePromptTier, 2, llm.PricingContextUnspecified},
+ 		{"gpt-6-astra", schemePromptTier, 2, llm.PricingContextStandard30m},
+````
+
+File list:
+
+````text
+docs/tasks/0175_opus_5_6_evaluation/03_implementation_plan.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/evallog.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/make_materials.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/question_count_prompt.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/rubric_common.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/rubric_tier1.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/rubric_tier3.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/run_stage.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/score.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/scoring_prompt.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/summarize.py
+internal/pricing/pricing_test.go
+internal/pricing/rates.go
+internal/pricing/rates_test.go
+````
 
 変えたファイルの一覧も記録する。結論が出る前の記録なので、切り替える場合は、PR-2 で「当てはまらない」と書き添える。
 
