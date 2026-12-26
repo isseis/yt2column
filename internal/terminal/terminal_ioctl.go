@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -13,8 +14,14 @@ import (
 type settings = syscall.Termios
 
 // keyWaitTenths is how long a read with no input waits, in the tenths of a
-// second VTIME counts.
-const keyWaitTenths = 1
+// second VTIME counts. keyWait is the same time.
+const (
+	keyWaitTenths = 1
+	keyWait       = keyWaitTenths * 100 * time.Millisecond
+)
+
+// selectLimit is FD_SETSIZE: select takes only descriptors below it.
+const selectLimit = 1024
 
 // ioctl passes the OS a pointer to the value a request reads or writes.
 // Contract: arg points to the type the OS defines for request.
@@ -69,8 +76,37 @@ func keySettings(saved settings) settings {
 	return s
 }
 
-// readInput reads once. A signal that interrupts the read is no input.
+// waitInput waits at most keyWait until a read of fd would return, and
+// reports whether it would. After a signal it only looks once more, so a
+// false always means that nothing was waiting.
+func waitInput(fd uintptr) (bool, error) {
+	if fd >= selectLimit {
+		return false, syscall.EINVAL
+	}
+	for wait := keyWait; ; wait = 0 {
+		var set syscall.FdSet
+		wordBits := selectLimit / uintptr(len(set.Bits))
+		word, bit := &set.Bits[fd/wordBits], fd%wordBits
+		*word = 1 << bit
+		timeout := syscall.NsecToTimeval(wait.Nanoseconds())
+		err := selectRead(int(fd)+1, &set, &timeout)
+		if err == nil {
+			return *word != 0, nil
+		}
+		if !errors.Is(err, syscall.EINTR) {
+			return false, err
+		}
+	}
+}
+
+// readInput reads once, when there is something to read. The wait before the
+// read, unlike VTIME, holds under any settings: a shell that takes the terminal
+// back turns lines on again, and a read already waiting then would wait for a
+// whole line. A signal that interrupts the read is no input.
 func readInput(fd uintptr, p []byte) (int, error) {
+	if ready, err := waitInput(fd); err != nil || !ready {
+		return 0, err
+	}
 	n, err := syscall.Read(int(fd), p) //nolint:gosec // a file descriptor fits an int
 	if errors.Is(err, syscall.EINTR) {
 		return 0, nil

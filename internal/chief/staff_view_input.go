@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -22,6 +23,7 @@ type staffTerminal interface {
 	ReadKeys(p []byte) (int, error)
 	Restore() error
 	ReadSize() (terminal.Size, error)
+	ForegroundGroup() (int, error)
 }
 
 var (
@@ -77,6 +79,7 @@ const (
 // staffView is the display of one run.
 type staffView struct {
 	term  staffTerminal
+	group int // this process's process group
 	out   io.Writer
 	now   func() time.Time
 	sleep func(time.Duration)
@@ -91,8 +94,8 @@ type staffView struct {
 	reopen bool
 
 	answerCh chan staffAnswer
-	pauses   chan *staffPause
-	paused   *staffPause // the pause in effect; belongs to the supervisor
+	pauses   chan *staffPause // holds a pause the loop has not seen
+	paused   *staffPause      // the pause in effect; belongs to the supervisor
 	stop     chan struct{}
 	done     chan struct{}
 	opened   bool
@@ -126,11 +129,12 @@ type staffPause struct {
 func newStaffView(term staffTerminal, out io.Writer, now func() time.Time, sleep func(time.Duration)) *staffView {
 	return &staffView{
 		term:     term,
+		group:    syscall.Getpgrp(),
 		out:      out,
 		now:      now,
 		sleep:    sleep,
 		answerCh: make(chan staffAnswer, 1),
-		pauses:   make(chan *staffPause),
+		pauses:   make(chan *staffPause, 1),
 		stop:     make(chan struct{}),
 	}
 }
@@ -184,26 +188,35 @@ func (v *staffView) park(p *staffPause) {
 }
 
 // pause makes the loop stand by, after leaving the alternate screen when leave
-// is true, and waits for it at most limit: a loop stuck in a write does not
-// answer. Pausing a paused view does nothing. pause and resume are called from
-// one goroutine.
+// is true, and waits for it at most limit: a loop stuck in a write stands by
+// only once the write is over. Pausing a paused view only leaves the alternate
+// screen, when the earlier pause did not. pause and resume are called from one
+// goroutine.
 func (v *staffView) pause(leave bool, limit time.Duration) {
-	if v.paused != nil {
+	if v.paused != nil && (v.paused.leave || !leave) {
 		return
 	}
+	v.endPause()
 	p := &staffPause{leave: leave, parked: make(chan struct{}), resume: make(chan struct{})}
-	timer := time.NewTimer(limit)
-	defer timer.Stop()
-	select {
-	case v.pauses <- p:
-		v.paused = p
-	case <-timer.C:
-		return
-	}
+	v.paused = p
+	v.pauses <- p
 	select {
 	case <-p.parked:
-	case <-timer.C:
+	case <-time.After(limit):
 	}
+}
+
+// endPause lets the loop go on, whether it saw the pause or not.
+func (v *staffView) endPause() {
+	if v.paused == nil {
+		return
+	}
+	select {
+	case <-v.pauses:
+	default:
+	}
+	close(v.paused.resume)
+	v.paused = nil
 }
 
 // resume draws the screen anew once the terminal was set up again, and ends a
@@ -218,10 +231,7 @@ func (v *staffView) resume() {
 	v.mu.Lock()
 	v.reopen = true
 	v.mu.Unlock()
-	if v.paused != nil {
-		close(v.paused.resume)
-		v.paused = nil
-	}
+	v.endPause()
 }
 
 func (v *staffView) progress(p staffProgressState) {
@@ -293,8 +303,14 @@ func (v *staffView) close(end staffEnding) {
 // keys that have arrived. Contract: an answer is accepted only for the
 // question and the option label the last written screen showed, by an Enter
 // that arrived after that screen was written and the input queue was seen
-// empty; keys typed before a new question was written are dropped.
+// empty; keys typed before a new question was written are dropped. While
+// another process group has the terminal nothing is written or read: a process
+// resumed in the background gets here before its supervisor pauses it.
 func (v *staffView) step() {
+	if group, err := v.term.ForegroundGroup(); err == nil && group != v.group {
+		v.sleep(staffReadPause)
+		return
+	}
 	now := v.now()
 	size, sizeErr := v.term.ReadSize()
 	v.mu.Lock()

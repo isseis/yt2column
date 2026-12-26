@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -142,7 +143,8 @@ func pipe(t *testing.T) (r, w *os.File) {
 	return r, w
 }
 
-// Foreground puts the program in the foreground and continues it, as fg does.
+// Foreground puts the program in the foreground, as fg does. Like bash and zsh,
+// it sends SIGCONT only to a stopped program.
 func (s *Shell) Foreground(t *testing.T) {
 	t.Helper()
 	s.command(t, commandForeground)
@@ -202,9 +204,10 @@ func runShell() int {
 	}
 	_, _ = fmt.Fprintln(events, program)
 	ended := make(chan struct{})
+	var stopped atomic.Bool
 	go func() {
 		defer close(ended)
-		watchProgram(program, events)
+		watchProgram(program, &stopped, events)
 	}()
 	// Once the program has ended, its ID may belong to another process group.
 	hasEnded := func() bool {
@@ -224,7 +227,9 @@ func runShell() int {
 				fmt.Fprintln(os.Stderr, "shell: foreground:", err)
 			}
 		}
-		_ = syscall.Kill(-program, syscall.SIGCONT)
+		if stopped.Swap(false) {
+			_ = syscall.Kill(-program, syscall.SIGCONT)
+		}
 	}
 	if !hasEnded() {
 		_ = syscall.Kill(-program, syscall.SIGKILL)
@@ -265,8 +270,9 @@ func startProgram() (int, error) {
 	return cmd.Process.Pid, gate.Close()
 }
 
-// watchProgram reports each stop of the program and its end.
-func watchProgram(program int, events *os.File) {
+// watchProgram reports each stop of the program, after setting stopped, and its
+// end.
+func watchProgram(program int, stopped *atomic.Bool, events *os.File) {
 	for {
 		var status syscall.WaitStatus
 		_, err := syscall.Wait4(program, &status, syscall.WUNTRACED, nil)
@@ -286,6 +292,7 @@ func watchProgram(program int, events *os.File) {
 			// On macOS the syscall package reads a stop by SIGSTOP as
 			// Continued, which the wait above never asks for.
 			e = Event{Kind: EventStopped, Code: int(uint8(status >> stopSignalShift))}
+			stopped.Store(true)
 		case status.Signaled():
 			e = Event{Kind: EventKilled, Code: int(status.Signal())}
 		}

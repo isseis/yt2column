@@ -14,20 +14,22 @@ import (
 )
 
 // fakeJobTerminal is a terminal whose foreground group is this process's own
-// unless group says another.
+// unless group says another or groupErr is set.
 type fakeJobTerminal struct {
-	group    atomic.Int64
+	group    int
+	groupErr error
 	enterErr error
+	entered  int
 	restored atomic.Int64
 }
 
-func (f *fakeJobTerminal) EnterKeyMode() error { return f.enterErr }
+func (f *fakeJobTerminal) EnterKeyMode() error { f.entered++; return f.enterErr }
 func (f *fakeJobTerminal) Restore() error      { f.restored.Add(1); return nil }
 func (f *fakeJobTerminal) ForegroundGroup() (int, error) {
-	if g := f.group.Load(); g != 0 {
-		return int(g), nil
+	if f.group != 0 {
+		return f.group, nil
 	}
-	return syscall.Getpgrp(), nil
+	return syscall.Getpgrp(), f.groupErr
 }
 
 // fakeDisplay keeps the ending shown.
@@ -35,11 +37,13 @@ type fakeDisplay struct {
 	startErr error
 	onFinish func()
 	shown    chan staffEnding
+	paused   int
+	resumed  int
 }
 
 func (f *fakeDisplay) start(func(func())) error  { return f.startErr }
-func (f *fakeDisplay) pause(bool, time.Duration) {}
-func (f *fakeDisplay) resume()                   {}
+func (f *fakeDisplay) pause(bool, time.Duration) { f.paused++ }
+func (f *fakeDisplay) resume()                   { f.resumed++ }
 func (f *fakeDisplay) finish(end staffEnding) {
 	if f.onFinish != nil {
 		f.onFinish()
@@ -78,6 +82,7 @@ func (h *supervisorHarness) run(t *testing.T, work func(*staffJob) staffEnding) 
 	case end := <-h.view.shown:
 		return exit, end
 	default:
+		t.Error("no ending was shown")
 		return exit, staffEnding{}
 	}
 }
@@ -93,11 +98,13 @@ func untilStopped(job *staffJob) error {
 	}
 }
 
-var keptEnding = staffEnding{exit: StaffExitStopped, record: staffRecordLeft}
+// keptEnding is an ending no zero value looks like.
+var keptEnding = staffEnding{exit: StaffExitStopped, record: staffRecordLeft, detail: "kept"}
 
 // TestStaffCleanupLimit: a cleanup that does not end is given up at its limit
-// after a signal, and on Ctrl-C however it began; the ending shown is the one
-// to expect then. The component sees its cleanup's context end.
+// after a signal, which also bounds one that began by itself, and on Ctrl-C
+// however it began. The component sees its cleanup's context end, and the
+// ending it returns then is shown.
 func TestStaffCleanupLimit(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -105,10 +112,10 @@ func TestStaffCleanupLimit(t *testing.T) {
 		signals             func(s staffSignals) // sent once the cleanup began
 		first               os.Signal            // what stopped the run; nil when it ended by itself
 	}{
-		"the supervisor's limit": {limit: testLimit, contextLimit: longLimit, first: syscall.SIGTERM},
-		"the context's limit":    {limit: longLimit, contextLimit: testLimit, first: syscall.SIGTERM},
-		"Ctrl-C after a signal":  {limit: longLimit, contextLimit: longLimit, first: syscall.SIGTERM, signals: func(s staffSignals) { s.interrupt <- syscall.SIGINT }},
-		"Ctrl-C after an end":    {limit: longLimit, contextLimit: longLimit, signals: func(s staffSignals) { s.interrupt <- syscall.SIGINT }},
+		"SIGTERM after an end":  {limit: testLimit, contextLimit: longLimit, signals: func(s staffSignals) { s.terminate <- syscall.SIGTERM }},
+		"the context's limit":   {limit: longLimit, contextLimit: testLimit, first: syscall.SIGTERM},
+		"Ctrl-C after a signal": {limit: time.Hour, contextLimit: time.Hour, first: syscall.SIGTERM, signals: func(s staffSignals) { s.interrupt <- syscall.SIGINT }},
+		"Ctrl-C after an end":   {limit: time.Hour, contextLimit: time.Hour, signals: func(s staffSignals) { s.interrupt <- syscall.SIGINT }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -118,7 +125,6 @@ func TestStaffCleanupLimit(t *testing.T) {
 				h.s.signals.terminate <- tc.first
 			}
 			exit, end := h.run(t, func(job *staffJob) staffEnding {
-				job.expect(keptEnding)
 				if tc.first != nil {
 					if err := untilStopped(job); !errors.Is(err, errStaffHumanStop) {
 						t.Errorf("stopped by %v", err)
@@ -135,10 +141,14 @@ func TestStaffCleanupLimit(t *testing.T) {
 				if tc.signals != nil {
 					tc.signals(h.s.signals)
 				}
-				<-ctx.Done()
+				select {
+				case <-ctx.Done():
+				case <-time.After(longLimit):
+					t.Error("the cleanup goes on")
+				}
 				return keptEnding
 			})
-			if exit != StaffExitStopped || end.record != staffRecordLeft || h.term.restored.Load() == 0 {
+			if exit != StaffExitStopped || end.detail != keptEnding.detail || h.term.restored.Load() == 0 {
 				t.Errorf("exit %v, ending %+v, restored %d", exit, end, h.term.restored.Load())
 			}
 		})
@@ -153,13 +163,13 @@ func TestStaffAbortDoesNotWait(t *testing.T) {
 	h.s.cleanupLimit, h.s.abortGrace = testLimit, testLimit
 	never := make(chan struct{})
 	t.Cleanup(func() { close(never) })
-	h.s.signals.terminate <- syscall.SIGHUP
 	exit, end := h.run(t, func(job *staffJob) staffEnding {
 		job.expect(keptEnding)
+		h.s.signals.terminate <- syscall.SIGHUP
 		<-never
 		return staffEnding{}
 	})
-	if exit != StaffExitStopped || end.record != staffRecordLeft {
+	if exit != StaffExitStopped || end.detail != keptEnding.detail {
 		t.Errorf("exit %v, ending %+v", exit, end)
 	}
 }
@@ -200,10 +210,15 @@ func TestStaffPanic(t *testing.T) {
 	t.Run("the last write", func(t *testing.T) {
 		t.Parallel()
 		h := newSupervisorHarness()
-		h.view.onFinish = func() { panic("broken display") }
-		exit, _ := h.run(t, func(*staffJob) staffEnding { return staffEnding{exit: StaffExitEnded} })
+		h.view.onFinish = func() { panic("broken\x1b display") }
+		var errOut strings.Builder
+		h.s.errOut = &errOut
+		exit := h.s.run(func(*staffJob) staffEnding { return staffEnding{exit: StaffExitEnded} })
 		if exit != StaffExitFailure || h.term.restored.Load() == 0 {
 			t.Errorf("exit %v, restored %d", exit, h.term.restored.Load())
+		}
+		if got := errOut.String(); !strings.Contains(got, " display") || strings.Contains(got, "\x1b") {
+			t.Errorf("standard error %q, want the panic with no control character", got)
 		}
 	})
 }
@@ -243,6 +258,99 @@ func TestStaffTerminalLostOnResume(t *testing.T) {
 	}
 }
 
+// TestStaffSecondCtrlZ: Ctrl-Z pressed again before the process stopped does
+// not stop it once more after fg.
+func TestStaffSecondCtrlZ(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	stops := 0
+	h.s.stop = func() {
+		stops++
+		h.s.signals.suspend <- syscall.SIGTSTP
+		h.s.signals.resume <- syscall.SIGCONT
+	}
+	h.run(t, func(job *staffJob) staffEnding {
+		round, err := job.proceed()
+		if err == nil {
+			h.s.signals.suspend <- syscall.SIGTSTP
+			<-round.Done()
+			round, err = job.proceed()
+		}
+		if err != nil {
+			t.Error(err)
+			return keptEnding
+		}
+		_, _ = job.sleep(round, 2*testLimit) // a second hold would end it
+		if round.Err() != nil {
+			t.Error("suspended again")
+		}
+		return keptEnding
+	})
+	if stops != 1 {
+		t.Errorf("stopped %d times", stops)
+	}
+}
+
+// TestStaffContinued: what SIGCONT does after a stop from outside, by who has
+// the terminal and what was going on. A group that cannot be read counts as
+// another's.
+func TestStaffContinued(t *testing.T) {
+	t.Parallel()
+	type result struct {
+		paused, entered, resumed int
+		holding                  bool // the process stops itself once the component stood by
+	}
+	back, away := result{entered: 1, resumed: 1}, result{paused: 1, holding: true}
+	for name, tc := range map[string]struct {
+		before                 func(s *staffSupervisor)
+		foreground, background result
+	}{
+		"running":     {func(*staffSupervisor) {}, back, away},
+		"holding":     {func(s *staffSupervisor) { s.holding = s.job.hold() }, result{holding: true}, away},
+		"cleaning up": {func(s *staffSupervisor) { s.job.cleanup() }, result{}, result{paused: 1}},
+	} {
+		for where, c := range map[string]struct {
+			term *fakeJobTerminal
+			want result
+		}{
+			"foreground": {&fakeJobTerminal{}, tc.foreground},
+			"background": {&fakeJobTerminal{group: 1}, tc.background},
+			"unreadable": {&fakeJobTerminal{groupErr: errors.New("unreadable")}, tc.background},
+		} {
+			h := newSupervisorHarness()
+			h.s.term = c.term
+			tc.before(h.s)
+			h.s.continued()
+			if got := (result{h.view.paused, c.term.entered, h.view.resumed, h.s.holding}); got != c.want {
+				t.Errorf("%s, %s: %+v, want %+v", name, where, got, c.want)
+			}
+		}
+	}
+}
+
+// TestStaffEndWithoutTerminal: the end leaves a terminal another group has
+// alone, and one whose group cannot be read only when the shell has it.
+func TestStaffEndWithoutTerminal(t *testing.T) {
+	t.Parallel()
+	unreadable := errors.New("unreadable")
+	for name, tc := range map[string]struct {
+		term  *fakeJobTerminal
+		away  bool
+		touch bool
+	}{
+		"background":              {term: &fakeJobTerminal{group: 1}},
+		"unreadable, never given": {term: &fakeJobTerminal{groupErr: unreadable}, touch: true},
+		"unreadable, given":       {term: &fakeJobTerminal{groupErr: unreadable}, away: true},
+	} {
+		h := newSupervisorHarness()
+		h.s.term, h.s.away = tc.term, tc.away
+		exit := h.s.finish(keptEnding)
+		if exit != StaffExitStopped || (len(h.view.shown) == 1) != tc.touch || (tc.term.restored.Load() > 0) != tc.touch {
+			t.Errorf("%s: exit %v, shown %d, restored %d", name, exit, len(h.view.shown), tc.term.restored.Load())
+		}
+	}
+}
+
 // TestStaffJobRound: a hold ends the round it falls in for good: its context
 // is done, its wait counts nothing, and no send starts from its checks, even
 // once the hold is over. The next round can do all of it.
@@ -272,6 +380,26 @@ func TestStaffJobRound(t *testing.T) {
 	}
 	if !job.beginSend(next) || job.cut() || job.endSend() != nil {
 		t.Error("the next round could not send")
+	}
+}
+
+// TestStaffJobAbort: the component wakes up only once the abort is recorded.
+// Otherwise it could start its cleanup in between, which no timing in a test
+// brings about reliably, so this looks at the moment it is woken.
+func TestStaffJobAbort(t *testing.T) {
+	t.Parallel()
+	job := newStaffJob(longLimit)
+	wake, woken := job.cancel, false
+	job.cancel = func() { // abort holds the lock here
+		wake()
+		woken = true
+		if !job.aborted {
+			t.Error("the component was woken before the abort was recorded")
+		}
+	}
+	job.abort()
+	if _, ok := job.cleanup(); ok || !woken {
+		t.Errorf("a cleanup started: %v, woken: %v", ok, woken)
 	}
 }
 

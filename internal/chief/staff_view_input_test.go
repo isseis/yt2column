@@ -5,11 +5,14 @@ package chief
 import (
 	"errors"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/terminal"
+	"github.com/isseis/yt2column/internal/terminal/testutil"
 )
 
 // fakeStaffTerm is a terminal whose next read returns next.
@@ -21,12 +24,20 @@ type fakeStaffTerm struct {
 	restored int
 	enterErr error
 	onRead   func() // runs inside one read
+	away     bool   // another process group has the terminal
 }
 
 func (f *fakeStaffTerm) EnterKeyMode() error { f.entered++; return f.enterErr }
 func (f *fakeStaffTerm) Restore() error      { f.restored++; return nil }
 func (f *fakeStaffTerm) ReadSize() (terminal.Size, error) {
 	return f.size, nil
+}
+
+func (f *fakeStaffTerm) ForegroundGroup() (int, error) {
+	if f.away {
+		return 1, nil
+	}
+	return syscall.Getpgrp(), nil
 }
 
 func (f *fakeStaffTerm) ReadKeys(p []byte) (int, error) {
@@ -39,21 +50,35 @@ func (f *fakeStaffTerm) ReadKeys(p []byte) (int, error) {
 	return n, f.readErr
 }
 
-// writeLog records every write; with err set every write fails.
+// spawnPlain runs f concurrently, without a supervisor.
+func spawnPlain(f func()) { go f() }
+
+// writeLog records every write; with err set every write fails. A test reads
+// what a running view wrote with count.
 type writeLog struct {
+	mu      sync.Mutex
 	writes  []string
 	err     error
 	onWrite func() // runs inside one write
+}
+
+func (w *writeLog) count(text string) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Count(strings.Join(w.writes, ""), text)
 }
 
 func (w *writeLog) Write(p []byte) (int, error) {
 	if w.err != nil {
 		return 0, w.err
 	}
+	// Only the writer uses onWrite, which may block, so no lock is held.
 	if hook := w.onWrite; hook != nil {
 		w.onWrite = nil
 		hook()
 	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.writes = append(w.writes, string(p))
 	return len(p), nil
 }
@@ -429,7 +454,7 @@ func TestStaffViewOpenFails(t *testing.T) {
 	term := &fakeStaffTerm{enterErr: errors.New("no terminal")}
 	out := &writeLog{}
 	view := newStaffView(term, out, func() time.Time { return staffTestNow }, func(time.Duration) {})
-	if err := view.start(func(f func()) { go f() }); !errors.Is(err, term.enterErr) {
+	if err := view.start(spawnPlain); !errors.Is(err, term.enterErr) {
 		t.Fatalf("start: %v", err)
 	}
 	view.finish(staffEnding{})
@@ -556,7 +581,7 @@ func TestStaffViewLoop(t *testing.T) {
 	term := &fakeStaffTerm{size: terminal.Size{Columns: 100, Rows: 40}}
 	out := &frameSignal{drawn: make(chan struct{}, 1)}
 	view := newStaffView(term, out, func() time.Time { return staffTestNow }, func(time.Duration) {})
-	if err := view.start(func(f func()) { go f() }); err != nil {
+	if err := view.start(spawnPlain); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -616,4 +641,64 @@ func TestStaffViewResume(t *testing.T) {
 			t.Errorf("%s: wrote %q", name, drawn)
 		}
 	}
+}
+
+// TestStaffViewInBackground: while another process group has the terminal the
+// view neither writes, even when a redraw is due, nor reads, and paces itself.
+func TestStaffViewInBackground(t *testing.T) {
+	t.Parallel()
+	h := shownQuestion(t)
+	written := len(h.out.writes)
+	h.slept = nil
+	h.term.away = true
+	h.now = h.now.Add(staffRedrawEvery)
+	h.read("1")
+	if len(h.out.writes) != written || h.term.next != "1" || len(h.slept) != 1 {
+		t.Errorf("wrote %q, left %q, slept %v", h.out.writes[written:], h.term.next, h.slept)
+	}
+	h.term.away = false
+	h.view.step()
+	if len(h.out.writes) == written || h.term.next != "" {
+		t.Errorf("back in the foreground: wrote %q, left %q", h.out.writes[written:], h.term.next)
+	}
+}
+
+// TestStaffViewPause: a pause takes effect even when its caller gave up
+// waiting for a loop stuck in a write, and a pause that must leave the
+// alternate screen does so after one that did not.
+func TestStaffViewPause(t *testing.T) {
+	t.Parallel()
+	start := func(out *writeLog) (*staffView, func(string) int) {
+		view := newStaffView(&fakeStaffTerm{size: terminal.Size{Columns: 100, Rows: 40}}, out, time.Now, time.Sleep)
+		if err := view.start(spawnPlain); err != nil {
+			t.Fatal(err)
+		}
+		return view, out.count
+	}
+	t.Run("stuck in a write", func(t *testing.T) {
+		t.Parallel()
+		stuck, release := make(chan struct{}), make(chan struct{})
+		view, count := start(&writeLog{onWrite: func() { close(stuck); <-release }})
+		<-stuck
+		view.pause(true, 0)
+		close(release)
+		terminaltestutil.WaitFor(t, "the original screen", func() bool { return count(leaveAltScreen) == 1 })
+		view.resume()
+		terminaltestutil.WaitFor(t, "the screen anew", func() bool { return count(enterAltScreen) == 2 })
+		view.finish(staffEnding{})
+	})
+	t.Run("leaving later", func(t *testing.T) {
+		t.Parallel()
+		view, count := start(&writeLog{})
+		terminaltestutil.WaitFor(t, "the screen", func() bool { return count(enterAltScreen) == 1 })
+		view.pause(false, longLimit)
+		if n := count(leaveAltScreen); n != 0 {
+			t.Errorf("left the alternate screen %d times", n)
+		}
+		view.pause(true, longLimit)
+		if n := count(leaveAltScreen); n != 1 {
+			t.Errorf("left the alternate screen %d times", n)
+		}
+		view.finish(staffEnding{})
+	})
 }

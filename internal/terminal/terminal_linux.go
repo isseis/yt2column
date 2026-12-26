@@ -2,6 +2,8 @@
 
 package terminal
 
+import "syscall"
+
 // The requests of <asm-generic/ioctls.h> and their arguments, which amd64 and
 // arm64 share. The syscall package does not define them for every
 // architecture.
@@ -19,6 +21,12 @@ const (
 // resumes when IXON is turned off.
 func resumeOutput(fd uintptr) error {
 	return ioctlValue(fd, requestFlow, flowResume)
+}
+
+// selectRead waits until a descriptor below n in set can be read.
+func selectRead(n int, set *syscall.FdSet, timeout *syscall.Timeval) error {
+	_, err := syscall.Select(n, set, nil, nil, timeout)
+	return err
 }
 
 // discardInput drops the input that has arrived and was not read.

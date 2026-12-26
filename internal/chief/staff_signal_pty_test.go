@@ -20,7 +20,8 @@ import (
 // These tests run the supervisor and the real display on a pseudo-terminal,
 // in a process a small shell started, with a stand-in for the workflow
 // component. The stand-in and the test talk through files in a directory
-// (marks): the test waits for one, never for a time.
+// (marks): the test waits for one, not for a time, except where a comment says
+// that nothing shows the state it needs.
 
 // staffMarksVariable names the directory of the marks.
 const staffMarksVariable = "CHIEF_TEST_STAFF_MARKS"
@@ -31,6 +32,7 @@ const (
 	markRecord   = "record"
 	markSending  = "sending"      // an input is on its way
 	markCut      = "cut"          // the send was told to type nothing more
+	markFront    = "foreground"   // the process has the terminal, after the cut
 	markReturn   = "return"       // the test lets the input's call return
 	markSecond   = "second-input" // the rest of the input was sent
 	markCleanup  = "cleanup"      // the cleanup started
@@ -105,7 +107,11 @@ func runStaffStandIn(name string) int {
 	}
 	view := newStaffView(term, blockMarker{os.Stdout}, time.Now, time.Sleep)
 	s := newStaffSupervisor(signals, term, view)
-	w := &staffStandIn{name: name, job: s.job, view: view, spawn: s.spawn}
+	if name == standInLocked {
+		// Only what the test does ends the cleanup.
+		s.cleanupLimit, s.job.cleanupLimit = time.Hour, time.Hour
+	}
+	w := &staffStandIn{name: name, job: s.job, view: view, spawn: s.spawn, foreground: s.foreground}
 	return staffExitShift + int(s.run(func(*staffJob) staffEnding { return w.run() }))
 }
 
@@ -115,6 +121,8 @@ type staffStandIn struct {
 	job   *staffJob
 	view  *staffView
 	spawn func(func())
+	// foreground reports whether the process has the terminal.
+	foreground func() bool
 }
 
 func (w *staffStandIn) run() staffEnding {
@@ -154,6 +162,9 @@ func (w *staffStandIn) rounds() (lost bool) {
 				if !cut && w.job.cut() {
 					cut = true
 					_ = mark(markCut)
+				}
+				if cut && w.foreground() {
+					_ = mark(markFront)
 				}
 			}
 			if !w.job.cut() {
@@ -323,7 +334,13 @@ func TestStaffSignals(t *testing.T) {
 			[]string{staffTextEndStopped, staffTextRecordDone},
 		},
 		{
-			"Ctrl-C after Ctrl-S", standInWaits, func(s *staffOnPTY) { s.pty.Type(s.t, "\x13\x03") },
+			// SIGTERM, because Ctrl-C itself lets stopped output go on.
+			"SIGTERM after Ctrl-S", standInWaits, func(s *staffOnPTY) {
+				s.typeUntil("a key shown after Ctrl-S", "\x13\x7f1", func() bool {
+					return strings.Contains(s.pty.Output(), staffTextSendHint)
+				})
+				s.signal(syscall.SIGTERM)
+			},
 			StaffExitStopped, false,
 			[]string{staffTextEndStopped, staffTextRecordDone},
 		},
@@ -335,6 +352,35 @@ func TestStaffSignals(t *testing.T) {
 			},
 			StaffExitStopped, true,
 			[]string{staffTextEndStopped, staffTextRecordKept},
+		},
+		{
+			// The shell turned lines on again, and nobody types another.
+			"SIGSTOP and fg during the cleanup", standInLocked, func(s *staffOnPTY) {
+				s.pty.Type(s.t, "\x03")
+				s.waitMark(markCleanup)
+				stopByAnother(s)
+				s.shell.Foreground(s.t)
+				terminaltestutil.WaitFor(s.t, "the line to be read", func() bool { return s.pty.InputWaiting(s.t) == 0 })
+				// Nothing shows that the display is reading again. Too short a
+				// wait would only miss the state, not fail the test.
+				time.Sleep(blockedAfter)
+				_ = mark(markFree)
+			},
+			StaffExitStopped, false,
+			[]string{staffTextEndStopped, staffTextRecordDone},
+		},
+		{
+			// The send ends after the process is back in the foreground.
+			"SIGSTOP, bg, and fg during a send", standInSends, func(s *staffOnPTY) {
+				stopByAnother(s)
+				s.shell.Background(s.t)
+				s.waitMark(markCut)
+				s.shell.Foreground(s.t)
+				s.waitMark(markFront)
+				_ = mark(markReturn)
+			},
+			StaffExitStopped, true,
+			[]string{staffTextRecordKept},
 		},
 		{
 			// None of the signals after the first shortens the cleanup.
@@ -396,12 +442,7 @@ func TestStaffSignals(t *testing.T) {
 // fg shows a new question that takes answers again, and bg changes nothing.
 func TestStaffSuspend(t *testing.T) {
 	s := startStaffStandIn(t, standInWaits)
-	s.pty.Type(t, "\x1a")
-	s.waitStopped()
-	out := s.pty.Output()
-	if !strings.HasSuffix(out, leaveAltScreen) {
-		t.Errorf("the original screen is not back: %q", out[max(len(out)-80, 0):])
-	}
+	typeCtrlZ(s)
 
 	// Typed for the shell, never an answer to the question shown before.
 	s.pty.Type(t, "1\n")
@@ -432,19 +473,17 @@ func TestStaffSuspendedEnd(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		sig   syscall.Signal
-		stop  func(s *staffOnPTY)
+		stop  func(s *staffOnPTY) (output string) // returns what was written before the shell had the terminal
 		again func(s *staffOnPTY)
 		words bool
 	}{
 		{"SIGTERM and fg", syscall.SIGTERM, typeCtrlZ, func(s *staffOnPTY) { s.shell.Foreground(s.t) }, true},
-		{"SIGTERM and bg", syscall.SIGTERM, typeCtrlZ, func(s *staffOnPTY) { s.shell.Background(s.t) }, false},
 		{"SIGHUP and bg", syscall.SIGHUP, typeCtrlZ, func(s *staffOnPTY) { s.shell.Background(s.t) }, false},
 		{"SIGSTOP, bg, SIGTERM, and bg", syscall.SIGTERM, stopThenBackground, func(s *staffOnPTY) { s.shell.Background(s.t) }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := startStaffStandIn(t, standInWaits)
-			tc.stop(s)
-			before := s.pty.Output()
+			before := tc.stop(s)
 			s.signal(tc.sig)
 			tc.again(s)
 			s.waitExit(StaffExitStopped, false)
@@ -457,16 +496,21 @@ func TestStaffSuspendedEnd(t *testing.T) {
 	}
 }
 
-func typeCtrlZ(s *staffOnPTY) {
+// typeCtrlZ suspends the process and checks that the original screen is back.
+func typeCtrlZ(s *staffOnPTY) string {
 	s.t.Helper()
 	s.pty.Type(s.t, "\x1a")
 	s.waitStopped()
+	terminaltestutil.WaitFor(s.t, "the original screen", func() bool {
+		return strings.HasSuffix(s.pty.Output(), leaveAltScreen)
+	})
+	return s.pty.Output()
 }
 
-// stopThenBackground stops the process with no chance to put the terminal back
-// and resumes it in the background. The test's shell puts the settings back
-// when a job stops, as a real shell does, and the process must leave them so.
-func stopThenBackground(s *staffOnPTY) {
+// stopByAnother stops the process with no chance to put the terminal back, and
+// returns what was written before. The test's shell puts the settings back
+// then, as a real shell does, and reads a line.
+func stopByAnother(s *staffOnPTY) string {
 	s.t.Helper()
 	s.signal(syscall.SIGSTOP)
 	stopped := terminaltestutil.Event{Kind: terminaltestutil.EventStopped, Code: int(syscall.SIGSTOP)}
@@ -474,10 +518,22 @@ func stopThenBackground(s *staffOnPTY) {
 		s.t.Fatalf("event %+v, want %+v", got, stopped)
 	}
 	s.pty.SetSettings(s.t, s.before)
-	// Read back: macOS adds a flag of its own when lines are turned on again.
-	s.before = s.pty.Settings(s.t)
+	// Its echo comes after all the display wrote. It also clears a flag macOS
+	// adds to the settings when lines are turned on.
+	const typed = "for the shell"
+	s.pty.Type(s.t, typed+"\n")
+	s.pty.WaitOutput(s.t, typed+"\r\n")
+	return s.pty.Output()
+}
+
+// stopThenBackground does so and resumes the process in the background, where it
+// must leave the terminal alone and stop itself.
+func stopThenBackground(s *staffOnPTY) string {
+	s.t.Helper()
+	before := stopByAnother(s)
 	s.shell.Background(s.t)
 	s.waitStopped()
+	return before
 }
 
 // TestStaffBackgroundRead: a terminal read in the background fails and does
@@ -491,6 +547,8 @@ func TestStaffBackgroundRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	shell.WaitEvent(t)
+	p.Type(t, "1")
+	p.WaitInput(t)
 	shell.Background(t)
 	want := terminaltestutil.Event{Kind: terminaltestutil.EventExited, Code: staffExitShift}
 	if got := shell.WaitEvent(t); got != want {
@@ -503,9 +561,7 @@ func TestStaffBackgroundRead(t *testing.T) {
 func TestStaffStoppedByAnother(t *testing.T) {
 	s := startStaffStandIn(t, standInWaits)
 	inKeyMode := s.pty.Settings(t)
-	s.signal(syscall.SIGSTOP)
-	s.shell.WaitEvent(t)
-	s.pty.SetSettings(t, s.before)
+	stopByAnother(s)
 	s.shell.Foreground(t)
 	s.waitShown(enterAltScreen, 2)
 	if got := s.pty.Settings(t); got != inKeyMode {

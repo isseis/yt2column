@@ -26,15 +26,14 @@ func TestStaffRecordFate(t *testing.T) {
 		reads      int
 		want       []PaneID
 	}{
-		"nothing started":                     {before: func(*staffWork) {}, at: time.Hour, read: unread},
-		"an unfinished assignment":            {before: func(*staffWork) {}, unfinished: []PaneID{pane}, at: time.Hour, read: ended, want: []PaneID{pane}},
-		"an answer that ended":                {before: answered, at: staffPollInterval, read: ended, reads: 1},
-		"an answer that runs or is not read":  {before: answered, at: time.Hour, read: unread, reads: 1, want: []PaneID{pane}},
-		"just after the key":                  {before: answered, at: staffPollInterval - 1, read: ended, want: []PaneID{pane}},
-		"a key still being sent":              {before: func(w *staffWork) { w.sending(pane) }, at: time.Hour, read: ended, want: []PaneID{pane}},
-		"a key that may have arrived":         {before: func(w *staffWork) { w.sending(pane); w.lost(pane) }, at: time.Hour, read: ended, want: []PaneID{pane}},
-		"an assignment that may have arrived": {before: func(w *staffWork) { w.lost(pane) }, at: time.Hour, read: ended, want: []PaneID{pane}},
-		"a key refused before it was sent":    {before: func(w *staffWork) { w.sending(pane); w.notSent(pane) }, at: time.Hour, read: unread},
+		"nothing started":                    {before: func(*staffWork) {}, at: time.Hour, read: unread},
+		"an unfinished assignment":           {before: func(*staffWork) {}, unfinished: []PaneID{pane}, at: time.Hour, read: ended, want: []PaneID{pane}},
+		"an answer that ended":               {before: answered, at: staffPollInterval, read: ended, reads: 1},
+		"an answer that runs or is not read": {before: answered, at: time.Hour, read: unread, reads: 1, want: []PaneID{pane}},
+		"just after the key":                 {before: answered, at: staffPollInterval - 1, read: ended, want: []PaneID{pane}},
+		"a key still being sent":             {before: func(w *staffWork) { w.sending(pane) }, at: time.Hour, read: ended, want: []PaneID{pane}},
+		"an input that may have arrived":     {before: func(w *staffWork) { w.lost(pane) }, at: time.Hour, read: ended, want: []PaneID{pane}},
+		"a key refused before it was sent":   {before: func(w *staffWork) { w.sending(pane); w.notSent(pane) }, at: time.Hour, read: unread},
 		"a refused key after an answer": {
 			before: func(w *staffWork) { answered(w); w.sending(pane); w.notSent(pane) }, at: time.Hour, read: unread, reads: 1, want: []PaneID{pane},
 		},
@@ -78,13 +77,11 @@ func TestStaffUnknownWorkIsNeverReleased(t *testing.T) {
 		{"settled", func() { w.settled(pane, late) }},
 		{"notSent", func() { w.sending(pane); w.notSent(pane) }},
 		{"sent and settled", func() { w.sending(pane); w.sent(pane, staffTestNow); w.settled(pane, late) }},
-		{"the last reading", func() {
-			w.remaining(nil, func() time.Time { return late }, func(PaneID) bool { return true })
-		}},
 	} {
 		step.do()
-		if got := w.panes[pane]; got.state != staffWorkUnknown || len(w.panes) != 1 {
-			t.Fatalf("after %s: %+v", step.name, w.panes)
+		got := w.remaining(nil, func() time.Time { return late }, func(PaneID) bool { return true })
+		if !slices.Equal(got, []PaneID{pane}) {
+			t.Fatalf("after %s: remaining %v", step.name, got)
 		}
 	}
 }

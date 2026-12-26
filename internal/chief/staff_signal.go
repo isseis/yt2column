@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -244,6 +245,10 @@ func (j *staffJob) releaseLocked() {
 func (j *staffJob) halt(cause error) (sending bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	return j.haltLocked(cause)
+}
+
+func (j *staffJob) haltLocked(cause error) (sending bool) {
 	if j.stopped == nil && !j.cleaning {
 		j.stopped = cause
 	}
@@ -255,10 +260,11 @@ func (j *staffJob) halt(cause error) (sending bool) {
 
 // abort ends the cleanup too, and keeps one that has not started from starting.
 func (j *staffJob) abort() {
-	j.halt(errStaffAborted)
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	// Under one lock: the component wakes up and could start its cleanup.
 	j.aborted = true
+	j.haltLocked(errStaffAborted)
 	if j.endClean != nil {
 		j.endClean()
 	}
@@ -360,12 +366,16 @@ type staffSupervisor struct {
 
 	panics chan string
 	done   chan staffEnding
-	// holding is true from a hold until the component stood by.
-	holding bool
+	// holding is true from a hold until the component stood by. background
+	// is true when the process was seen in the background since then.
+	holding    bool
+	background bool
 	// away is true while the terminal belongs to the shell.
 	away     bool
 	stopping bool
 	expired  <-chan time.Time
+	// errOut gets the text of a panic in the last write.
+	errOut io.Writer
 }
 
 func newStaffSupervisor(signals staffSignals, term staffJobTerminal, view staffDisplay) *staffSupervisor {
@@ -382,6 +392,7 @@ func newStaffSupervisor(signals staffSignals, term staffJobTerminal, view staffD
 		settle:         staffStopSettle,
 		panics:         make(chan string, 1),
 		done:           make(chan staffEnding, 1),
+		errOut:         os.Stderr,
 	}
 }
 
@@ -435,36 +446,51 @@ func (s *staffSupervisor) run(work func(*staffJob) staffEnding) (exit StaffExit)
 			}
 			s.halt(errStaffHumanStop)
 		case <-s.signals.terminate:
-			if !s.inCleanup() {
+			// A cleanup that began by itself gets its limit here.
+			if !s.stopping {
 				s.halt(errStaffHumanStop)
 			}
 		case <-s.signals.suspend:
-			if !s.holding && s.job.hold() {
-				s.holding = true
+			if s.job.hold() {
+				s.holding, s.background = true, false
 			}
 		case <-s.signals.resume:
 			s.continued()
 		case <-s.job.changed:
 		}
-		if s.holding && s.inCleanup() {
-			s.holding = false
-		}
-		if s.holding && s.job.standsBy() {
-			s.holding = false
-			s.suspend()
-		}
+		s.carryOutHold()
 	}
+}
+
+// carryOutHold suspends the process once the component stands by, and forgets
+// a hold the cleanup overtook.
+func (s *staffSupervisor) carryOutHold() {
+	if s.inCleanup() {
+		s.holding = false
+	}
+	if !s.holding || !s.job.standsBy() {
+		return
+	}
+	s.holding = false
+	// fg sends no SIGCONT to a job that is running, so this is where a process
+	// held in the background learns that it is back.
+	if s.background && s.foreground() {
+		s.comeBack()
+		return
+	}
+	s.suspend()
 }
 
 func (s *staffSupervisor) inCleanup() bool { return s.stopping || s.job.inCleanup() }
 
 // halt stops the workflow because of cause and starts the cleanup's limit. A
-// herdr call that is sending goes on to its own limit first.
+// herdr call that is sending goes on to its own limit first, and then has time
+// to end.
 func (s *staffSupervisor) halt(cause error) {
 	s.stopping = true
 	limit := s.cleanupLimit
 	if s.job.halt(cause) {
-		limit += herdrTimeout
+		limit += herdrTimeout + staffGroupStopGrace + commandWaitDelay
 	}
 	s.expired = time.After(limit)
 }
@@ -490,20 +516,20 @@ func (s *staffSupervisor) mayTouchTerminal() bool {
 // one with a signal that cannot be caught, with no chance to put the terminal
 // back. In the foreground the terminal is set up again and the component
 // starts a new round; in the background everything stands by and the process
-// stops again.
+// stops again, unless it is back in the foreground by then. In the foreground a
+// hold already waiting for the component goes on.
 func (s *staffSupervisor) continued() {
 	foreground := s.foreground()
 	if !foreground {
 		s.view.pause(false, s.lastWriteLimit)
 	}
-	if s.holding || s.inCleanup() || !s.job.hold() {
+	if foreground && s.holding || !s.job.hold() {
 		return
 	}
+	s.holding, s.background = !foreground, !foreground
 	if foreground {
 		s.comeBack()
-		return
 	}
-	s.holding = true
 }
 
 // suspend stops the process until it is in the foreground again or an ending
@@ -528,6 +554,11 @@ func (s *staffSupervisor) suspend() {
 		case <-time.After(s.settle):
 			s.stop()
 			<-s.signals.resume
+			// A second Ctrl-Z pressed before the stop asked for this one.
+			select {
+			case <-s.signals.suspend:
+			default:
+			}
 		}
 		if s.foreground() {
 			s.comeBack()
@@ -581,26 +612,39 @@ func (s *staffSupervisor) failed(text string) StaffExit {
 }
 
 // finish shows the ending and puts the terminal back, unless the terminal
-// belongs to the shell. A last write that takes too long is given up.
+// belongs to the shell. A last write that takes too long is given up, and one
+// that panics leaves the panic's text.
 func (s *staffSupervisor) finish(end staffEnding) StaffExit {
 	if !s.mayTouchTerminal() {
 		return end.exit
 	}
-	ended := make(chan bool, 1)
-	s.spawn(func() {
-		shown := false
-		defer func() { ended <- shown }()
-		s.view.finish(end)
-		shown = true
-	})
-	select {
-	case shown := <-ended:
-		if !shown { // it panicked
-			end.exit = StaffExitFailure
-		}
-	case <-time.After(s.lastWriteLimit):
-	}
+	broken := s.lastWrite(func() { s.view.finish(end) })
 	// The display put the terminal back unless it was stuck or panicked.
 	_ = s.term.Restore()
+	if broken != "" {
+		end.exit = StaffExitFailure
+		s.lastWrite(func() { _, _ = io.WriteString(s.errOut, Sanitize(broken)+"\n") })
+	}
 	return end.exit
+}
+
+// lastWrite runs write for at most lastWriteLimit, and returns the text of its
+// panic, empty without one.
+func (s *staffSupervisor) lastWrite(write func()) (broken string) {
+	ended := make(chan string, 1)
+	s.spawn(func() {
+		text := ""
+		defer func() { ended <- text }()
+		defer func() {
+			if r := recover(); r != nil {
+				text = staffPanicText(r)
+			}
+		}()
+		write()
+	})
+	select {
+	case broken = <-ended:
+	case <-time.After(s.lastWriteLimit):
+	}
+	return broken
 }

@@ -315,7 +315,7 @@
 
 #### ステップ 5-3：シグナル、一時停止、後始末
 
--   **変えるファイル:** `internal/chief/staff_signal.go`・`staff_signal_test.go`、`staff_signal_pty_test.go`、`main_test.go`、`staff_view_input.go`・`staff_view_input_test.go`（入力の読み取りを待機させて再開する口）、`internal/terminal/testutil/shell.go`・`pty_darwin.go`・`pty_linux.go`（`SIGSTOP` で止まったことの読み取りと、止めた出力の再開）
+-   **変えるファイル:** `internal/chief/staff_signal.go`・`staff_signal_test.go`、`staff_signal_pty_test.go`、`main_test.go`、`staff_view_input.go`・`staff_view_input_test.go`（入力の読み取りを待機させて再開する口）、`internal/terminal/terminal.go`・`terminal_ioctl.go`・`terminal_darwin.go`・`terminal_linux.go`・`terminal_test.go`（端末の設定によらずに時間で戻る読み取り）、`internal/terminal/testutil/shell.go`・`pty_darwin.go`・`pty_linux.go`（`SIGSTOP` で止まったことの読み取りと、止めた出力の再開）
 -   [x] 設計 3.7 の表のとおりにシグナルを扱い、一時停止の前に進行と入力の読み取りを待機させる口、一時停止していた時間を待ちの上限から除く口、後始末と最後の書き込みの上限を作る。
 -   [x] 並行の処理のパニックを受け、端末を戻して `1` で終わる処理を作る（設計 4.4）。
 -   [x] 進行の代わりの小さな部品を使い、設計 7.2 の「端末とシグナル」の筋書きを、疑似端末の上で自分を子プロセスとして動かして確かめる。待つ側には上限を置き、固定の時間だけ待つ作りにしない。子プロセスとしての入口は、`PATH` を空にする `main_test.go` の `TestMain` に置く。
