@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/terminal/testutil"
 )
 
 // fakeJobTerminal is a terminal whose foreground group is this process's own
@@ -225,6 +227,41 @@ func TestStaffAbortDoesNotWait(t *testing.T) {
 	}
 }
 
+// TestStaffAbortDuringSend: a second Ctrl-C during a send leaves the component
+// no cleanup, so the ending shown is the one it said to expect, not the one it
+// returns.
+func TestStaffAbortDuringSend(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.s.job.settle = 0
+	exit, end := h.run(t, func(job *staffJob) staffEnding {
+		job.expect(keptEnding)
+		round, err := job.proceed()
+		if err != nil || !job.beginSend(round) {
+			t.Errorf("no send: %v", err)
+			return staffEnding{}
+		}
+		h.s.signals.interrupt <- syscall.SIGINT
+		<-round.Done()
+		h.s.signals.interrupt <- syscall.SIGINT
+		terminaltestutil.WaitFor(t, "the abort", func() bool {
+			job.mu.Lock()
+			defer job.mu.Unlock()
+			return job.aborted
+		})
+		if err := job.endSend(); !errors.Is(err, errStaffSendCut) {
+			t.Errorf("endSend: %v", err)
+		}
+		if _, ok := job.cleanup(); ok {
+			t.Error("a cleanup started")
+		}
+		return staffEnding{}
+	})
+	if exit != StaffExitStopped || end.detail != keptEnding.detail || end.record != keptEnding.record {
+		t.Errorf("exit %v, ending %+v", exit, end)
+	}
+}
+
 // TestStaffPanic: a panic of any part ends the run as a failure of the tool
 // with the terminal put back, and the workflow component gets no cleanup, so
 // it touches no record.
@@ -395,6 +432,33 @@ func TestStaffSecondCtrlZ(t *testing.T) {
 	})
 	if stops != 1 {
 		t.Errorf("stopped %d times", stops)
+	}
+}
+
+// TestStaffEndingSignalOnContinue: so it is when another process stopped this
+// one, both right after SIGCONT and once the component stood by for a process
+// that was in the background.
+func TestStaffEndingSignalOnContinue(t *testing.T) {
+	t.Parallel()
+	for name, back := range map[string]func(s *staffSupervisor){
+		"right after SIGCONT": (*staffSupervisor).continued,
+		"after standing by": func(s *staffSupervisor) {
+			s.holding, s.background = s.job.hold(), true
+			s.job.parked = true
+			s.carryOutHold()
+		},
+	} {
+		h := newSupervisorHarness()
+		h.s.settle = longLimit // only the signal ends the wait
+		h.term.enterErr = errors.New("gone")
+		h.s.signals.terminate <- syscall.SIGHUP
+		back(h.s)
+		if _, err := h.s.job.proceed(); !errors.Is(err, errStaffHumanStop) {
+			t.Errorf("%s: stopped by %v", name, err)
+		}
+		if h.term.entered != 0 || h.view.resumed != 0 {
+			t.Errorf("%s: set up the terminal %d times, resumed the display %d times", name, h.term.entered, h.view.resumed)
+		}
 	}
 }
 

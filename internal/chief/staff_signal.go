@@ -180,7 +180,8 @@ func (j *staffJob) endSend() error {
 
 // cleanup starts the cleanup and returns its context, which has a limit when a
 // signal stopped the run. From here on the process is not suspended. ok is
-// false when the run was aborted: the component touches no record then.
+// false when the run was aborted: the component touches no record then, and
+// what it returns is not shown.
 func (j *staffJob) cleanup() (ctx context.Context, ok bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -492,7 +493,9 @@ func (s *staffSupervisor) carryOutHold() {
 	// Not every shell's fg sends SIGCONT to a job that is running, so this is
 	// where a process held in the background learns that it is back.
 	if s.background && s.foreground() {
-		s.comeBack()
+		if ending, _ := s.endingArrives(); !ending {
+			s.comeBack()
+		}
 		return
 	}
 	s.suspend()
@@ -556,17 +559,36 @@ func (s *staffSupervisor) continued() {
 	}
 	s.holding, s.background = !foreground, !foreground
 	if foreground {
-		s.comeBack()
+		if ending, _ := s.endingArrives(); !ending {
+			s.comeBack()
+		}
+	}
+}
+
+// endingArrives looks for an ending signal for settle, anew after each SIGCONT,
+// and halts the workflow when one comes. Call it before the terminal is set up
+// again: a signal that arrived while the process was stopped comes along with
+// SIGCONT, in no fixed order. resumed reports whether a SIGCONT came.
+func (s *staffSupervisor) endingArrives() (ending, resumed bool) {
+	for {
+		select {
+		case <-s.signals.interrupt:
+			s.halt(errStaffHumanStop)
+			return true, resumed
+		case <-s.signals.terminate:
+			s.halt(errStaffHumanStop)
+			return true, resumed
+		case <-s.signals.resume:
+			resumed = true
+		case <-time.After(s.settle):
+			return false, resumed
+		}
 	}
 }
 
 // suspend stops the process until it is in the foreground again, or an ending
 // signal or a panic came, which run takes. The component stands by. A process
 // already in the background leaves the terminal alone, which the shell has.
-//
-// It waits for settle after SIGCONT too: an ending signal that arrived while
-// the process was stopped comes along with it, and must be seen before the
-// terminal is set up again.
 func (s *staffSupervisor) suspend() {
 	foreground := s.foreground()
 	s.view.pause(foreground, s.lastWriteLimit)
@@ -576,31 +598,21 @@ func (s *staffSupervisor) suspend() {
 	s.away = true
 	resumed := false
 	for {
+		ending, again := s.endingArrives()
+		if ending || s.panicWaits() {
+			return
+		}
+		if (resumed || again) && s.foreground() {
+			s.comeBack()
+			return
+		}
+		s.stop()
+		<-s.signals.resume
+		resumed = true
+		// A second Ctrl-Z pressed before the stop asked for this one.
 		select {
-		case <-s.signals.interrupt:
-			s.halt(errStaffHumanStop)
-			return
-		case <-s.signals.terminate:
-			s.halt(errStaffHumanStop)
-			return
-		case <-s.signals.resume:
-			resumed = true
-		case <-time.After(s.settle):
-			if s.panicWaits() {
-				return
-			}
-			if resumed && s.foreground() {
-				s.comeBack()
-				return
-			}
-			s.stop()
-			<-s.signals.resume
-			resumed = true
-			// A second Ctrl-Z pressed before the stop asked for this one.
-			select {
-			case <-s.signals.suspend:
-			default:
-			}
+		case <-s.signals.suspend:
+		default:
 		}
 	}
 }
@@ -627,11 +639,14 @@ func (s *staffSupervisor) comeBack() {
 
 // aborted ends the run without waiting for the cleanup, with the ending the
 // component returns within the grace or, failing that, the one it said to
-// expect.
+// expect. A component whose cleanup never started has no ending of its own.
 func (s *staffSupervisor) aborted() StaffExit {
 	s.job.abort()
 	select {
 	case end := <-s.done:
+		if !s.job.inCleanup() {
+			end = s.job.expected()
+		}
 		return s.ended(end)
 	case text := <-s.panics:
 		return s.failed(text)
