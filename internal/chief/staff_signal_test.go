@@ -415,6 +415,7 @@ func TestStaffContinued(t *testing.T) {
 		"running":     {func(*staffSupervisor) {}, back, away},
 		"holding":     {func(s *staffSupervisor) { s.holding = s.job.hold() }, result{holding: true}, away},
 		"cleaning up": {func(s *staffSupervisor) { s.job.cleanup() }, result{}, result{paused: 1}},
+		"a panic":     {func(s *staffSupervisor) { s.panics <- "broken part" }, result{}, away},
 	} {
 		for where, c := range map[string]struct {
 			term *fakeJobTerminal
@@ -551,6 +552,97 @@ func TestStaffJobSendCut(t *testing.T) {
 		}
 		if err := job.endSend(); !errors.Is(err, errStaffSendCut) {
 			t.Errorf("%s: endSend: %v", name, err)
+		}
+	}
+}
+
+// TestStaffPanicWhileSuspending: a panic that arrives around a suspension ends
+// the run before the process stops again or the component goes on, so nothing
+// draws and no record is touched.
+func TestStaffPanicWhileSuspending(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		beforeStop bool // the panic comes before the process stops, not while it does
+		signal     bool // SIGTERM comes along with it
+		stops      int
+	}{
+		"before the stop":            {beforeStop: true},
+		"before the stop, a SIGTERM": {beforeStop: true, signal: true},
+		"during the stop":            {stops: 1},
+		"during the stop, a SIGTERM": {signal: true, stops: 1},
+	} {
+		// The order in which the goroutines run decides what a mistake does.
+		for range 50 {
+			h := newSupervisorHarness()
+			broken := func() {
+				h.s.panics <- "broken part"
+				if tc.signal {
+					h.s.signals.terminate <- syscall.SIGTERM
+				}
+			}
+			stops := 0
+			h.s.stop = func() {
+				stops++
+				if !tc.beforeStop {
+					broken()
+				}
+				h.s.signals.resume <- syscall.SIGCONT
+			}
+			if tc.beforeStop {
+				h.view.onPause = broken
+			}
+			h.s.signals.suspend <- syscall.SIGTSTP
+			cleaned := make(chan bool, 1)
+			exit, end := h.run(t, func(job *staffJob) staffEnding {
+				_ = untilStopped(job)
+				_, ok := job.cleanup()
+				cleaned <- ok
+				return keptEnding
+			})
+			if exit != StaffExitFailure || end.detail != "broken part" || <-cleaned {
+				t.Fatalf("%s: exit %v, ending %+v, or a cleanup after the panic", name, exit, end)
+			}
+			if stops != tc.stops || h.view.resumed != 0 {
+				t.Fatalf("%s: stopped %d times, resumed the display %d times", name, stops, h.view.resumed)
+			}
+		}
+	}
+}
+
+// TestStaffHaltAfterPanic: a signal taken before a panic that is waiting does
+// not wake the component, which would start its cleanup.
+func TestStaffHaltAfterPanic(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.s.panics <- "broken part"
+	h.s.halt(errStaffHumanStop)
+	if _, err := h.s.job.proceed(); err != nil {
+		t.Errorf("the component was stopped by %v", err)
+	}
+}
+
+// TestStaffEndingSignalOnResume: a signal that ends the run and arrived while
+// the process was stopped is handled before the terminal is set up again and
+// the component goes on, whichever of it and SIGCONT is seen first.
+func TestStaffEndingSignalOnResume(t *testing.T) {
+	t.Parallel()
+	for range 50 {
+		h := newSupervisorHarness()
+		h.term.enterErr = errors.New("gone")
+		h.s.stop = func() {
+			h.s.settle = longLimit // only the signal ends the wait after SIGCONT
+			h.s.signals.resume <- syscall.SIGCONT
+			h.s.signals.terminate <- syscall.SIGHUP
+		}
+		h.s.signals.suspend <- syscall.SIGTSTP
+		h.run(t, func(job *staffJob) staffEnding {
+			if err := untilStopped(job); !errors.Is(err, errStaffHumanStop) {
+				t.Errorf("stopped by %v", err)
+			}
+			return keptEnding
+		})
+		if h.term.entered != 0 || h.view.resumed != 0 {
+			t.Fatalf("set up the terminal %d times, resumed the display %d times", h.term.entered, h.view.resumed)
 		}
 	}
 }

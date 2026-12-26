@@ -502,8 +502,12 @@ func (s *staffSupervisor) inCleanup() bool { return s.stopping || s.job.inCleanu
 
 // halt stops the workflow because of cause and starts the cleanup's limit. A
 // herdr call that is sending goes on to its own limit first, and then has time
-// to end.
+// to end. After a panic it does nothing: the component would wake up and could
+// change the records before run takes the panic.
 func (s *staffSupervisor) halt(cause error) {
+	if s.panicWaits() {
+		return
+	}
 	s.stopping = true
 	limit := s.cleanupLimit
 	if s.job.halt(cause) {
@@ -556,9 +560,13 @@ func (s *staffSupervisor) continued() {
 	}
 }
 
-// suspend stops the process until it is in the foreground again or an ending
-// signal came. The component stands by. A process already in the background
-// leaves the terminal alone, which the shell has.
+// suspend stops the process until it is in the foreground again, or an ending
+// signal or a panic came, which run takes. The component stands by. A process
+// already in the background leaves the terminal alone, which the shell has.
+//
+// It waits for settle after SIGCONT too: an ending signal that arrived while
+// the process was stopped comes along with it, and must be seen before the
+// terminal is set up again.
 func (s *staffSupervisor) suspend() {
 	foreground := s.foreground()
 	s.view.pause(foreground, s.lastWriteLimit)
@@ -566,6 +574,7 @@ func (s *staffSupervisor) suspend() {
 		_ = s.term.Restore()
 	}
 	s.away = true
+	resumed := false
 	for {
 		select {
 		case <-s.signals.interrupt:
@@ -575,25 +584,34 @@ func (s *staffSupervisor) suspend() {
 			s.halt(errStaffHumanStop)
 			return
 		case <-s.signals.resume:
+			resumed = true
 		case <-time.After(s.settle):
+			if s.panicWaits() {
+				return
+			}
+			if resumed && s.foreground() {
+				s.comeBack()
+				return
+			}
 			s.stop()
 			<-s.signals.resume
+			resumed = true
 			// A second Ctrl-Z pressed before the stop asked for this one.
 			select {
 			case <-s.signals.suspend:
 			default:
 			}
 		}
-		if s.foreground() {
-			s.comeBack()
-			return
-		}
 	}
 }
 
 // comeBack sets up the terminal and lets the component go on. After a send
-// that was cut short only the cleanup is left, which needs no screen.
+// that was cut short only the cleanup is left, which needs no screen. After a
+// panic the component stays where it is, as in halt.
 func (s *staffSupervisor) comeBack() {
+	if s.panicWaits() {
+		return
+	}
 	if s.job.sendWasCut() {
 		s.job.release()
 		return
@@ -649,6 +667,9 @@ func (s *staffSupervisor) ended(end staffEnding) StaffExit {
 	}
 	return s.finish(end)
 }
+
+// panicWaits reports whether a panic arrived that run has not taken yet.
+func (s *staffSupervisor) panicWaits() bool { return len(s.panics) > 0 }
 
 // pendingPanic returns the text of a panic nobody took yet, empty without one.
 func (s *staffSupervisor) pendingPanic() string {

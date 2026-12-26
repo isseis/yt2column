@@ -189,7 +189,8 @@ func (v *staffView) park(p *staffPause) {
 
 // pause makes the loop stand by, after leaving the alternate screen when leave
 // is true, and waits for it at most limit: a loop stuck in a write stands by
-// only once the write is over. Pausing a paused view only leaves the alternate
+// only once the write is over. A loop that ended, as one that panicked does,
+// is not waited for. Pausing a paused view only leaves the alternate
 // screen, when the earlier pause did not. pause and resume are called from one
 // goroutine.
 func (v *staffView) pause(leave bool, limit time.Duration) {
@@ -207,6 +208,7 @@ func (v *staffView) pause(leave bool, limit time.Duration) {
 	}
 	select {
 	case <-p.parked:
+	case <-v.done:
 	case <-time.After(limit):
 	}
 }

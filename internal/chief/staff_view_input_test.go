@@ -701,4 +701,25 @@ func TestStaffViewPause(t *testing.T) {
 		}
 		view.finish(staffEnding{})
 	})
+	t.Run("a loop that ended", func(t *testing.T) {
+		t.Parallel()
+		term := &fakeStaffTerm{size: terminal.Size{Columns: 100, Rows: 40}, onRead: func() { panic("broken loop") }}
+		view := newStaffView(term, &writeLog{}, time.Now, time.Sleep)
+		if err := view.start(func(f func()) {
+			go func() {
+				defer func() { _ = recover() }()
+				f()
+			}()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		<-view.done
+		paused := make(chan struct{})
+		go func() { view.pause(true, longLimit); close(paused) }()
+		select {
+		case <-paused:
+		case <-time.After(longLimit / 2):
+			t.Error("waited for a loop that panicked")
+		}
+	})
 }
