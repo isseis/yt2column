@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -88,6 +89,10 @@ def read_approval(root):
             raise ValueError("unknown member")
         for name, kind in required.items():
             if not isinstance(record[name], kind) or record[name] in ("", 0):
+                raise ValueError("bad " + name)
+        # A key value written in place of a variable name must not be echoed later.
+        for name in ("key_var", "workspace_var"):
+            if name in record and not re.fullmatch(r"[A-Z_][A-Z0-9_]*", str(record[name])):
                 raise ValueError("bad " + name)
         for name, kind in optional.items():
             if name in record and (not isinstance(record[name], kind) or record[name] == ""):
@@ -173,9 +178,15 @@ def config_error(call):
     if call.interrupted or call.exit_code == 0:
         return False
     try:
-        return any("unexpected HTTP status: 401:" in f for f in evallog.read_log(call.log_path).failures)
+        failures = evallog.read_log(call.log_path).failures
     except evallog.LogError:
         return False
+    if any("unexpected HTTP status: 401:" in f for f in failures):
+        return True
+    # A 400 counts only after the operator found a setting to be its cause and
+    # created "<call name>.config-error" next to the log.
+    return (any("unexpected HTTP status: 400:" in f for f in failures)
+            and call.log_path.with_name(call.name + ".config-error").exists())
 
 
 def total_cost(calls, approval):

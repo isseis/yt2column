@@ -223,7 +223,11 @@ def tables(args):
             path = args.root / "out" / (stage.written.name + ".md")
             length, verdicts = check_article(args.eval_dir, video, path)
             lengths[moment] = length
-            check_rows.append([article, moment] + ["合格" if verdicts[i] else "不合格" for i in ITEMS])
+            cells = ["合格" if verdicts[i] else "不合格" for i in ITEMS]
+            # Under 15 minutes the length also fails when the scorer gives redundancy 1.
+            if verdicts["長さ"] and video_of(args.eval_dir, video)[1] < LONG_VIDEO_SECONDS:
+                cells[ITEMS.index("長さ")] = "合格（冗長さ 1 なら不合格）"
+            check_rows.append([article, moment] + cells)
         costs = [s.cost for s in stages.values()]
         cost = None if None in costs else sum(costs)
         seconds = sum(s.call.seconds for s in stages.values())
@@ -233,7 +237,7 @@ def tables(args):
         if run_stage.tier_of(video) == 1:
             averages.append((cost, seconds))
 
-    failed, unknown = [], []
+    failed, unknown, expired = [], [], []
     for call in calls:
         if call.attempt == "writeout":
             continue
@@ -253,6 +257,8 @@ def tables(args):
         else:
             failures = evallog.read_log(call.log_path).failures
             kind = next((word for mark, word in KINDS if any(mark in f for f in failures)), "その他")
+            if kind == "期限切れ":
+                expired.append("%s %s" % (call.article, STAGE_NAMES[call.stage]))
             if kind == "打ち切り":
                 samples.append(("%s %s" % (call.article, STAGE_NAMES[call.stage]), None, call.seconds))
         failed.append([call.name, call.article, STAGE_NAMES[call.stage], kind, cost, word or ""])
@@ -276,7 +282,8 @@ def tables(args):
         table(["呼び出し", "記事", "工程", "種類", "推定コスト（USD）", "額の出どころ"], failed),
         table(["区分 1 の平均", "値"], [["記事の件数", len(averages)], ["記事 1 件の推定コスト（USD）", mean_cost],
                                         ["記事 1 件の時間（秒）", mean_seconds]]),
-        table(["項目", "値", "呼び出し"], speed_rows(samples)),
+        table(["項目", "値", "呼び出し"], speed_rows(samples)
+              + ([["期限切れの呼び出し（条件 (b) の判定に含めない）", len(expired), "、".join(expired)]] if expired else [])),
         table(["費用が不明の呼び出し", "額の出どころ", "合計に含めた額（USD）"], unknown),
         table(["項目", "値"], [["推定コストの合計（USD）", total], ["費用が不明の呼び出しの数", len(unknown)],
                                ["承認された上限（USD）", approval["limit_usd"]]]),

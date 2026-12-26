@@ -42,7 +42,8 @@ def problems(events):
         found.append("a tool was used")
     if (len(results) != 1 or results[0].get("subtype") != "success" or results[0].get("is_error") is not False
             or not str(results[0].get("result", "")).strip()
-            or results[0].get("stop_reason") not in (None, "end_turn")):
+            or results[0].get("stop_reason") not in (None, "end_turn")
+            or any(m.get("stop_reason") == "max_tokens" for m in messages)):
         found.append("no complete result")
     return found
 
