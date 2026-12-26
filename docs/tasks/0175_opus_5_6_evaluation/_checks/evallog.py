@@ -13,8 +13,8 @@ _STAGE = "(generation|shorten|review)"
 _ORIGIN = "(run|reused)"
 
 _TOKENS_KNOWN = re.compile(
-    r"tokens: %s %s known input=(\d+) cache_read=(\d+) cache_write=(\d+) output=(\d+) (?:model=(.+)|no-model)" % (_STAGE, _ORIGIN))
-_TOKENS_UNKNOWN = re.compile(r"tokens: %s %s unknown reason=(\S+) (?:model=(.+)|no-model)" % (_STAGE, _ORIGIN))
+    r"tokens: %s %s known input=(\d+) cache_read=(\d+) cache_write=(\d+) output=(\d+) (?:model=(.+)|nomodel)" % (_STAGE, _ORIGIN))
+_TOKENS_UNKNOWN = re.compile(r"tokens: %s %s unknown reason=(\S+) (?:model=(.+)|nomodel)" % (_STAGE, _ORIGIN))
 _COST_KNOWN = re.compile(
     r"cost: %s %s known usd=(\d+\.\d{6}) (?:flat|off-peak|peak|short-prompt|long-prompt) at=\S+" % (_STAGE, _ORIGIN))
 _COST_UNKNOWN = re.compile(r"cost: %s %s unknown reason=(\S+) at=\S+" % (_STAGE, _ORIGIN))

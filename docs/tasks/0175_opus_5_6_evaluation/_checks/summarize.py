@@ -4,8 +4,9 @@
   summarize.py [--extra-logs DIR] check-record RECORD.md   (the tables are in the record verbatim)
   summarize.py reproduce LOG_DIR                           (the values of an earlier run's logs)
 
---extra-logs holds logs of earlier candidate runs; they count for the output
-and speed values only, not for costs and averages.
+--extra-logs (default EVAL_DIR/0170/opus56/log) holds logs of earlier candidate
+runs; they count for the output and speed values only, not for costs and
+averages.
 """
 
 import argparse
@@ -41,7 +42,7 @@ REASONS = (
     (r"body is \d+ chars, (?:outside \d+-\d+|over \d+) \(AC-1[01]\)", None),
 )
 KINDS = (
-    ('"refusal"', "応答の拒否"),
+    (r'stop_reason is \"refusal\"', "応答の拒否"),
     ("generation truncated by the output token limit", "打ち切り"),
     ("empty generation", "空の応答"),
     ("timed out", "期限切れ"),
@@ -120,11 +121,10 @@ def obtained(root, calls, article, stage):
         return None
     if written.attempt != "writeout":
         return Stage(written, written)
-    for call in mine:
-        if call.attempt != "writeout" and not call.interrupted and call.exit_code != 2:
-            if evallog.read_log(call.log_path).costs.get((stage, "run")) is not None:
-                return Stage(call, written)
-    raise Stop("no paid call saved the %s of %s" % (stage, article))
+    saved = run_stage.saved_call(root, calls, article, stage)
+    if saved is None:
+        raise Stop("no paid call saved the %s of %s" % (stage, article))
+    return Stage(saved, written)
 
 
 def collect(root, calls):
@@ -137,7 +137,7 @@ def collect(root, calls):
                 continue
             stage = obtained(root, calls, article, name)
             if stage is None:
-                if run_stage.retries(calls, article) < run_stage.MAX_RETRIES:
+                if not run_stage.exhausted(root, calls, article):
                     raise Stop("%s has no %s and has a retry left" % (article, name))
                 missing.append(article)
                 break
@@ -200,8 +200,7 @@ def tables(args):
     approval = run_stage.read_approval(args.root)
     decided = approval.get("decided_costs", {})
     calls = evallog.read_calls(args.root / "log")
-    readable = [c for c in calls if c.name not in decided]
-    articles, missing = collect(args.root, readable)
+    articles, missing = collect(args.root, calls)
 
     runs, stage_rows, article_rows, check_rows, samples = [], [], [], [], []
     averages = []
@@ -213,8 +212,9 @@ def tables(args):
             runs.append([article, STAGE_NAMES[name], stage.call.started_at, stage.model, "high", video])
             stage_rows.append([article, STAGE_NAMES[name], shown(stage.input), shown(stage.output),
                                "%.1f" % stage.call.seconds, shown(stage.cost)])
-            if stage.output is not None:
-                samples.append((label, stage.output, stage.call.seconds))
+            if stage.output is None:
+                raise Stop("the output tokens of %s are unknown" % label)
+            samples.append((label, stage.output, stage.call.seconds))
         if article in missing:
             article_rows.append([article, "得られなかった", "", "", "", "", ""])
             continue
@@ -241,7 +241,7 @@ def tables(args):
         word = {"decided": "人が決めた額", "estimated": "見積もり"}.get(how)
         if word:
             unknown.append([call.name, word, cost])
-        if call.exit_code == 0:
+        if call.exit_code == 0 or run_stage.config_error(call):
             continue
         stage = articles.get(call.article, {}).get(call.stage)
         if stage is not None and stage.call.name == call.name:
@@ -252,13 +252,13 @@ def tables(args):
             kind = "ログを読めない"
         else:
             failures = evallog.read_log(call.log_path).failures
-            kind = "設定の誤り" if call.exit_code == 2 else next(
-                (word for mark, word in KINDS if any(mark in f for f in failures)), "その他")
+            kind = next((word for mark, word in KINDS if any(mark in f for f in failures)), "その他")
             if kind == "打ち切り":
                 samples.append(("%s %s" % (call.article, STAGE_NAMES[call.stage]), None, call.seconds))
         failed.append([call.name, call.article, STAGE_NAMES[call.stage], kind, cost, word or ""])
 
-    for directory in args.extra_logs:
+    # The candidate's earlier articles always count for the output and speed values.
+    for directory in args.extra_logs or [args.eval_dir / "0170" / "opus56" / "log"]:
         for article, stage, log in legacy_samples(directory):
             samples.append(("%s %s（既存）" % (article, STAGE_NAMES[stage]), log.tokens[(stage, "run")][3], log.legacy_end[1]))
 

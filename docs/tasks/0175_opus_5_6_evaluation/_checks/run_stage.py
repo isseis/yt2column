@@ -46,6 +46,7 @@ BASELINE_INPUT = {
 OUTPUT_LIMIT = 40000
 USD_PER_INPUT = Decimal(4) / 1000000
 USD_PER_OUTPUT = Decimal(20) / 1000000
+USAGE_HINT = "yt2column: run 'yt2column -h' for usage"
 
 
 class Refused(Exception):
@@ -137,7 +138,7 @@ def call_cost(call, calls):
     """(cost in USD, how it was obtained). Raises LogError when the log cannot be read."""
     if call.interrupted:
         return estimate(call, calls), "estimated"
-    if call.exit_code == 2:  # a configuration or usage error: the CLI called no LLM
+    if usage_error(call):  # the CLI stopped before any LLM call
         return Decimal(0), "no call"
     log = evallog.read_log(call.log_path)
     known = log.costs.get((call.stage, "run"))
@@ -150,6 +151,31 @@ def call_cost(call, calls):
     if any("unexpected HTTP status: 401:" in f for f in log.failures):
         return Decimal(0), "rejected key"
     return estimate(call, calls), "estimated"
+
+
+def usage_error(call):
+    """Whether the CLI ended on a configuration or usage error. A crash exits with 2 as well."""
+    if call.exit_code != 2:
+        return False
+    try:
+        lines = call.log_path.read_text(encoding="utf-8").split("\n")
+    except (OSError, UnicodeError):
+        return False
+    return (lines[-2:] == [USAGE_HINT, ""]
+            and all(x.startswith("yt2column: ") and not x.startswith(("yt2column: tokens:", "yt2column: cost:"))
+                    for x in lines[:-1]))
+
+
+def config_error(call):
+    """A mistake of the operator's settings: neither a failure nor a retry."""
+    if usage_error(call):
+        return True
+    if call.interrupted or call.exit_code == 0:
+        return False
+    try:
+        return any("unexpected HTTP status: 401:" in f for f in evallog.read_log(call.log_path).failures)
+    except evallog.LogError:
+        return False
 
 
 def total_cost(calls, approval):
@@ -169,23 +195,43 @@ def total_cost(calls, approval):
     return total
 
 
+def paid(calls, article, stage):
+    return [c for c in calls if c.article == article and c.stage == stage and c.attempt != "writeout"]
+
+
+def saved_call(root, calls, article, stage):
+    """The failed call whose response was saved before a later write failed, or None."""
+    video = article.rsplit("-", 1)[0]
+    mine = paid(calls, article, stage)
+    if any(c.exit_code == 0 for c in mine) or not (root / "artifacts" / article / ("%s.%s.json" % (video, stage))).exists():
+        return None
+    for call in sorted(mine, key=lambda c: c.attempt, reverse=True):
+        if not call.interrupted and call.exit_code != 2:
+            try:
+                if evallog.read_log(call.log_path).costs.get((stage, "run")) is not None:
+                    return call
+            except evallog.LogError:
+                pass
+    return None
+
+
 def state(root, calls, article, stage):
     """none, ok, unwritten (saved, but a later write failed), or failed."""
-    mine = [c for c in calls if c.article == article and c.stage == stage]
-    if not mine:
-        return "none"
-    if any(c.exit_code == 0 for c in mine):
+    if any(c.article == article and c.stage == stage and c.exit_code == 0 for c in calls):
         return "ok"
-    video = article.rsplit("-", 1)[0]
-    if (root / "artifacts" / article / ("%s.%s.json" % (video, stage))).exists():
-        for c in mine:
-            if not c.interrupted and c.exit_code != 2:
-                try:
-                    if evallog.read_log(c.log_path).costs.get((stage, "run")) is not None:
-                        return "unwritten"
-                except evallog.LogError:
-                    pass
-    return "failed"
+    if saved_call(root, calls, article, stage):
+        return "unwritten"
+    return "none" if all(config_error(c) for c in paid(calls, article, stage)) else "failed"
+
+
+def exhausted(root, calls, article):
+    """Whether the article failed more often than it may be retried."""
+    failures = 0
+    for stage in evallog.STAGES:
+        saved = saved_call(root, calls, article, stage)
+        failures += sum(1 for c in paid(calls, article, stage)
+                        if c.exit_code != 0 and not config_error(c) and (saved is None or c.name != saved.name))
+    return failures > MAX_RETRIES
 
 
 def over_limit(calls, article, stage):
@@ -193,10 +239,6 @@ def over_limit(calls, article, stage):
         if c.article == article and c.stage == stage and c.exit_code == 0:
             return evallog.read_log(c.log_path).over_limit is not None
     raise Refused("no successful %s of %s" % (stage, article))
-
-
-def retries(calls, article):
-    return sum(1 for c in calls if c.article == article and c.attempt != "writeout" and c.attempt > 1)
 
 
 def next_stage(root, calls, article, skip):
@@ -210,7 +252,7 @@ def next_stage(root, calls, article, skip):
         if current == "unwritten":
             raise Refused("write out the %s of %s first (writeout)" % (stage, article))
         if current == "failed":
-            if article in skip or retries(calls, article) >= MAX_RETRIES:
+            if article in skip or exhausted(root, calls, article):
                 return None
             raise Refused("the %s of %s failed: retry it, or pass --skip %s" % (stage, article, article))
     return None
@@ -416,7 +458,7 @@ def retry(args):
     calls = evallog.read_calls(args.root / "log")
     if state(args.root, calls, args.article, args.stage) != "failed":
         raise Refused("the %s of %s has not failed" % (args.stage, args.article))
-    if retries(calls, args.article) >= MAX_RETRIES:
+    if exhausted(args.root, calls, args.article):
         raise Refused("%s has no retry left" % args.article)
     return paid_launches(args, approval, calls, [(args.article, args.stage)])
 
