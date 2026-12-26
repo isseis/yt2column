@@ -136,7 +136,10 @@ def read_calls(directory):
             start = json.loads(start_path.read_text(encoding="utf-8"))
             end = json.loads(end_path.read_text(encoding="utf-8")) if end_path.exists() else None
             call = Call(directory, name, start, end)
-            if call.stage not in STAGES or name != call_name(call.article, call.stage, call.attempt, start.get("number", 1)):
+            number = start.get("number", 1)  # records made before writeouts were numbered have none
+            if type(number) is not int or number < 1 or (number > 1 and call.attempt != "writeout"):
+                raise ValueError("bad number")
+            if call.stage not in STAGES or name != call_name(call.article, call.stage, call.attempt, number):
                 raise ValueError("the record does not match its name")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise LogError("%s: broken run record: %s" % (start_path, exc))
