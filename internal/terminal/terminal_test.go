@@ -143,19 +143,38 @@ func TestKeysArriveOneByOneAndUnseen(t *testing.T) {
 	}
 }
 
+// Without a whole line to read, the settings of a line-reading program must not
+// make the read wait for one: a shell puts them back while the process is
+// stopped.
 func TestReadKeysReturnsWithoutInput(t *testing.T) {
-	_, term := open(t)
-	enterKeyMode(t, term)
-	within(t, "ReadKeys", func() {
-		start := time.Now()
-		if n, err := term.ReadKeys(make([]byte, 1)); n != 0 || err != nil {
-			t.Errorf("ReadKeys = %d, %v, want 0, nil", n, err)
-		}
-		// A read that does not wait would make the caller's loop busy.
-		if waited := time.Since(start); waited < 50*time.Millisecond {
-			t.Errorf("ReadKeys returned after %v, want a short wait", waited)
-		}
-	})
+	for name, tc := range map[string]struct {
+		keyMode bool
+		typed   string
+	}{
+		"key mode":                    {keyMode: true},
+		"line mode, part of the line": {typed: "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pty, term := open(t)
+			if tc.keyMode {
+				enterKeyMode(t, term)
+			}
+			if tc.typed != "" {
+				pty.Type(t, tc.typed)
+				pty.WaitOutput(t, tc.typed) // echoed once it arrived
+			}
+			within(t, "ReadKeys", func() {
+				start := time.Now()
+				if n, err := term.ReadKeys(make([]byte, 1)); n != 0 || err != nil {
+					t.Errorf("ReadKeys = %d, %v, want 0, nil", n, err)
+				}
+				// A read that does not wait would make the caller's loop busy.
+				if waited := time.Since(start); waited < 50*time.Millisecond {
+					t.Errorf("ReadKeys returned after %v, want a short wait", waited)
+				}
+			})
+		})
+	}
 }
 
 // The read is the last use of the terminal, so only the method itself keeps
@@ -173,11 +192,14 @@ func TestReadKeysKeepsFileOpen(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	enterKeyMode(t, term)
-	// The read must last until the check is over.
+	// The read must last until the check is over: it has one key and waits
+	// for the next.
 	s := pty.Settings(t)
-	s.Cc[syscall.VMIN] = 1
-	s.Cc[syscall.VTIME] = 0
+	s.Cc[syscall.VMIN] = 2
+	s.Cc[syscall.VTIME] = 100
 	pty.SetSettings(t, s)
+	pty.Type(t, "1")
+	pty.WaitInput(t)
 
 	checked := make(chan error, 1)
 	go func() {
@@ -186,10 +208,10 @@ func TestReadKeysKeepsFileOpen(t *testing.T) {
 		time.Sleep(50 * time.Millisecond) // lets a finalizer close the file
 		var stat syscall.Stat_t
 		checked <- syscall.Fstat(fd, &stat)
-		pty.Type(t, "1")
+		pty.Type(t, "2")
 	}()
-	if _, err := term.ReadKeys(make([]byte, 1)); err != nil {
-		t.Errorf("ReadKeys: %v", err)
+	if n, err := term.ReadKeys(make([]byte, 2)); n != 2 || err != nil {
+		t.Errorf("ReadKeys = %d, %v, want both keys", n, err)
 	}
 	if err := <-checked; err != nil {
 		t.Errorf("the file during the read: %v", err)
