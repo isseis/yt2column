@@ -16,8 +16,10 @@ import (
 )
 
 // fakeJobTerminal is a terminal whose foreground group is this process's own
-// unless group says another or groupErr is set.
+// unless group says another or groupErr is set. onGroup runs after each read of
+// the group.
 type fakeJobTerminal struct {
+	onGroup  func()
 	group    int
 	groupErr error
 	enterErr error
@@ -28,6 +30,9 @@ type fakeJobTerminal struct {
 func (f *fakeJobTerminal) EnterKeyMode() error { f.entered++; return f.enterErr }
 func (f *fakeJobTerminal) Restore() error      { f.restored.Add(1); return nil }
 func (f *fakeJobTerminal) ForegroundGroup() (int, error) {
+	if f.onGroup != nil {
+		defer f.onGroup()
+	}
 	if f.group != 0 {
 		return f.group, nil
 	}
@@ -462,6 +467,79 @@ func TestStaffEndingSignalOnContinue(t *testing.T) {
 	}
 }
 
+// TestStaffForegroundLostWhileSettling: a process that lost the foreground
+// while it looked for an ending signal leaves the terminal alone and stops
+// itself, and comes back once it is in the foreground again.
+func TestStaffForegroundLostWhileSettling(t *testing.T) {
+	t.Parallel()
+	for name, back := range map[string]func(s *staffSupervisor){
+		"right after SIGCONT": func(s *staffSupervisor) {
+			s.continued()
+			s.job.parked = true
+			s.carryOutHold()
+		},
+		"after standing by": func(s *staffSupervisor) {
+			s.holding, s.background = s.job.hold(), true
+			s.job.parked = true
+			s.carryOutHold()
+		},
+	} {
+		h := newSupervisorHarness()
+		h.term.onGroup = func() { h.term.group = 1 } // from the second read on
+		stops := 0
+		h.s.stop = func() {
+			stops++
+			if h.term.entered != 0 || h.view.resumed != 0 {
+				t.Errorf("%s: used the terminal in the background", name)
+			}
+			h.term.onGroup, h.term.group = nil, 0
+			h.s.signals.resume <- syscall.SIGCONT
+		}
+		back(h.s)
+		if stops != 1 || h.term.entered != 1 || h.view.resumed != 1 {
+			t.Errorf("%s: stopped %d times, set up the terminal %d times, resumed the display %d times", name, stops, h.term.entered, h.view.resumed)
+		}
+	}
+}
+
+// TestStaffCleanupWhileSettling: a cleanup that begins by itself while the
+// supervisor looks for an ending signal is cut off by Ctrl-C at once, and the
+// terminal is not set up again for it.
+func TestStaffCleanupWhileSettling(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.s.settle = longLimit // only the signal ends the wait
+	h.s.cleanupLimit = time.Hour
+	h.run(t, func(job *staffJob) staffEnding {
+		round, err := job.proceed()
+		if err != nil {
+			t.Error(err)
+			return keptEnding
+		}
+		h.s.signals.resume <- syscall.SIGCONT
+		<-round.Done()
+		ctx, ok := job.cleanup()
+		if !ok {
+			t.Error("no cleanup")
+			return keptEnding
+		}
+		h.s.signals.interrupt <- syscall.SIGINT
+		select {
+		case <-ctx.Done():
+		case <-time.After(longLimit / 2):
+			t.Error("the cleanup goes on")
+		}
+		return keptEnding
+	})
+
+	h = newSupervisorHarness()
+	h.s.job.cleanup()
+	h.s.comeBack()
+	if h.term.entered != 0 || h.view.resumed != 0 {
+		t.Error("set up the terminal during the cleanup")
+	}
+}
+
 // TestStaffContinued: what SIGCONT does after a stop from outside, by who has
 // the terminal and what was going on. A group that cannot be read counts as
 // another's.
@@ -682,6 +760,24 @@ func TestStaffHaltAfterPanic(t *testing.T) {
 	h.s.halt(errStaffHumanStop)
 	if _, err := h.s.job.proceed(); err != nil {
 		t.Errorf("the component was stopped by %v", err)
+	}
+}
+
+// TestStaffCleanupAfterPanic: a component that reaches its cleanup by itself
+// while a panic waits for run gets none, and the ending shown is the one it
+// said to expect.
+func TestStaffCleanupAfterPanic(t *testing.T) {
+	t.Parallel()
+	h := newSupervisorHarness()
+	h.s.job.expect(keptEnding)
+	h.s.spawn(func() { panic("broken part") })
+	terminaltestutil.WaitFor(t, "the panic", h.s.panicWaits)
+	if _, ok := h.s.job.cleanup(); ok {
+		t.Error("a cleanup started")
+	}
+	exit := h.s.ended(staffEnding{record: staffRecordReleased})
+	if end := <-h.view.shown; exit != StaffExitFailure || end.record != keptEnding.record || !strings.Contains(end.detail, "broken part") {
+		t.Errorf("exit %v, ending %+v", exit, end)
 	}
 }
 

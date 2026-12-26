@@ -34,9 +34,10 @@ const (
 	// the signal to end.
 	staffAbortGrace = 500 * time.Millisecond
 	// staffStopSettle is how long the supervisor looks for an ending signal
-	// before it stops the process, and how long a send waits for a signal that
-	// ends its round. One that arrived while the process was stopped is
-	// delivered along with SIGCONT, in no fixed order.
+	// before it stops the process and before it sets up the terminal again, so
+	// every way back to the foreground takes this long, and how long a send
+	// waits for a signal that ends its round. One that arrived while the
+	// process was stopped is delivered along with SIGCONT, in no fixed order.
 	staffStopSettle = 50 * time.Millisecond
 )
 
@@ -180,8 +181,8 @@ func (j *staffJob) endSend() error {
 
 // cleanup starts the cleanup and returns its context, which has a limit when a
 // signal stopped the run. From here on the process is not suspended. ok is
-// false when the run was aborted: the component touches no record then, and
-// what it returns is not shown.
+// false when the run was aborted or a part panicked: the component touches no
+// record then, and what it returns is not shown.
 func (j *staffJob) cleanup() (ctx context.Context, ok bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -199,9 +200,10 @@ func (j *staffJob) cleanup() (ctx context.Context, ok bool) {
 	return ctx, true
 }
 
-// expect gives the ending to show when the component cannot return its own: it
-// panicked, or its cleanup was aborted. The component calls it whenever what
-// the ending would say of the records changes.
+// expect gives the ending to show when the component has none of its own: a
+// part panicked, its cleanup was aborted, or an abort kept its cleanup from
+// starting. The component calls it whenever what the ending would say of the
+// records changes.
 func (j *staffJob) expect(end staffEnding) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -285,6 +287,14 @@ func (j *staffJob) abort() {
 	if j.endClean != nil {
 		j.endClean()
 	}
+}
+
+// forbidCleanup keeps a cleanup that has not started from starting, without
+// waking the component.
+func (j *staffJob) forbidCleanup() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.aborted = true
 }
 
 func (j *staffJob) standsBy() bool {
@@ -420,6 +430,9 @@ func (s *staffSupervisor) spawn(f func()) {
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
+				// Before run takes the panic, which may be a while: the component
+				// can reach its cleanup by itself.
+				s.job.forbidCleanup()
 				select {
 				case s.panics <- staffPanicText(r):
 				default: // an earlier panic already ends the run
@@ -492,10 +505,7 @@ func (s *staffSupervisor) carryOutHold() {
 	s.holding = false
 	// Not every shell's fg sends SIGCONT to a job that is running, so this is
 	// where a process held in the background learns that it is back.
-	if s.background && s.foreground() {
-		if ending, _ := s.endingArrives(); !ending {
-			s.comeBack()
-		}
+	if s.background && s.foreground() && s.settledInForeground() {
 		return
 	}
 	s.suspend()
@@ -551,28 +561,45 @@ func (s *staffSupervisor) continued() {
 		return
 	}
 	held := s.job.hold()
-	if !foreground {
-		s.view.pause(false, s.lastWriteLimit)
-	}
-	if !held {
+	if foreground && (!held || s.settledInForeground()) {
 		return
 	}
-	s.holding, s.background = !foreground, !foreground
-	if foreground {
-		if ending, _ := s.endingArrives(); !ending {
-			s.comeBack()
-		}
+	s.view.pause(false, s.lastWriteLimit)
+	s.holding, s.background = held, held
+}
+
+// settledInForeground ends a hold of a process seen in the foreground: it looks
+// for an ending signal and then comes back. It reports false, with the hold
+// still in effect, when the process is in the background by then: it may have
+// been stopped and continued again during the wait.
+func (s *staffSupervisor) settledInForeground() bool {
+	if ending, _ := s.endingArrives(); ending {
+		return true
 	}
+	if !s.foreground() {
+		return false
+	}
+	s.comeBack()
+	return true
 }
 
 // endingArrives looks for an ending signal for settle, anew after each SIGCONT,
 // and halts the workflow when one comes. Call it before the terminal is set up
 // again: a signal that arrived while the process was stopped comes along with
-// SIGCONT, in no fixed order. resumed reports whether a SIGCONT came.
+// SIGCONT, in no fixed order. resumed reports whether a SIGCONT came. Ctrl-C
+// during a cleanup that began by itself meanwhile is left for run, which cuts
+// the cleanup off.
 func (s *staffSupervisor) endingArrives() (ending, resumed bool) {
 	for {
 		select {
-		case <-s.signals.interrupt:
+		case key := <-s.signals.interrupt:
+			if s.job.inCleanup() {
+				select {
+				case s.signals.interrupt <- key:
+				default: // another one is there already
+				}
+				return true, resumed
+			}
 			s.halt(errStaffHumanStop)
 			return true, resumed
 		case <-s.signals.terminate:
@@ -618,10 +645,11 @@ func (s *staffSupervisor) suspend() {
 }
 
 // comeBack sets up the terminal and lets the component go on. After a send
-// that was cut short only the cleanup is left, which needs no screen. After a
-// panic the component stays where it is, as in halt.
+// that was cut short only the cleanup is left, which needs no screen, and so it
+// is when the cleanup began by itself. After a panic the component stays where
+// it is, as in halt.
 func (s *staffSupervisor) comeBack() {
-	if s.panicWaits() {
+	if s.panicWaits() || s.job.inCleanup() {
 		return
 	}
 	if s.job.sendWasCut() {
@@ -675,9 +703,13 @@ func (end staffEnding) panicked(text string) staffEnding {
 
 // ended ends the run with an ending that is not a panic's. A panic may have
 // arrived along with it, and a select takes either one, so it is looked for
-// here. The component is not waited for again, as failed would.
+// here. The component is not waited for again, as failed would. One the panic
+// kept from its cleanup has no ending of its own.
 func (s *staffSupervisor) ended(end staffEnding) StaffExit {
 	if text := s.pendingPanic(); text != "" {
+		if !s.job.inCleanup() {
+			end = s.job.expected()
+		}
 		end = end.panicked(text)
 	}
 	return s.finish(end)
