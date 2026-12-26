@@ -101,8 +101,14 @@ def read_log(path):
     return log
 
 
+def call_name(article, stage, attempt, number=1):
+    """The name of a run record. number tells apart the writeouts of one stage."""
+    name = "%s.%s.%s" % (article, stage, attempt)
+    return name if number == 1 else "%s-%d" % (name, number)
+
+
 class Call:
-    """One start of the CLI recorded by run_stage.py. A writeout has attempt "writeout"."""
+    """One start of the CLI recorded by run_stage.py. Every writeout has attempt "writeout"."""
 
     def __init__(self, directory, name, start, end):
         self.name = name
@@ -130,7 +136,7 @@ def read_calls(directory):
             start = json.loads(start_path.read_text(encoding="utf-8"))
             end = json.loads(end_path.read_text(encoding="utf-8")) if end_path.exists() else None
             call = Call(directory, name, start, end)
-            if call.stage not in STAGES or name != "%s.%s.%s" % (call.article, call.stage, call.attempt):
+            if call.stage not in STAGES or name != call_name(call.article, call.stage, call.attempt, start.get("number", 1)):
                 raise ValueError("the record does not match its name")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise LogError("%s: broken run record: %s" % (start_path, exc))

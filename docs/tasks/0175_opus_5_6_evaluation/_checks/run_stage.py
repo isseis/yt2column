@@ -350,9 +350,14 @@ class Launch:
     def __init__(self, args, calls, article, stage, attempt, secrets):
         self.article, self.stage = article, stage
         self.video = article.rsplit("-", 1)[0]
-        self.name = "%s.%s.%s" % (article, stage, attempt)
-        self.attempt = attempt
+        self.attempt, self.number = attempt, 1
         self.log_dir = args.root / "log"
+        self.name = evallog.call_name(article, stage, attempt)
+        # A failed writeout keeps its files, so the next one takes the first unused name.
+        while attempt == "writeout" and ((args.root / "work" / self.name).exists()
+                                         or (self.log_dir / (self.name + ".log")).exists()):
+            self.number += 1
+            self.name = evallog.call_name(article, stage, attempt, self.number)
         work = args.root / "work" / self.name / "cache"
         copy_cache(args.eval_dir, self.video, work)
         for directory in (self.log_dir, args.root / "out", args.root / "artifacts" / article):
@@ -369,7 +374,7 @@ class Launch:
         with open(self.log_dir / (self.name + ".log"), "xb") as log:
             write_json(self.log_dir / (self.name + ".start.json"),
                        {"article": self.article, "video": self.video, "stage": self.stage, "attempt": self.attempt,
-                        "started_at": now(), "argv": self.argv})
+                        "number": self.number, "started_at": now(), "argv": self.argv})
             began = time.monotonic()
             code = subprocess.run(self.argv, env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log).returncode
             seconds = round(time.monotonic() - began, 3)
