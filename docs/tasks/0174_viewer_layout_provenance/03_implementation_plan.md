@@ -45,9 +45,10 @@
 
 -   **作成情報を、状態を変える PR に入れる:** 作成情報の表示と、記事を持つ状態から手順リストを除く変更（AC-04〜AC-06）は、残りの配置の PR ではなく、状態を変える PR のステップ 3-3 に入れる。記録が捨てられた状態は工程の状態を持たないので、作成情報をこの状態より先か同時に入れないと、この状態だけ所要時間と料金が表示されなくなるためである。
 -   **Go と拡張の固定文の照合:** 拡張のテストが、`internal/publisher/testdata/golden/` のファイルの作成情報の文と、ビューアの日本語の作成情報を比べる（設計書 §3.7 の「1 つのテスト」）。この方法は、Go のソースを読み取る必要がない。また、`internal/publisher` は拡張の CI を走らせるディレクトリの一覧（`extension/scripts/has-extension-changes.sh` が読む、記事生成モジュールの依存の一覧）に入るので、Go の側だけを変えた PR でもこのテストは走る。
--   **CommonMark での描画の確認（AC-26）の入力:** すべての ASCII の記号を含む値の golden を足し、そのファイルを CommonMark の処理系に渡す。開発用のビルドでは、動画のタイトルやモデル名に任意の文字を入れられないためである。処理系は CommonMark の公式の試用ページ（<https://spec.commonmark.org/dingus/>）とし、依存は加えない。この確認はブラウザの表示に左右されず、golden も PR-3 で完成するので、これだけは PR-3 のマージの前に人が行う。不具合があれば、エスケープを変える PR-3 の中で直せる。
+-   **CommonMark での描画の確認（AC-26）の入力:** すべての ASCII の記号を含む値の golden を足し、そのファイルを CommonMark の処理系に渡す。開発用のビルドでは、動画のタイトルやモデル名に任意の文字を入れられないためである。処理系は CommonMark の公式の試用ページ（<https://spec.commonmark.org/dingus/>）とし、依存は加えない。この確認はブラウザの表示に左右されず、golden も PR-3 で完成するので、これだけは PR-3 のマージの前に人が行う。不具合があれば、エスケープを変える PR-3 の中で直せる。設計書 §7.3 が求める、開発用のビルドで保存したファイルの描画は、PR-5 のマージの前に、ほかの手動の確認と一緒に行う。
 -   **`TestNeutralizedDisplayMarkdownLinearTime` の名前:** 測る関数の名前に合わせて変える（1.5 の表）。今の名前は、なくなる関数を指すためである。
--   ADR の判断: 以上の 4 つはなし。どれもタスクの中で閉じるためである。要件書と設計書の決定に伴う ADR の更新は、それぞれの PR（#1494・#1499）で済んでいる。
+-   **配布しない期間:** PR-3 のマージから PR-6 のマージまで、拡張を配布しない。その間のビューアは、`INSTALL.md` の説明と違う。また、PR-4 から記事のタイトルがブラウザの履歴に残るが、利用者向けの文書がそれを説明するのは PR-6 である。
+-   ADR の判断: 以上の 5 つはなし。どれもタスクの中で閉じるためである。要件書と設計書の決定に伴う ADR の更新は、それぞれの PR（#1494・#1499）で済んでいる。
 
 ### 1.4. 既存コード調査結果
 
@@ -202,11 +203,12 @@
 -   [ ] `checkIntegrationArticle` を新しい形（タイトルの後の出典の行、空でない本文、`---` と作成情報）に直す。このテストは LLM の API を呼ぶので走らせず、`make lint` でコンパイルできることだけを確かめ、PR の説明にそう書く。
 -   [ ] 無効化のテストを、1.5 の名前で新しい形に直し、設計書 §7.1 の「無効化」の項目を足す。値の `[` とコードが置く `[` で本文の URL の扱いが分かれること、語の途中の `@` と `&#64;` の扱い、値の種類ごとの URL のパスの `/@` の扱いを含む。
 -   [ ] `Markdown` が `Body` をそのまま含み、無効化で入った U+200B を除くとファイルの本体と一致することを確かめる。
--   [ ] golden に、すべての ASCII の記号を含む動画のタイトル・チャンネル名・モデル名のテストケースと、動画のタイトルがないテストケースを足す。残りのテストケースには動画のタイトルを入れ、`goldenBody` から出典の行を除く。今からある golden のフロントマターに差分がないことを、7 章の「差分の記録（AC-30）」に書く。
+-   [ ] golden に、すべての ASCII の記号を含む動画のタイトル・チャンネル名・モデル名のテストケースと、動画のタイトルがないテストケースを足す。残りのテストケースには動画のタイトルを入れ、`goldenBody` から出典の行を除く。
 -   [ ] `escapeLeadingMarkdown` とそれだけが使う関数を、`TestEscapeLeadingMarkdown` と一緒に消す。
 -   [ ] `TestRenderFileArticleChannelLine` を消す（設計書 §7.1）。代わりは、ステップ 2-2 の出典の行のテストである。
 -   [ ] `cli.md` の「出力の書式」の、並べ方、チャンネル名の行、行頭の記号の扱い、出典リンクの説明を直す（AC-44）。
 -   [ ] `NeutralizeHeading` を `TestNeutralizeHeading` と一緒に消す。そのテストケース（URL のパス、文字参照、似た文字、語の途中、空）は、先に `TestNeutralizeArticle` に移す。
+-   [ ] `_checks/front_matter.sh` を書いて走らせ、今からある golden のフロントマターが PR の前後で同じことを確かめる。結果を 7 章に書く。
 -   [ ] AC-26 の手動の確認の手順を、PR の説明に未完了の項目として書く。確認は、PR を開いた後、マージの前に人が行い、日付と結果を PR の説明に書く。
 -   **完了の条件:** `make test`（`make test-parse-norace` を含む）が通り、`cli.md` の例が実際の出力と一致する。
 
@@ -238,6 +240,7 @@
 -   [ ] `development.md` の、ジョブの記録が持つものの段落に、記事が持つ値の変更を反映する。
 -   [ ] `test_organization.md` の「Golden Files」の節の、チャンネル名の行に触れる記述を直す。AC-44 にはないが、同じ書式を述べているためである。
 -   [ ] security.md §6・§8.1 の、出典の行の位置と作り方、無効化の対象、ビューアが解釈する範囲を直す（AC-43）。
+-   [ ] security.md が述べる残るリスクも直す。チャンネル名の行の途中の記法が描画されるという記述（§6・§8.1）を除き、要件書 §4.2 と設計書 §5.3 が受け入れたリスクを書く。
 -   [ ] `docs/translation_glossary.md` に「出典の行」「作成情報」を足す。
 -   [ ] 日本語のリテラル（出典の行と作成情報の文）の場所を #726 に書き加える（投稿の前に利用者の承認を得る）。
 -   **完了の条件:** 1.5 の表の今の名前が、`docs/tasks/` と ADR の履歴を除いて残っていない。`make doc-guard` が通る。
@@ -333,7 +336,7 @@
 -   [ ] コピーを塗りつぶし、保存を枠線のボタンにする。
 -   [ ] 主見出しと出典に、改行の指定（`word-break: auto-phrase`、`overflow-wrap: anywhere`）と、双方向の文字を分離する指定を当てる。
 -   [ ] 新しい色の組をコントラストの表に足す。出典と作成情報のリンク、2 組のボタンが 44×44 CSS ピクセル以上であることを確かめる。
--   [ ] 手動の確認（7 章の「手動の確認の記録」の、AC-26 以外の行）の項目と手順を、PR の説明に未完了の一覧として書く。確認は、PR を開いた後、マージの前に人が行い、日付、ブラウザ、結果を PR の説明に書く。
+-   [ ] 手動の確認（7 章の「手動の確認の記録」の、2 行目から後）の項目と手順を、PR の説明に未完了の一覧として書く。確認は、PR を開いた後、マージの前に人が行い、日付、ブラウザ、結果を PR の説明に書く。
 -   **完了の条件:** `make ext-check` が通り、PR の説明に手動の確認の一覧がある。
 
 ### PR-5 作成ポイント: viewer actions and styling
@@ -409,7 +412,7 @@
 | M3（フェーズ 3） | ビューアの配置が要件書のとおりになり、手動の確認が済む |
 | M4（フェーズ 4） | プロンプトと文書が、変更後の仕様を述べる |
 
-M2 と M3 の間、`main` のビューアでは新旧の配置が混ざる。記事を持たない状態では、ステップ 3-1 まで、動画のタイトルが見出しと出典の両方に出る。この間に拡張を配布しない。
+M2 と M3 の間、`main` のビューアでは新旧の配置が混ざる。記事を持たない状態では、ステップ 3-1 まで、動画のタイトルが見出しと出典の両方に出る。配布しない期間は 1.3 のとおりである。
 
 ### 3.2 PR 構成
 
@@ -492,7 +495,7 @@ PR は番号の順に進める。PR-3 と PR-4 では、ステップごとにコ
 | AC-27 | 2-2 | `test`: `internal/publisher/provenance_test.go::TestArticleModels`、`TestCreationNote` |
 | AC-28 | 2-2 | `test`: `internal/publisher/provenance_test.go::TestCreationNote` |
 | AC-29 | 2-2・2-4 | `test`: `internal/publisher/provenance_test.go::TestCreationNote`、`internal/extjob/result_test.go` の、fake を通すテスト |
-| AC-30 | 2-1・2-3 | `diff`: 差分の読み取りの記録（下の AC-30。比べるパスは `internal/publisher/testdata/golden/`）。`test`: `internal/publisher/file_render_test.go::TestFileContentVersion`、`internal/extjob/result_test.go::TestResultCarriesAppVersion`、`display_render_test.go::TestNeutralizeArticle` |
+| AC-30 | 2-1・2-3 | `diff`: PR-2 は差分の読み取りの記録（下の AC-30。比べるパスは `internal/publisher/testdata/golden`）、PR-3 は `_checks/front_matter.sh`（下の「一時スクリプトの記録」）。`test`: `internal/publisher/file_render_test.go::TestFileContentVersion`、`internal/extjob/result_test.go::TestResultCarriesAppVersion`、`display_render_test.go::TestNeutralizeArticle` |
 | AC-31 | 2-1・2-3 | `test`: `internal/publisher/file_render_test.go::TestFileContentMatchesFilePublisher`、`cmd/yt2column/output_layout_docs_test.go::TestOutputLayoutDocsContract` |
 | AC-32 | 2-3 | `test`: `internal/publisher/display_render_test.go::TestNeutralizeArticle`、`TestNeutralizeArticleURLPathConditions`、`TestNeutralizeArticleKeptAts`、`viewerApp.test.ts::startViewer: copying and the heading` |
 | AC-33 | 2-3・2-5 | `test`: `internal/publisher/display_render_test.go::TestNeutralizeArticle`、`renderViewer.test.ts::article redraw` |
@@ -502,7 +505,7 @@ PR は番号の順に進める。PR-3 と PR-4 では、ステップごとにコ
 | AC-37 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckVideoTitle` |
 | AC-38 | 1-1 | `test`: `internal/extjob/prepare_test.go::TestVideoTitleAgreesWithWriter`、`internal/writer/prompt_test.go::TestWriteRejectsInvalidTranscript`、`internal/writer/article_test.go::TestArticleCheckPublishable`、`cmd/yt2column/run_test.go::TestRunRejectsInvalidVideoTitle` |
 | AC-39 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckVideoTitle`、`article_test.go::TestArticleCheckPublishableOmitsValues` |
-| AC-40 | 4-1 | `diff`: 差分の読み取りの記録（下の AC-40。比べるパスは `prompts/*.tmpl`） |
+| AC-40 | 4-1 | `diff`: 差分の読み取りの記録（下の AC-40。比べるパスは `prompts/` の 6 つのテンプレート） |
 | AC-41 | 4-1 | `manual`: PR のレビューで読む。`test`: `cmd/yt2column/docs_test.go` の、`production_profile.md` の工程の表を既定の構成と比べる今のテスト |
 | AC-42 | 1-2・4-2 | `manual`: PR のレビューで読む。`static`: `make readme-sync-check` |
 | AC-43 | 1-2・2-6・3-4 | `manual`: PR のレビューで読む |
@@ -517,19 +520,40 @@ PR は番号の順に進める。PR-3 と PR-4 では、ステップごとにコ
 
 ### 差分の記録（AC-30）
 
-`/runplan` がステップ 2-1 と 2-3 で、PR ごとに書く。2-3 では、今からある golden のフロントマターだけを比べる。比べるコミット（merge-base と PR のコミット）、比べたパス、差分の全体を書く。
+PR-2 で `/runplan` が、requirements_process.md の「Diff record form」の形で残りを書く。
+
+Diff record (AC-30):
+
+- Compared paths: `internal/publisher/testdata/golden`
 
 ### 差分の記録（AC-40）
 
-`/runplan` がステップ 4-1 で書く。書くものは AC-30 と同じである。
+PR-6 で `/runplan` が、AC-30 と同じ形で残りを書く。変わるファイルを限る基準なので、ファイルの一覧も書く。
+
+Diff record (AC-40):
+
+- Compared paths: `prompts/review_system.tmpl`, `prompts/review_user.tmpl`, `prompts/shorten_system.tmpl`, `prompts/shorten_user.tmpl`, `prompts/system.tmpl`, `prompts/user.tmpl`
+
+### 一時スクリプトの記録
+
+PR-3 では golden の本文もすべて変わり、差分を読んでフロントマターだけを確かめることが難しいので、スクリプトを使う。
+
+| 項目 | 内容 |
+|---|---|
+| スクリプト | `_checks/front_matter.sh`（シェル）。merge-base にある golden のそれぞれについて、フロントマターを PR のコミットのものと比べる。AC-30 を確かめる |
+| 検査 | フロントマターが同じである。merge-base にある golden が PR のコミットにもある。どちらも、少なくとも 1 つの壊し方で落ちることを確かめる |
+| 走らせる時期 | PR-3 を作る前に 1 回、`/runplan` が走らせる |
+| 壊したときの記録 | - |
+| 実行の記録 | - |
 
 ### 手動の確認の記録
 
-人が、AC-26 の行は PR-3 のマージの前に、ほかの行は PR-5 のマージの前に確かめる。ほかの行では、`make ext-build-dev` で作った開発用のビルドを Chrome と Brave で使う。結果は PR の説明に書き、ステップ 4-3 でここに写す。
+人が、1 行目は PR-3 のマージの前に、ほかの行は PR-5 のマージの前に確かめる。ほかの行では、`make ext-build-dev` で作った開発用のビルドを Chrome と Brave で使う。結果は PR の説明に書き、ステップ 4-3 でここに写す。
 
 | 確かめること | AC | Chrome | Brave | 日付 |
 |---|---|---|---|---|
-| すべての記号を含む golden のファイルの、フロントマターを除いた部分を CommonMark の試用ページで描画し、値が元の文字のままで、リンクが 2 つだけである（ブラウザによらないので 1 回） | AC-26 | | | |
+| すべての記号を含む golden のファイルの、フロントマターを除いた部分を CommonMark の試用ページで描画し、値が元の文字のままで、リンクが 2 つだけである（PR-3。ブラウザによらないので 1 回） | AC-26 | | | |
+| 開発用のビルドで保存したファイルの、フロントマターを除いた部分を CommonMark の試用ページで描画し、出典の行と作成情報の値が元の文字のままで、リンクがその 2 つと本文の自動リンクだけである | AC-26 | | | |
 | 主見出しと、日本語の画面の出典が、文節の境目で改行する | AC-50 | | | |
 | 幅 320px で、長い語や URL があっても横にはみ出さず、外部リンクの印の前で改行しない | AC-10・AC-50 | | | |
 | キーボードだけですべての操作を使え、フォーカスが見え、順が画面の順と同じで、リンクとボタンが 44×44 CSS ピクセル以上である | AC-01・AC-47 | | | |
