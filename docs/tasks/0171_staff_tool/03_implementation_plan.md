@@ -373,10 +373,10 @@
 #### ステップ 5-6：staff の中継
 
 -   **変えるファイル:** `internal/chief/staff_relay.go`・`staff_relay_test.go`、`staff_send.go`・`staff_send_test.go`、`herdr_test.go`、`construction_test.go`
--   [ ] `StaffPaneWriter` に、`paneinput.RelayKey` だけを受け取る関数を足す。自分の pane とほかの workspace への送信を拒むことを、`Prompt` と同じく確かめる。
--   [ ] 読んだ問いを、中継できるものと、中継しない理由（`relayBlockKind`。ステップ 4-1）に分ける処理を作る。
--   [ ] 設計 3.4 の「staff の中継の手順」と `staffRelayRecorder` を作る。
--   [ ] 偽の表示の部品で次を確かめる: 待ちの記録が問いの表示より前に書かれること、照合の不一致、問いの消滅、届いたか分からない場合、排他の競合、2 つ以上の問い、古い番号の答え、6 つの中継しない理由、キーを送る途中で止められた場合。
+-   [x] `StaffPaneWriter` に、`paneinput.RelayKey` だけを受け取る関数を足す。自分の pane とほかの workspace への送信を拒むことを、`Prompt` と同じく確かめる。
+-   [x] 読んだ問いを、中継できるものと、中継しない理由（`relayBlockKind`。ステップ 4-1）に分ける処理を作る。
+-   [x] 設計 3.4 の「staff の中継の手順」と `staffRelayRecorder` を作る。
+-   [x] 偽の表示の部品で次を確かめる: 待ちの記録が問いの表示より前に書かれること、照合の不一致、問いの消滅、届いたか分からない場合、排他の競合、2 つ以上の問い、古い番号の答え、6 つの中継しない理由、キーを送る途中で止められた場合。
 -   **完了の条件:** staff の書き手が受け取る型が、`paneinput.Prompt` と `paneinput.RelayKey` だけである。
 
 ### PR-6 作成ポイント: caller check and staff relay

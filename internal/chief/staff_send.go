@@ -9,9 +9,9 @@ import (
 )
 
 // StaffPaneWriter types into the worker panes of staff's own workspace.
-// Contract: it has no method that presses a key, so a question cannot be
-// answered through it; it takes a paneinput.Prompt and never a string; and
-// it refuses the staff pane and every pane of another workspace. Only
+// Contract: it takes a paneinput.Prompt or a paneinput.RelayKey and never a
+// string, so a question is answered only by the number of an option; and it
+// refuses the staff pane and every pane of another workspace. Only
 // NewStaffPaneWriter makes one (guardedTypes).
 type StaffPaneWriter struct {
 	cmds      Commands
@@ -35,11 +35,8 @@ func NewStaffPaneWriter(cmds Commands, caller staffCaller, workspace string) (St
 // Prompt types p into target's pane with `herdr agent prompt`, which submits
 // it. target is the agent as Herdr reported it just before.
 func (w StaffPaneWriter) Prompt(ctx context.Context, target Agent, p paneinput.Prompt) error {
-	if w.staffPane.id == "" {
-		return fmt.Errorf("%w: the writer was not made by NewStaffPaneWriter", errWriteRefused)
-	}
-	if target.Pane.id == "" || target.Pane == w.staffPane || target.Workspace != w.workspace {
-		return fmt.Errorf("%w: pane %q of workspace %q", errWriteRefused, target.Pane.id, target.Workspace)
+	if err := w.refuse(target); err != nil {
+		return err
 	}
 	text, err := p.Text()
 	if err != nil {
@@ -47,6 +44,32 @@ func (w StaffPaneWriter) Prompt(ctx context.Context, target Agent, p paneinput.P
 	}
 	_, err = w.cmds.herdr(ctx, herdrAgent, "prompt", target.Pane.id, text)
 	return err
+}
+
+// SendKeys presses k in target's pane with `herdr agent send-keys`. It refuses
+// the same panes as Prompt.
+func (w StaffPaneWriter) SendKeys(ctx context.Context, target Agent, k paneinput.RelayKey) error {
+	if err := w.refuse(target); err != nil {
+		return err
+	}
+	key, err := k.Key()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errWriteRefused, err)
+	}
+	_, err = w.cmds.herdr(ctx, herdrAgent, "send-keys", target.Pane.id, key)
+	return err
+}
+
+// refuse returns errWriteRefused for a writer no constructor made and for a
+// target that is no worker pane of staff's workspace.
+func (w StaffPaneWriter) refuse(target Agent) error {
+	if w.staffPane.id == "" {
+		return fmt.Errorf("%w: the writer was not made by NewStaffPaneWriter", errWriteRefused)
+	}
+	if target.Pane.id == "" || target.Pane == w.staffPane || target.Workspace != w.workspace {
+		return fmt.Errorf("%w: pane %q of workspace %q", errWriteRefused, target.Pane.id, target.Workspace)
+	}
+	return nil
 }
 
 // staffSendProgress is what one assignment's send changes as it goes: the
@@ -119,10 +142,11 @@ func (*staffSendRecorder) fail(context.Context, SentStep, SentStep, *checkFailur
 
 func (*staffSendRecorder) end(context.Context, SentStep) error { return nil }
 
-// StaffPaneWriter and staffSendRecorder are what the send path takes.
+// StaffPaneWriter and staffSendRecorder are what the send and relay paths take.
 var (
-	_ promptWriter = (*StaffPaneWriter)(nil)
-	_ sendRecorder = (*staffSendRecorder)(nil)
+	_ promptWriter   = (*StaffPaneWriter)(nil)
+	_ relayKeyWriter = (*StaffPaneWriter)(nil)
+	_ sendRecorder   = (*staffSendRecorder)(nil)
 )
 
 // Inputs returns the names of the inputs typed and confirmed, in order, the

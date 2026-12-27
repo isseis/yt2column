@@ -51,10 +51,11 @@ var guardedTypes = map[string][]string{
 	"Transition":    {"runprWorkflow"},
 	"stepDisplay":   {"runprWorkflow"},
 	// staff's writer refuses the staff pane and the other workspaces only as
-	// its constructor set it, and staff's recorder writes the assignment it
-	// was made for.
-	"StaffPaneWriter":   {"NewStaffPaneWriter"},
-	"staffSendRecorder": {"newStaffSendRecorder"},
+	// its constructor set it, and staff's recorders keep the assignment or the
+	// pane they were made for.
+	"StaffPaneWriter":    {"NewStaffPaneWriter"},
+	"staffRelayRecorder": {"newStaffRelayRecorder"},
+	"staffSendRecorder":  {"newStaffSendRecorder"},
 }
 
 // emptyImporter gives every import an empty package, so type checking of
