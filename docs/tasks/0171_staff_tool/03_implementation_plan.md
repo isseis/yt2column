@@ -351,7 +351,7 @@
 #### ステップ 5-4：起動できる者の確かめ
 
 -   **変えるファイル:** `internal/chief/staff_ancestry.go`・`staff_ancestry_test.go`、`records.go`（`Env`）、`staff_text.go`・`staff_text_test.go`、`construction_test.go`、本書（7 章の「外部の振る舞いの記録」）
--   [ ] PR-6 の `/runplan` の最初に、コードを書く前に、設計 3.10 の (b) を確かめて「外部の振る舞いの記録」に書く。#1477 の修正が `main` に入っていないか、人が `chief` を入れ直していなければ、始めずに止める。外れたら、止めて人に報告し、設計に戻る。
+-   [x] PR-6 の `/runplan` の最初に、コードを書く前に、設計 3.10 の (b) を確かめて「外部の振る舞いの記録」に書く。#1477 の修正が `main` に入っていないか、人が `chief` を入れ直していなければ、始めずに止める。外れたら、止めて人に報告し、設計に戻る。
 -   [ ] 設計 3.2 の 4 つの条件を見る関数を、今の 3 つの確かめの隣に足す。`staffCaller` には workspace の項目を足し、`guardedTypes` の作り手にこの関数を加える。今の 3 つの確かめと項目は、ステップ 5-10 で消すまで変えない。
 -   [ ] `Env` にツール自身のプロセス ID を足す。
 -   [ ] 拒む種類（エージェントのいる pane、前面でないこと）と、その文を足す。
@@ -838,12 +838,12 @@ Diff record (AC-54):
 
 ### 外部の振る舞いの記録
 
-ステップ 1-1 で書く。(b) はステップ 5-4 で書き直す。
+ステップ 1-1 で書いた。(b) はステップ 5-4 で書き直した。
 
 | 項目 | 日付と版 | 見えたこと | 結果 |
 |---|---|---|---|
 | (a) シェルの pane の問いの写し | 2026-12-23。Herdr 0.9.1、macOS | シェルの pane に `claude-merge-question.ansi` と `opencode-question-single.ansi` を 1 つずつ表示し、それぞれ 15 秒後に `herdr agent list` を読んだ。どちらでも、その pane は一覧になかった | 当たり |
-| (b) 中継した答えの transcript の形 | 2026-12-23。Herdr 0.9.1、macOS、Claude Code 2.1.355（番号のキーの答え）と 2.1.356（問いの画面） | chief の中継では確かめられていない。`/chief` を別の workspace で動かしても、Claude Code 2.1.356 の問いの画面が、chief の読める形（2.1.322 のサンプル）と違い、「どの形にも合わない」と読まれたためである。見出し、字下げ、自由に書く選択肢の名前、末尾の案内が違い、「Chat about this」がない。(c) で人が `herdr agent send-keys` で送った番号のキーの答えは、`toolUseResult` の項目、空の `annotations`、選択肢と一致する答え、`origin` がないこと、`permissionDecision` がサンプルと同じだった。行の項目には、サンプルにない `serverClassifierContext` と `toolResultParts` が加わっていた | 未確認（chief の中継）。#1477 の修正の後、ステップ 5-4 で確かめる |
+| (b) 中継した答えの transcript の形 | 2026-12-24。Herdr 0.9.1、macOS、Claude Code 2.1.358、`chief` は #1477 の修正（#1488）と同じコードの `2df8f9ca0`（`internal/chief` と `cmd/chief` に、`main` に入ったコミット `f55d45d4` との差がない） | #1477 の修正の確かめとして、人が Claude Code の問いに chief の中継で答えた（[0173 実装計画書](../0173_claude_question_screen/03_implementation_plan.md)の「実地の確認の記録」）。chief の結果は `sent` で、transcript には選んだ選択肢が答えとして残り、`annotations` は空だった。`toolUseResult` のメンバーは `answers`・`annotations`・`questions` で、サンプル（`claude-answer-select.jsonl`）と同じだった。問いの呼び出しと答えの 2 行を `TestAnswerIsHumanInput` に読ませると、人の入力に数えなかった。2026-12-23 には、Claude Code 2.1.356 の問いの画面を chief が読めず、確かめられなかった（#1477） | 当たり |
 | (c) 背面のグループの `herdr` | 2026-12-23。Herdr 0.9.1、macOS | `herdr agent list`、`agent prompt`、`agent send-keys` を、zsh の背面のジョブとして標準入力を端末から切り離して動かした。3 つとも止まらずに終了コード 0 で終わり、試しの pane に問いが出て、番号の選択肢が選ばれた | 当たり |
 | (d) pane を閉じたときの後始末の時間 | 2026-12-23。Herdr 0.9.1、macOS | 最初の `SIGHUP` を 0 秒として、6 ミリ秒までに `SIGHUP` が計 3 回、0.26 秒に `SIGTERM` が届いた。0.1 秒ごとの書き込みは 0.44 秒が最後で、自分で終わった記録はなく、プロセスは残っていなかった。0.5 秒ほどで強制終了されたと読める。1 回だけの測定である | 外れ（必要なのは 10 秒以上）。AC-14 を改めた（1.3） |
 
