@@ -328,114 +328,82 @@ func TestWriteRejectsMarkdownHazards(t *testing.T) {
 	}
 }
 
+// TestCheckChannelName exercises the shared display-name rule table through
+// both CheckChannelName and CheckVideoTitle, so the two checks cannot drift
+// apart.
 func TestCheckChannelName(t *testing.T) {
-	const mark = "mark-channel-secret-X7qp"
+	const channelMark = "mark-channel-secret-X7qp"
+	const titleMark = "mark-title-secret-X7qp"
 	atLimit := strings.Repeat("あ", maxDisplayNameRunes)
 	// A non-BMP code point is one code point however many bytes it takes, so
 	// the limit counts code points, not bytes or UTF-16 units.
 	nonBMPAtLimit := strings.Repeat("😀", maxDisplayNameRunes)
-	cases := []struct {
-		name    string
-		value   string
-		wantErr bool
+	checkers := []struct {
+		name, label, mark, otherLabel string
+		check                         func(string) error
+		sentinel, otherSentinel       error
 	}{
-		{"empty", "", false},
-		{"plain", "Some Channel", false},
-		{"Japanese", "チャンネル 名前", false},
-		{"ends with hash", "C#", false},
-		{"emoji with ZWJ", "👨\u200d👩\u200d👧", false},
-		{"ZWNJ and direction marks", "a\u200cb\u200ec\u200f", false},
-		{"at the limit", atLimit, false},
-		{"non-BMP at the limit", nonBMPAtLimit, false},
-		{"over the limit", atLimit + "あ", true},
-		{"non-BMP over the limit", nonBMPAtLimit + "😀", true},
-		{"whitespace only", " \u3000 ", true},
-		{"tab", mark + "\tx", true},
-		{"newline", mark + "\nx", true},
-		{"escape", mark + "\x1bx", true},
-		{"delete", mark + "\x7fx", true},
-		{"invalid UTF-8", mark + "\xff", true},
-		{"embedding start U+202A", mark + "\u202a", true},
-		{"override end U+202E", mark + "\u202e", true},
-		{"isolate start U+2066", mark + "\u2066", true},
-		{"isolate end U+2069", mark + "\u2069", true},
+		{"channel name", "channel name", channelMark, "video title", CheckChannelName, ErrInvalidChannelName, ErrInvalidVideoTitle},
+		{"video title", "video title", titleMark, "channel name", CheckVideoTitle, ErrInvalidVideoTitle, ErrInvalidChannelName},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := CheckChannelName(tc.value)
-			if !tc.wantErr {
-				if err != nil {
-					t.Fatalf("CheckChannelName(%q) = %v, want nil", tc.value, err)
-				}
-				return
+	for _, checker := range checkers {
+		t.Run(checker.name, func(t *testing.T) {
+			mark := checker.mark
+			cases := []struct {
+				name     string
+				value    string
+				wantErr  bool
+				wantRule string
+			}{
+				{"empty", "", false, ""},
+				{"plain", "Some Value", false, ""},
+				{"Japanese", "表示名 の値", false, ""},
+				{"ends with hash", "V#", false, ""},
+				{"emoji with ZWJ", "👨\u200d👩\u200d👧", false, ""},
+				{"ZWNJ and direction marks", "a\u200cb\u200ec\u200f", false, ""},
+				{"at the limit", atLimit, false, ""},
+				{"non-BMP at the limit", nonBMPAtLimit, false, ""},
+				{"over the limit", mark + strings.Repeat("あ", maxDisplayNameRunes), true, "exceeds the limit of 200 code points"},
+				{"non-BMP over the limit", mark + strings.Repeat("😀", maxDisplayNameRunes), true, "exceeds the limit of 200 code points"},
+				{"whitespace only", " \u3000 ", true, "is empty or whitespace only"},
+				{"tab", mark + "\tx", true, "contains a control character"},
+				{"newline", mark + "\nx", true, "contains a control character"},
+				{"escape", mark + "\x1bx", true, "contains a control character"},
+				{"delete", mark + "\x7fx", true, "contains a control character"},
+				{"invalid UTF-8", mark + "\xff", true, "is not valid UTF-8"},
+				{"embedding start U+202A", mark + "\u202a", true, "contains a bidirectional control character"},
+				{"override end U+202E", mark + "\u202e", true, "contains a bidirectional control character"},
+				{"isolate start U+2066", mark + "\u2066", true, "contains a bidirectional control character"},
+				{"isolate end U+2069", mark + "\u2069", true, "contains a bidirectional control character"},
 			}
-			if !errors.Is(err, ErrInvalidChannelName) {
-				t.Fatalf("CheckChannelName(%q) = %v, want ErrInvalidChannelName", tc.value, err)
-			}
-			if strings.Contains(err.Error(), mark) {
-				t.Errorf("error %q contains the channel name", err)
-			}
-		})
-	}
-}
-
-func TestCheckVideoTitle(t *testing.T) {
-	const mark = "mark-title-secret-X7qp"
-	atLimit := strings.Repeat("あ", maxDisplayNameRunes)
-	nonBMPAtLimit := strings.Repeat("😀", maxDisplayNameRunes)
-	cases := []struct {
-		name     string
-		value    string
-		wantErr  bool
-		wantRule string
-	}{
-		{"empty", "", false, ""},
-		{"plain", "Some Video", false, ""},
-		{"Japanese", "動画のタイトル", false, ""},
-		{"ends with hash", "T#", false, ""},
-		{"emoji with ZWJ", "👨\u200d👩\u200d👧", false, ""},
-		{"ZWNJ and direction marks", "a\u200cb\u200ec\u200f", false, ""},
-		{"at the limit", atLimit, false, ""},
-		{"non-BMP at the limit", nonBMPAtLimit, false, ""},
-		{"over the limit", atLimit + "あ", true, "exceeds the limit of 200 code points"},
-		{"non-BMP over the limit", nonBMPAtLimit + "😀", true, "exceeds the limit of 200 code points"},
-		{"whitespace only", " \u3000 ", true, "is empty or whitespace only"},
-		{"tab", mark + "\tx", true, "contains a control character"},
-		{"newline", mark + "\nx", true, "contains a control character"},
-		{"escape", mark + "\x1bx", true, "contains a control character"},
-		{"delete", mark + "\x7fx", true, "contains a control character"},
-		{"invalid UTF-8", mark + "\xff", true, "is not valid UTF-8"},
-		{"embedding start U+202A", mark + "\u202a", true, "contains a bidirectional control character"},
-		{"override end U+202E", mark + "\u202e", true, "contains a bidirectional control character"},
-		{"isolate start U+2066", mark + "\u2066", true, "contains a bidirectional control character"},
-		{"isolate end U+2069", mark + "\u2069", true, "contains a bidirectional control character"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := CheckVideoTitle(tc.value)
-			if !tc.wantErr {
-				if err != nil {
-					t.Fatalf("CheckVideoTitle(%q) = %v, want nil", tc.value, err)
-				}
-				return
-			}
-			if !errors.Is(err, ErrInvalidVideoTitle) {
-				t.Fatalf("CheckVideoTitle(%q) = %v, want ErrInvalidVideoTitle", tc.value, err)
-			}
-			if errors.Is(err, ErrInvalidChannelName) {
-				t.Errorf("CheckVideoTitle(%q) = %v, also matches ErrInvalidChannelName", tc.value, err)
-			}
-			if strings.Contains(err.Error(), mark) {
-				t.Errorf("error %q contains the video title", err)
-			}
-			if !strings.Contains(err.Error(), "video title") {
-				t.Errorf("error %q does not name the video title", err)
-			}
-			if strings.Contains(err.Error(), "channel name") {
-				t.Errorf("error %q names the channel name", err)
-			}
-			if !strings.Contains(err.Error(), tc.wantRule) {
-				t.Errorf("error %q does not name the broken rule %q", err, tc.wantRule)
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					err := checker.check(tc.value)
+					if !tc.wantErr {
+						if err != nil {
+							t.Fatalf("%s(%q) = %v, want nil", checker.name, tc.value, err)
+						}
+						return
+					}
+					if !errors.Is(err, checker.sentinel) {
+						t.Fatalf("%s(%q) = %v, want %v", checker.name, tc.value, err, checker.sentinel)
+					}
+					if errors.Is(err, checker.otherSentinel) {
+						t.Errorf("%s(%q) = %v, also matches %v", checker.name, tc.value, err, checker.otherSentinel)
+					}
+					// The rejection contract names the checked value and the
+					// broken rule and omits the value, so the wording is
+					// observable behavior; errors.Is above checks the type.
+					if strings.Contains(err.Error(), mark) {
+						t.Errorf("error %q contains the %s", err, checker.name)
+					}
+					if want := checker.label + " " + tc.wantRule; !strings.Contains(err.Error(), want) {
+						t.Errorf("error %q does not name the broken rule as %q", err, want)
+					}
+					if strings.Contains(err.Error(), checker.otherLabel) {
+						t.Errorf("error %q names the %s", err, checker.otherLabel)
+					}
+				})
 			}
 		})
 	}

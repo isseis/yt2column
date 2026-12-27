@@ -402,6 +402,7 @@ func startHolder(t *testing.T, e *runEnv) {
 // executionPathRows lists every path of the execution-path list except the
 // signals, which signal_test.go covers in a child process.
 func executionPathRows() []pathRow {
+	const invalidVideoTitleMark = "mark-secret-video-title"
 	return []pathRow{
 		{
 			name:       "success",
@@ -729,6 +730,26 @@ func executionPathRows() []pathRow {
 			},
 			wantCode:   exitFailure,
 			wantStderr: []string{"the transcript stage failed", "run again with --refresh"},
+		},
+		{
+			// The error text on standard error is the CLI's observable output
+			// for the rejected rule; the exit code alone does not name it.
+			name: "invalid info.json video title",
+			setup: func(t *testing.T, e *runEnv) {
+				if err := os.RemoveAll(e.cacheDir); err != nil {
+					t.Fatal(err)
+				}
+				info := strings.Replace(infoFor(runVideoID), `"title":"A title"`, `"title":"`+invalidVideoTitleMark+`\u202e"`, 1)
+				seedCache(t, e.cacheDir, runVideoID, validSubtitles, info)
+			},
+			wantCode:   exitFailure,
+			wantStderr: []string{"the write stage failed", "invalid video title", "bidirectional control character"},
+			notStderr:  []string{invalidVideoTitleMark},
+			check: func(t *testing.T, e *runEnv) {
+				if got := e.counter.count(); got != 0 {
+					t.Errorf("Generate calls = %d, want 0", got)
+				}
+			},
 		},
 		{
 			name: "interrupted while writing",
@@ -1125,33 +1146,6 @@ func TestRunPromptOverrides(t *testing.T) {
 	}
 	if got.UserPrompt != "USER-OVERRIDE hello from the transcript" {
 		t.Errorf("UserPrompt = %q, want the override expanded", got.UserPrompt)
-	}
-}
-
-// TestRunRejectsInvalidVideoTitle checks that a video title that breaks the
-// display-name rule in the cached info.json is rejected before the LLM is
-// called and that the error does not carry the title.
-func TestRunRejectsInvalidVideoTitle(t *testing.T) {
-	e := newRunEnv(t)
-	const mark = "mark-secret-video-title"
-	info := strings.Replace(infoFor(runVideoID), `"title":"A title"`, `"title":"`+mark+`\u202e"`, 1)
-	if err := os.RemoveAll(e.cacheDir); err != nil {
-		t.Fatal(err)
-	}
-	seedCache(t, e.cacheDir, runVideoID, validSubtitles, info)
-
-	if code := e.run(); code != exitFailure {
-		t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitFailure, e.stderr.String())
-	}
-	if got := e.counter.count(); got != 0 {
-		t.Errorf("Generate calls = %d, want 0", got)
-	}
-	stderr := e.stderr.String()
-	if !strings.Contains(stderr, "the write stage failed") || !strings.Contains(stderr, "invalid video title") || !strings.Contains(stderr, "bidirectional control character") {
-		t.Errorf("stderr does not name the failed stage and broken video title rule:\n%s", stderr)
-	}
-	if strings.Contains(stderr, mark) {
-		t.Errorf("stderr contains the video title:\n%s", stderr)
 	}
 }
 

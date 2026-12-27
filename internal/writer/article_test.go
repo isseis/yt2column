@@ -174,7 +174,9 @@ func TestArticleCheckPublishableChannelName(t *testing.T) {
 }
 
 // TestArticleCheckPublishableVideoTitle checks that a rejected video title is
-// reported with both ErrInvalidArticle and ErrInvalidVideoTitle.
+// reported with both ErrInvalidArticle and ErrInvalidVideoTitle. It is the
+// package-local counterpart to TestArticleCheckPublishableChannelName; the
+// extjob agreement test also checks both sentinels across both fields.
 func TestArticleCheckPublishableVideoTitle(t *testing.T) {
 	a := validPublishableArticle()
 	a.VideoTitle = "a\u202eb"
@@ -206,6 +208,9 @@ func TestArticleCheckPublishableOmitsValues(t *testing.T) {
 			if !errors.Is(err, ErrInvalidArticle) {
 				t.Fatalf("CheckPublishable() = %v, want ErrInvalidArticle", err)
 			}
+			// The rejection contract names the checked value and broken rule
+			// and omits the value, so the wording is observable behavior;
+			// errors.Is above checks the type.
 			if strings.Contains(err.Error(), mark) {
 				t.Errorf("error %q contains the field value", err)
 			}

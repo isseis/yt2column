@@ -502,9 +502,9 @@ PR は番号の順に進める。PR-3 と PR-4 では、ステップごとにコ
 | AC-34 | 3-5・3-6 | `test`: `popupHtml.test.ts::viewer.html skeleton`、`style.test.ts::viewer layout`。`manual`: 主従の見え方 |
 | AC-35 | 3-5 | `test`: `renderViewer.test.ts::renderActionNotice`、`viewerApp.test.ts::startViewer: copying and the heading` |
 | AC-36 | 3-5 | `test`: `viewerApp.test.ts::startViewer: copying and the heading`、`renderViewer.test.ts::article redraw` |
-| AC-37 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckVideoTitle` |
-| AC-38 | 1-1 | `test`: `internal/extjob/prepare_test.go::TestVideoTitleAgreesWithWriter`、`internal/writer/prompt_test.go::TestWriteRejectsInvalidTranscript`、`internal/writer/article_test.go::TestArticleCheckPublishable`、`cmd/yt2column/run_test.go::TestRunRejectsInvalidVideoTitle` |
-| AC-39 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckVideoTitle`、`article_test.go::TestArticleCheckPublishableOmitsValues` |
+| AC-37 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckChannelName`（動画のタイトルも確かめる） |
+| AC-38 | 1-1 | `test`: `internal/extjob/prepare_test.go::TestChannelNameAgreesWithWriter`（動画のタイトルも確かめる）、`internal/writer/prompt_test.go::TestWriteRejectsInvalidTranscript`、`internal/writer/article_test.go::TestArticleCheckPublishable`、`cmd/yt2column/run_test.go::TestRunExecutionPaths`（invalid info.json video title の行） |
+| AC-39 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckChannelName`、`internal/writer/article_test.go::TestArticleCheckPublishableOmitsValues` |
 | AC-40 | 4-1 | `diff`: 差分の読み取りの記録（下の AC-40。比べるパスは `prompts/` の 6 つのテンプレート） |
 | AC-41 | 4-1 | `manual`: PR のレビューで読む（テンプレートの版を定めるコードはなく、版を比べるテストを作れない） |
 | AC-42 | 1-2・4-2 | `manual`: PR のレビューで読む。`static`: `make readme-sync-check` |
