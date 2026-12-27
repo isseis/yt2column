@@ -80,6 +80,7 @@ func TestStaffRefusalOfCaller(t *testing.T) {
 		AncestryAgentPane:      staffRefusalAgentPane,
 		AncestryNotForeground:  staffRefusalNotForeground,
 		AncestryWorkspaceCount: staffRefusalWorkspaceCount,
+		AncestryProcessChanged: staffRefusalUnverified,
 		AncestryRefusal(99):    staffRefusalUnverified,
 	} {
 		if got := staffRefusalOfCaller(r); got != want {

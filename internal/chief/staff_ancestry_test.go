@@ -652,8 +652,8 @@ func (w *callerWorld) ps(out string) {
 var wantStaffCaller = staffCaller{process: staffProcess{pane: PaneID{id: "w1:p1"}, pgid: 950}, workspace: "w1"}
 
 // TestCheckStaffCaller checks that the tool started by the human in a shell
-// pane passes, and that an input which breaks one condition alone is refused
-// for that condition.
+// pane passes, and that an input which breaks one condition alone, but for the
+// worker's child, is refused for that condition.
 func TestCheckStaffCaller(t *testing.T) {
 	t.Parallel()
 	t.Run("started in the shell", func(t *testing.T) {
@@ -700,6 +700,8 @@ func TestCheckStaffCaller(t *testing.T) {
 		"an agent reported in the pane": {func(_ *testing.T, w *callerWorld) {
 			w.panes[0].Agent = "claude"
 		}, AncestryAgentPane},
+		// Two conditions fail here, as they do for a real worker's child: the
+		// agent reported in the pane is told first.
 		"a worker's child": {func(_ *testing.T, w *callerWorld) {
 			w.a.ppid = 910
 		}, AncestryAgentPane},
@@ -773,6 +775,6 @@ func TestRecheckStaffCaller(t *testing.T) {
 			}
 			return reply{out: out}
 		})
-		requireRefusal(t, recheck(w), AncestryUnverifiable)
+		t.Run(line, func(t *testing.T) { requireRefusal(t, recheck(w), AncestryUnverifiable) })
 	}
 }

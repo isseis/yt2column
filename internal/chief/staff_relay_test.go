@@ -34,6 +34,9 @@ type relayWorld struct {
 	staffAgent string
 }
 
+// relayScreenRead is the command that reads the screen of w1:p1.
+const relayScreenRead = "herdr agent read w1:p1 --source visible --lines 200 --format ansi"
+
 // relayPolls is more polls than any test needs.
 const relayPolls = 30
 
@@ -154,6 +157,15 @@ func (w *relayWorld) run(want staffRelayEndKind) staffRelayEnd {
 	return end
 }
 
+// shown returns the i-th question shown.
+func (w *relayWorld) shown(i int) staffQuestion {
+	w.t.Helper()
+	if i >= len(w.asked) {
+		w.t.Fatalf("%d questions were shown after %v, want more than %d", len(w.asked), w.events, i)
+	}
+	return w.asked[i]
+}
+
 // wantShown checks the numbers and the notices of the questions shown, one for
 // each number.
 func (w *relayWorld) wantShown(want map[int]staffNotice) {
@@ -204,7 +216,7 @@ func TestStaffRelaySendsChosenOption(t *testing.T) {
 			if want := []string{"wait", "ask 1 w1:p1", "key w1:p1 2", "withdraw", "withdraw"}; !slices.Equal(w.events, want) {
 				t.Errorf("events = %q, want %q", w.events, want)
 			}
-			q := w.asked[0]
+			q := w.shown(0)
 			if !q.relayable || q.question.Text == "" || len(q.question.Options) == 0 || q.remaining != 0 || q.notice != staffNoticeNone {
 				t.Errorf("shown = %+v; want an answerable question", q)
 			}
@@ -222,8 +234,8 @@ func TestStaffRelaySendsChosenOption(t *testing.T) {
 	}
 }
 
-// TestStaffRelayWritesWaitFirst checks that one wait record is written before
-// the first question, and that nothing is shown when it cannot be written.
+// TestStaffRelayWritesWaitFirst checks that nothing is shown when the wait
+// record cannot be written, and that none is written without a question.
 func TestStaffRelayWritesWaitFirst(t *testing.T) {
 	t.Parallel()
 	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
@@ -251,18 +263,26 @@ func TestStaffRelayRechecksCaller(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(w *relayWorld)
 		want   staffRelayEndKind
+		reason error
 	}{
-		"an agent in the staff pane": {func(w *relayWorld) { w.staffAgent = "claude" }, staffRelayCallerRefused},
+		"an agent in the staff pane": {func(w *relayWorld) { w.staffAgent = "claude" }, staffRelayCallerRefused, errNotStaffPane},
 		"one failed read": {func(w *relayWorld) {
-			w.rec.fail("herdr pane process-info --pane w1:p9", errInjected)
-		}, staffRelayCallerRefused},
+			failed := false
+			w.rec.replyFunc("herdr pane process-info --pane w1:p9", func() reply {
+				if !failed {
+					failed = true
+					return reply{err: errInjected}
+				}
+				return reply{out: processInfoOutput("w1:p9", 800, 950, 950)}
+			})
+		}, staffRelayCallerRefused, errNotStaffPane},
 		"the run was released": {func(w *relayWorld) {
 			w.locked(func(held *HeldWorkspace) error { return held.RemoveStaffActive() })
-		}, staffRelayRunChanged},
+		}, staffRelayRunChanged, errStaffRunChanged},
 		"an unreadable run": {func(w *relayWorld) {
 			writeStaffFile(w.t, w.relay.records, staffActiveFile, []byte("{bad"))
-		}, staffRelayRunChanged},
-		"another run": {func(w *relayWorld) { w.relay.runID = "another" }, staffRelayRunChanged},
+		}, staffRelayRunChanged, errRecord},
+		"another run": {func(w *relayWorld) { w.relay.runID = "another" }, staffRelayRunChanged, errStaffRunChanged},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -270,8 +290,8 @@ func TestStaffRelayRechecksCaller(t *testing.T) {
 			w.answerFirst(1)
 			answer := w.onAsk
 			w.onAsk = func(q staffQuestion) { c.change(w); answer(q) }
-			if end := w.run(c.want); end.err == nil {
-				t.Error("the end has no reason")
+			if end := w.run(c.want); !errors.Is(end.err, c.reason) {
+				t.Errorf("err = %v, want %v", end.err, c.reason)
 			}
 			w.wantKeys()
 			w.wantWork(nil)
@@ -301,11 +321,16 @@ func TestStaffRelayInterruptedDuringKey(t *testing.T) {
 		"suspended": func(w *relayWorld) {
 			w.job.hold()
 			go func() {
+				defer w.job.release()
 				for !w.job.standsBy() {
 					time.Sleep(time.Millisecond)
 				}
-				w.locked(func(*HeldWorkspace) error { return nil })
-				w.job.release()
+				held, err := w.relay.records.Lock()
+				if err != nil {
+					w.t.Errorf("the exclusion while it stands by: %v", err)
+					return
+				}
+				_ = held.Close()
 			}()
 		},
 	} {
@@ -377,7 +402,7 @@ func TestStaffRelayQuestionChanged(t *testing.T) {
 		}
 		w.run(staffRelayNoQuestion)
 		w.wantShown(map[int]staffNotice{1: staffNoticeNone, 2: staffNoticeQuestionChanged})
-		if slices.Equal(w.asked[0].question.Options, w.asked[1].question.Options) {
+		if slices.Equal(w.shown(0).question.Options, w.shown(1).question.Options) {
 			t.Error("the old question was shown again")
 		}
 		w.wantKeys()
@@ -399,7 +424,7 @@ func TestStaffRelayQuestionChanged(t *testing.T) {
 		t.Parallel()
 		w := newRelayWorld(t, "claude", "claude-question-single.ansi")
 		failing := false
-		w.rec.replyFunc("herdr agent read w1:p1 --source visible --lines 200 --format ansi", func() reply {
+		w.rec.replyFunc(relayScreenRead, func() reply {
 			if failing {
 				return reply{err: errInjected}
 			}
@@ -460,7 +485,9 @@ func TestStaffRelayUnknownSend(t *testing.T) {
 			w := newRelayWorld(t, "claude", "claude-question-single.ansi")
 			w.answerFirst(1)
 			w.keyReact = react
-			w.run(staffRelayUnknownSend)
+			if end := w.run(staffRelayUnknownSend); !errors.Is(end.err, errRelayUnknown) {
+				t.Errorf("err = %v, want errRelayUnknown", end.err)
+			}
 			w.wantKeys("w1:p1 1")
 			w.wantWork(new(staffWorkUnknown))
 		})
@@ -542,12 +569,12 @@ func TestStaffRelayBlockedKinds(t *testing.T) {
 			}
 			w.run(staffRelayNoQuestion)
 			w.wantShown(map[int]staffNotice{1: staffNoticeNone})
-			if q := w.asked[0]; q.relayable || q.blocked != c.want || q.pane.String() != "w1:p1" {
+			if q := w.shown(0); q.relayable || q.blocked != c.want || q.pane.String() != "w1:p1" {
 				t.Errorf("shown = %+v; want blocked kind %d in w1:p1", q, c.want)
 			}
 			w.wantKeys()
 			read := slices.ContainsFunc(w.rec.recorded(), func(run recordedCall) bool {
-				return run.line() == "herdr agent read w1:p1 --source visible --lines 200 --format ansi"
+				return run.line() == relayScreenRead
 			})
 			if read == c.unread {
 				t.Errorf("the screen was read: %v", read)
@@ -569,8 +596,8 @@ func TestStaffRelayTwoQuestions(t *testing.T) {
 	if !slices.Equal(w.events, want) {
 		t.Errorf("events = %q, want %q", w.events, want)
 	}
-	if w.asked[0].remaining != 1 || w.asked[1].remaining != 0 {
-		t.Errorf("remaining = %d, %d; want 1, 0", w.asked[0].remaining, w.asked[1].remaining)
+	if w.shown(0).remaining != 1 || w.shown(1).remaining != 0 {
+		t.Errorf("remaining = %d, %d; want 1, 0", w.shown(0).remaining, w.shown(1).remaining)
 	}
 
 	w = newRelayWorld(t, "claude", "")
@@ -588,8 +615,8 @@ func TestStaffRelayTwoQuestions(t *testing.T) {
 	if want := []string{"wait", "ask 1 w1:p2", "ask 1 w1:p2", "withdraw"}; !slices.Equal(w.events, want) {
 		t.Errorf("events = %q, want %q", w.events, want)
 	}
-	if w.asked[1].remaining != 1 {
-		t.Errorf("remaining = %d, want 1", w.asked[1].remaining)
+	if w.shown(1).remaining != 1 {
+		t.Errorf("remaining = %d, want 1", w.shown(1).remaining)
 	}
 }
 
@@ -679,23 +706,17 @@ func TestStaffRelayWaitsAfterKey(t *testing.T) {
 	}
 }
 
-// refusingKeys is a writer that refuses every key before it runs herdr, and
-// counts them.
-type refusingKeys struct{ n int }
-
-func (r *refusingKeys) SendKeys(context.Context, Agent, paneinput.RelayKey) error {
-	r.n++
-	return errWriteRefused
-}
-
 // TestStaffRelayWriterRefuses checks that a key the writer refused leaves the
 // pane's work as it was, and that no second answer is taken for the same
 // showing of the question while Herdr cannot be read.
 func TestStaffRelayWriterRefuses(t *testing.T) {
 	t.Parallel()
 	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
-	keys := &refusingKeys{}
-	w.relay.writer = keys
+	refused := 0
+	w.relay.writer = keyWriterFunc(func(context.Context, Agent, paneinput.RelayKey) error {
+		refused++
+		return errWriteRefused
+	})
 	pane, sent := PaneID{id: "w1:p1"}, time.Unix(100, 0)
 	w.relay.work.sending(pane)
 	w.relay.work.sent(pane, sent)
@@ -722,27 +743,84 @@ func TestStaffRelayWriterRefuses(t *testing.T) {
 	}
 	w.run(staffRelayNoQuestion)
 	w.wantShown(map[int]staffNotice{1: staffNoticeNone, 2: staffNoticeNotSent})
-	if keys.n != 1 {
-		t.Errorf("the writer was asked %d times, want 1", keys.n)
+	if refused != 1 {
+		t.Errorf("the writer was asked %d times, want 1", refused)
 	}
 	if got := w.relay.work.panes[pane]; got.state != staffWorkStarted || !got.sent.Equal(sent) {
 		t.Errorf("work = %+v; want the earlier answer's", got)
 	}
 }
 
-// TestStaffRelayQuestionLeftWhileRead checks that a worker that left its
-// question between the list and the reading of its pane is not shown.
-func TestStaffRelayQuestionLeftWhileRead(t *testing.T) {
+// TestStaffRelayWorkerChangedWhileRead checks that a worker that left its
+// question, or is no longer the agent of the list, when its pane was read is
+// not shown.
+func TestStaffRelayWorkerChangedWhileRead(t *testing.T) {
 	t.Parallel()
-	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
-	question := w.firstPane().screen
-	w.rec.replyFunc("herdr agent read w1:p1 --source visible --lines 200 --format ansi", func() reply {
-		w.leaves("w1:p1")
-		return reply{out: []byte(question)}
-	})
-	w.run(staffRelayNoQuestion)
-	if len(w.asked) != 0 {
-		t.Errorf("shown = %+v, want nothing", w.asked)
+	for name, change := range map[string]func(w *relayWorld){
+		"left the question": func(w *relayWorld) { w.leaves("w1:p1") },
+		// The next reading tells it as a question outside the root.
+		"moved to another directory": func(w *relayWorld) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.byPane["w1:p1"].Dir += "/docs"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+			question := w.firstPane().screen
+			w.rec.replyFunc(relayScreenRead, func() reply {
+				change(w)
+				return reply{out: []byte(question)}
+			})
+			w.run(staffRelayNoQuestion)
+			if len(w.asked) != 0 {
+				t.Errorf("shown = %+v, want nothing", w.asked)
+			}
+		})
+	}
+}
+
+// TestStaffRelayNoticeOfNextQuestion checks that only a question that replaced
+// one that could be answered, in the same pane, is told as changed, and that
+// why an answer was not sent stays told when the question changed as well.
+func TestStaffRelayNoticeOfNextQuestion(t *testing.T) {
+	t.Parallel()
+	const single, permission = "claude-question-single.ansi", "claude-permission-current.ansi"
+	for name, c := range map[string]struct {
+		sample string
+		next   func(w *relayWorld)
+		want   staffNotice
+	}{
+		"in another pane": {single, func(w *relayWorld) {
+			w.leaves("w1:p1")
+			w.question("w1:p2", single)
+		}, staffNoticeNone},
+		"after one not relayed": {permission, func(w *relayWorld) { w.question("w1:p1", permission) }, staffNoticeNone},
+		"after a busy exclusion": {single, func(w *relayWorld) {
+			held, err := w.relay.records.Lock()
+			if err != nil {
+				w.t.Error(err)
+				return
+			}
+			w.t.Cleanup(func() { _ = held.Close() })
+			w.question("w1:p1", "claude-question-no-description.ansi")
+			w.answersCh <- staffAnswer{question: 1, option: 1}
+		}, staffNoticeLockBusy},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newRelayWorld(t, "claude", c.sample)
+			w.onAsk = func(q staffQuestion) {
+				if q.id == 1 {
+					c.next(w)
+					return
+				}
+				w.leaves(q.pane.String())
+			}
+			w.run(staffRelayNoQuestion)
+			w.wantShown(map[int]staffNotice{1: staffNoticeNone, 2: c.want})
+		})
 	}
 }
 
