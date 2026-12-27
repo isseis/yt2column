@@ -52,10 +52,11 @@ type Prepared struct {
 }
 
 // Prepare validates in and returns the Prepared input. The steps are, in
-// order: the required strings, the channel name, the video URL, and the copied
-// transcript's format. Every failure wraps ErrInvalidInput, and no value is
-// repaired: a rejected input is never trimmed or normalized into an accepted
-// one (the video URL is normalized for the key, never replaced).
+// order: the required strings, the channel name and video title, the video
+// URL, and the copied transcript's format. Every failure wraps ErrInvalidInput,
+// and no value is repaired: a rejected input is never trimmed or normalized
+// into an accepted one (the video URL is normalized for the key, never
+// replaced).
 func Prepare(in StartInput) (Prepared, error) {
 	if strings.TrimSpace(in.VideoURL) == "" || strings.TrimSpace(in.Transcript) == "" {
 		return Prepared{}, fmt.Errorf("%w: a required value is empty", ErrInvalidInput)
@@ -65,6 +66,9 @@ func Prepare(in StartInput) (Prepared, error) {
 	// classifies as internal.
 	if writer.CheckChannelName(in.ChannelName) != nil {
 		return Prepared{}, fmt.Errorf("%w: the channel name", ErrInvalidInput)
+	}
+	if writer.CheckVideoTitle(in.Title) != nil {
+		return Prepared{}, fmt.Errorf("%w: the video title", ErrInvalidInput)
 	}
 	videoID, normalizedURL, err := transcript.ValidateVideoURL(in.VideoURL)
 	if err != nil {

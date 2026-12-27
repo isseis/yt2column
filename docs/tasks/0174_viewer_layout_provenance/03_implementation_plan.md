@@ -116,21 +116,21 @@
 #### ステップ 1-1：3 か所の検査
 
 -   **変えるファイル:** `internal/writer/`（`writer.go`・`errors.go`・`output.go`・`article.go`・`prompt.go` とテスト）、`internal/writer/testutil/helpers.go`、`internal/extjob/extjob.go` とテスト、`internal/pipeline/pipeline_test.go`、`cmd/yt2column/run_test.go`
--   [ ] `CheckVideoTitle` と `ErrInvalidVideoTitle` を足し、`CheckChannelName` と規則を共有する（設計書 §3.1）。エラーは、どちらの値の検査かと破った規則だけを示す。
--   [ ] `writer.Article` に `VideoTitle` を足し、`newArticle` が字幕の `Title` を変えずに入れる。
--   [ ] `validateTranscript`・`CheckPublishable`・`extjob.Prepare` で検査する。エラーの包み方は設計書 §3.1 のとおりにする。
--   [ ] `ChannelNameCases` を、動画のタイトルのテストも使う名前と説明に改め、3 か所の検査に同じ表を当てる。CLI の経路（`info.json` のタイトル）で LLM を呼ばないことは、`cmd/yt2column/run_test.go` で確かめる。
--   [ ] `TestCommonTypesFieldSets` と `TestResultWithinLimit` を直す。
--   [ ] `prompt_test.go` の 3 つのテスト（1.4）が使う値を、タイトルから概要欄に移す。期待するエラーは変えない。`TestWriteRejectsInvalidTranscript` の UTF-8 でないタイトルのテストケースでは、動画のタイトルのエラーも期待する。
+-   [x] `CheckVideoTitle` と `ErrInvalidVideoTitle` を足し、`CheckChannelName` と規則を共有する（設計書 §3.1）。エラーは、どちらの値の検査かと破った規則だけを示す。
+-   [x] `writer.Article` に `VideoTitle` を足し、`newArticle` が字幕の `Title` を変えずに入れる。
+-   [x] `validateTranscript`・`CheckPublishable`・`extjob.Prepare` で検査する。エラーの包み方は設計書 §3.1 のとおりにする。
+-   [x] `ChannelNameCases` を、動画のタイトルのテストも使う名前と説明に改め、3 か所の検査に同じ表を当てる。CLI の経路（`info.json` のタイトル）で LLM を呼ばないことは、`cmd/yt2column/run_test.go` で確かめる。
+-   [x] `TestCommonTypesFieldSets` と `TestResultWithinLimit` を直す。
+-   [x] `prompt_test.go` の 3 つのテスト（1.4）が使う値を、タイトルから概要欄に移す。期待するエラーは変えない。`TestWriteRejectsInvalidTranscript` の UTF-8 でないタイトルのテストケースでは、動画のタイトルのエラーも期待する。
 -   **完了の条件:** 規則に反するタイトルが 3 か所のそれぞれで拒否され、エラーに値が出ないことをテストが確かめている。
 
 #### ステップ 1-2：検査を述べる文書
 
 -   **変えるファイル:** `docs/dev/security.md` §6、`docs/dev/guides/cli.md`、`docs/dev/conventions/package_reference.md`、`INSTALL.md`
--   [ ] security.md に動画のタイトルの検査を書く（AC-43 のうち、検査の部分）。
--   [ ] `cli.md` の、保存した `info.json` の値の検査の説明に、動画のタイトルを足す（AC-44 のうち、受け付けない値の説明）。
--   [ ] `package_reference.md` の `internal/writer` の行に、`CheckVideoTitle` を足す。
--   [ ] `INSTALL.md` の「取得できない値の扱い」と、「参考」のチャンネル名の説明に、動画のタイトルも同じ規則で拒否されることを足す（AC-42 の最後の文）。
+-   [x] security.md に動画のタイトルの検査を書く（AC-43 のうち、検査の部分）。
+-   [x] `cli.md` の、保存した `info.json` の値の検査の説明に、動画のタイトルを足す（AC-44 のうち、受け付けない値の説明）。
+-   [x] `package_reference.md` の `internal/writer` の行に、`CheckVideoTitle` を足す。
+-   [x] `INSTALL.md` の「取得できない値の扱い」と、「参考」のチャンネル名の説明に、動画のタイトルも同じ規則で拒否されることを足す（AC-42 の最後の文）。
 -   **完了の条件:** `make doc-guard` と `make ext-test` が通る。
 
 ### PR-1 作成ポイント: video title check
@@ -147,8 +147,8 @@
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1507
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
@@ -502,9 +502,9 @@ PR は番号の順に進める。PR-3 と PR-4 では、ステップごとにコ
 | AC-34 | 3-5・3-6 | `test`: `popupHtml.test.ts::viewer.html skeleton`、`style.test.ts::viewer layout`。`manual`: 主従の見え方 |
 | AC-35 | 3-5 | `test`: `renderViewer.test.ts::renderActionNotice`、`viewerApp.test.ts::startViewer: copying and the heading` |
 | AC-36 | 3-5 | `test`: `viewerApp.test.ts::startViewer: copying and the heading`、`renderViewer.test.ts::article redraw` |
-| AC-37 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckVideoTitle` |
-| AC-38 | 1-1 | `test`: `internal/extjob/prepare_test.go::TestVideoTitleAgreesWithWriter`、`internal/writer/prompt_test.go::TestWriteRejectsInvalidTranscript`、`internal/writer/article_test.go::TestArticleCheckPublishable`、`cmd/yt2column/run_test.go::TestRunRejectsInvalidVideoTitle` |
-| AC-39 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckVideoTitle`、`article_test.go::TestArticleCheckPublishableOmitsValues` |
+| AC-37 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckChannelName`（動画のタイトルも確かめる） |
+| AC-38 | 1-1 | `test`: `internal/extjob/prepare_test.go::TestChannelNameAgreesWithWriter`（動画のタイトルも確かめる）、`internal/writer/prompt_test.go::TestWriteRejectsInvalidTranscript`、`internal/writer/article_test.go::TestArticleCheckPublishable`、`cmd/yt2column/run_test.go::TestRunExecutionPaths`（invalid info.json video title の行） |
+| AC-39 | 1-1 | `test`: `internal/writer/output_test.go::TestCheckChannelName`、`internal/writer/article_test.go::TestArticleCheckPublishableOmitsValues` |
 | AC-40 | 4-1 | `diff`: 差分の読み取りの記録（下の AC-40。比べるパスは `prompts/` の 6 つのテンプレート） |
 | AC-41 | 4-1 | `manual`: PR のレビューで読む（テンプレートの版を定めるコードはなく、版を比べるテストを作れない） |
 | AC-42 | 1-2・4-2 | `manual`: PR のレビューで読む。`static`: `make readme-sync-check` |

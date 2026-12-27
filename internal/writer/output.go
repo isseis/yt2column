@@ -14,10 +14,11 @@ const (
 	maxTextBytes = 1048576 // 1 MiB
 	// maxModelBytes caps Model and ModelVersion, each.
 	maxModelBytes = 256
-	// maxChannelNameRunes caps a channel name, in code points. YouTube
-	// documents no limit and secondary sources say 100, so the cap is twice
-	// that: a smaller cap than the real one would reject a legitimate name.
-	maxChannelNameRunes = 200
+	// maxDisplayNameRunes caps a channel name or video title, in code points.
+	// YouTube documents no limit and secondary sources say 100, so the cap is
+	// twice that: a smaller cap than the real one would reject a legitimate
+	// value.
+	maxDisplayNameRunes = 200
 	// titlePrefix starts the first line of the generated text: one "#" and
 	// one space, a level-1 ATX heading.
 	titlePrefix = "# "
@@ -159,12 +160,12 @@ func checkModelString(name, value string) error {
 }
 
 // displayStringProblem applies the rules shared by the title, Model,
-// ModelVersion, and channel name, which are shown as-is on terminals and
-// destinations: it is valid UTF-8, has a non-whitespace character, and has no
-// control character (Unicode Cc, which includes tab, CR, LF, and ESC). It
-// returns the broken rule, or "" when the value is acceptable, and wraps no
-// sentinel: the caller chooses whether the rejection is a malformed LLM output
-// or an unpublishable article.
+// ModelVersion, channel name, and video title, which are shown as-is on
+// terminals and destinations: it is valid UTF-8, has a non-whitespace
+// character, and has no control character (Unicode Cc, which includes tab, CR,
+// LF, and ESC). It returns the broken rule, or "" when the value is
+// acceptable, and wraps no sentinel: the caller chooses whether the rejection
+// is a malformed LLM output or an unpublishable article.
 func displayStringProblem(name, value string) string {
 	if !utf8.ValidString(value) {
 		return name + " is not valid UTF-8"
@@ -181,22 +182,36 @@ func displayStringProblem(name, value string) string {
 // CheckChannelName returns nil for the empty name ("no channel name") and for
 // a name that passes the display-string rules and has no bidirectional control
 // character (U+202A to U+202E, U+2066 to U+2069, which reorder the displayed
-// text) and at most maxChannelNameRunes code points. Otherwise it wraps
+// text) and at most maxDisplayNameRunes code points. Otherwise it wraps
 // ErrInvalidChannelName, names the broken rule only, and never puts the value
 // in the error. ZWJ, ZWNJ, and the left-to-right and right-to-left marks are
 // accepted: emoji and right-to-left names use them.
 func CheckChannelName(name string) error {
-	if name == "" {
+	return checkDisplayName(ErrInvalidChannelName, "channel name", name)
+}
+
+// CheckVideoTitle applies the rules of CheckChannelName to a video title. The
+// empty title means "no title" and passes. It wraps ErrInvalidVideoTitle and
+// never puts the value in the error.
+func CheckVideoTitle(title string) error {
+	return checkDisplayName(ErrInvalidVideoTitle, "video title", title)
+}
+
+// checkDisplayName applies the display-name rules shared by CheckChannelName
+// and CheckVideoTitle. An empty value passes. A rejected value wraps sentinel
+// and names the broken rule only.
+func checkDisplayName(sentinel error, label, value string) error {
+	if value == "" {
 		return nil
 	}
-	if reason := displayStringProblem("channel name", name); reason != "" {
-		return fmt.Errorf("%w: %s", ErrInvalidChannelName, reason)
+	if reason := displayStringProblem(label, value); reason != "" {
+		return fmt.Errorf("%w: %s", sentinel, reason)
 	}
-	if strings.ContainsFunc(name, isBidiControl) {
-		return fmt.Errorf("%w: channel name contains a bidirectional control character", ErrInvalidChannelName)
+	if strings.ContainsFunc(value, isBidiControl) {
+		return fmt.Errorf("%w: %s contains a bidirectional control character", sentinel, label)
 	}
-	if utf8.RuneCountInString(name) > maxChannelNameRunes {
-		return fmt.Errorf("%w: channel name exceeds the limit of %d code points", ErrInvalidChannelName, maxChannelNameRunes)
+	if utf8.RuneCountInString(value) > maxDisplayNameRunes {
+		return fmt.Errorf("%w: %s exceeds the limit of %d code points", sentinel, label, maxDisplayNameRunes)
 	}
 	return nil
 }
@@ -207,16 +222,17 @@ func isBidiControl(r rune) bool {
 	return (r >= '\u202A' && r <= '\u202E') || (r >= '\u2066' && r <= '\u2069')
 }
 
-// newArticle builds the article from validated values. ChannelName is the
-// transcript's, unchanged. Body is the body part of the last checked text
+// newArticle builds the article from validated values. VideoTitle and
+// ChannelName are the transcript's, unchanged. Body is the body part of the last checked text
 // (from checkResponse or checkGeneratedText), bodySeparator, then the source
 // block, whose URL comes from the validated VideoID, never from the generated
 // text. model and modelVersion are the generation model when it ran, or the
 // reused generation artifact's values. lengthWarning comes from the final
 // length check of that body.
-func newArticle(title, channelName, body, sourceURL, model, modelVersion string, shorten *StepModel, review *ReviewResult, runUsage RunUsage, lengthWarning LengthWarning) Article {
+func newArticle(title, videoTitle, channelName, body, sourceURL, model, modelVersion string, shorten *StepModel, review *ReviewResult, runUsage RunUsage, lengthWarning LengthWarning) Article {
 	return Article{
 		Title:        title,
+		VideoTitle:   videoTitle,
 		ChannelName:  channelName,
 		Body:         body + bodySeparator + sourceBlock(sourceURL),
 		SourceURL:    sourceURL,

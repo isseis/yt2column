@@ -26,26 +26,26 @@ func DefaultOptions(review llm.LLMClient) writer.Options {
 	}
 }
 
-// maxChannelNameRunes is the channel name length limit, in code points. The
+// maxDisplayNameRunes is the display name length limit, in code points. The
 // over-limit case below is one past it; the writer's own test pins the limit's
 // exact boundary.
-const maxChannelNameRunes = 200
+const maxDisplayNameRunes = 200
 
-// ChannelNameCase is one channel name and whether every place that checks a
-// channel name must accept it.
-type ChannelNameCase struct {
+// DisplayNameCase is one channel name or video title and whether every place
+// that checks display names must accept it.
+type DisplayNameCase struct {
 	Name  string
 	Value string
 	Valid bool
 }
 
-// ChannelNameCases is the one table of channel names the three callers of
-// writer.CheckChannelName are tested with: extjob.Prepare, the check before
-// the LLM call, and Article.CheckPublishable. Each caller's test
-// asserts it agrees with Valid, so the callers cannot drift apart. Every
-// invalid value breaks exactly one rule.
-func ChannelNameCases() []ChannelNameCase {
-	return []ChannelNameCase{
+// DisplayNameCases is the one table of channel names and video titles the
+// three checkers are tested with: extjob.Prepare, the check before the LLM
+// call, and Article.CheckPublishable. Each caller's test asserts it agrees
+// with Valid for both values, so the callers cannot drift apart. Every invalid
+// value breaks exactly one rule.
+func DisplayNameCases() []DisplayNameCase {
+	return []DisplayNameCase{
 		{"empty", "", true},
 		{"plain", "Some Channel", true},
 		{"emoji with zero-width joiner", "\U0001F468\u200d\U0001F469\u200d\U0001F467", true},
@@ -53,6 +53,6 @@ func ChannelNameCases() []ChannelNameCase {
 		{"control character", "a\x1bb", false},
 		{"invalid UTF-8", "a\xffb", false},
 		{"bidirectional override", "a\u202eb", false},
-		{"over the length limit", strings.Repeat("a", maxChannelNameRunes+1), false},
+		{"over the length limit", strings.Repeat("a", maxDisplayNameRunes+1), false},
 	}
 }

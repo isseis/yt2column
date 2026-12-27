@@ -257,61 +257,129 @@ func TestPrepareJSONKeepsEarlierInput(t *testing.T) {
 	}
 }
 
-// TestChannelNameAgreesWithWriter feeds one table of channel names to the
-// three places that check one (Prepare, the writer before the LLM call, and
-// Article.CheckPublishable) and requires the same verdict from each, so an
-// input Prepare accepts reaches a writer and a publisher that accept it too.
+// TestChannelNameAgreesWithWriter feeds one table of channel names and video
+// titles to the three places that check display names (Prepare, the writer
+// before the LLM call, and Article.CheckPublishable) and requires the same
+// verdict from each, so an input Prepare accepts reaches a writer and a
+// publisher that accept it too.
 func TestChannelNameAgreesWithWriter(t *testing.T) {
-	for _, tc := range writertestutil.ChannelNameCases() {
-		t.Run(tc.Name, func(t *testing.T) {
-			// The strict JSON layer rejects invalid UTF-8 for the whole
-			// request before the channel name check runs, so the JSON leg
-			// proves nothing about that check for such a value; Prepare and
-			// the other legs still apply.
-			_, err := Prepare(StartInput{VideoURL: TestVideoURL, Transcript: TestRawText, ChannelName: tc.Value})
-			if tc.Valid != (err == nil) {
-				t.Errorf("Prepare error = %v, want valid = %v", err, tc.Valid)
-			}
-			if err != nil && !errors.Is(err, ErrInvalidInput) {
-				t.Errorf("Prepare error = %v, want ErrInvalidInput", err)
-			}
-			if utf8.ValidString(tc.Value) {
-				quoted, err := json.Marshal(tc.Value)
-				if err != nil {
-					t.Fatalf("Marshal: %v", err)
-				}
-				got := NewModule(&fakeBackend{}).PrepareJSON(`{` + validMembers + `,"channelName":` + string(quoted) + `}`)
-				if accepted := strings.Contains(got, `"status":"ok"`); accepted != tc.Valid {
-					t.Errorf("PrepareJSON = %s, want valid = %v", got, tc.Valid)
-				}
-			}
+	targets := []struct {
+		name         string
+		prepare      func(value string) StartInput
+		jsonMember   string
+		article      func(value string) writer.Article
+		transcript   func(value string) transcript.Transcript
+		articleValue func(writer.Article) string
+		sentinel     error
+	}{
+		{
+			name: "channel name",
+			prepare: func(value string) StartInput {
+				return StartInput{VideoURL: TestVideoURL, Transcript: TestRawText, ChannelName: value}
+			},
+			jsonMember: "channelName",
+			article: func(value string) writer.Article {
+				return writer.Article{Title: "t", ChannelName: value, Body: "b", SourceURL: TestVideoURL, Model: "m"}
+			},
+			transcript: func(value string) transcript.Transcript {
+				return transcript.Transcript{VideoID: TestVideoID, VideoURL: TestVideoURL, ChannelName: value, Segments: []transcript.Segment{{Text: "Hello"}}}
+			},
+			articleValue: func(a writer.Article) string { return a.ChannelName },
+			sentinel:     writer.ErrInvalidChannelName,
+		},
+		{
+			name: "video title",
+			prepare: func(value string) StartInput {
+				return StartInput{VideoURL: TestVideoURL, Transcript: TestRawText, Title: value}
+			},
+			jsonMember: "title",
+			article: func(value string) writer.Article {
+				return writer.Article{Title: "t", VideoTitle: value, Body: "b", SourceURL: TestVideoURL, Model: "m"}
+			},
+			transcript: func(value string) transcript.Transcript {
+				return transcript.Transcript{VideoID: TestVideoID, VideoURL: TestVideoURL, Title: value, Segments: []transcript.Segment{{Text: "Hello"}}}
+			},
+			articleValue: func(a writer.Article) string { return a.VideoTitle },
+			sentinel:     writer.ErrInvalidVideoTitle,
+		},
+	}
+	for _, target := range targets {
+		t.Run(target.name, func(t *testing.T) {
+			for _, tc := range writertestutil.DisplayNameCases() {
+				t.Run(tc.Name, func(t *testing.T) {
+					// The strict JSON layer rejects invalid UTF-8 for the whole
+					// request before the display-name check runs, so the JSON leg
+					// proves nothing about that check for such a value; Prepare and
+					// the other legs still apply.
+					_, err := Prepare(target.prepare(tc.Value))
+					if tc.Valid != (err == nil) {
+						t.Errorf("Prepare error = %v, want valid = %v", err, tc.Valid)
+					}
+					if err != nil {
+						if !errors.Is(err, ErrInvalidInput) {
+							t.Errorf("Prepare error = %v, want ErrInvalidInput", err)
+						}
+						// The rejection contract names the checked field and
+						// the broken rule and omits the value itself, so the
+						// error text is observable rejection behavior; the
+						// sentinel is checked separately with errors.Is.
+						if tc.Value != "" && strings.Contains(err.Error(), tc.Value) {
+							t.Errorf("Prepare error %q contains the %s", err, target.name)
+						}
+					}
+					if utf8.ValidString(tc.Value) {
+						quoted, err := json.Marshal(tc.Value)
+						if err != nil {
+							t.Fatalf("Marshal: %v", err)
+						}
+						got := NewModule(&fakeBackend{}).PrepareJSON(`{` + validMembers + `,"` + target.jsonMember + `":` + string(quoted) + `}`)
+						if tc.Valid {
+							if !strings.Contains(got, `"status":"ok"`) {
+								t.Errorf("PrepareJSON = %s, want accepted", got)
+							}
+						} else {
+							requireRejected(t, got)
+						}
+					}
 
-			article := writer.Article{Title: "t", ChannelName: tc.Value, Body: "b", SourceURL: TestVideoURL, Model: "m"}
-			err = article.CheckPublishable()
-			if tc.Valid != (err == nil) {
-				t.Errorf("CheckPublishable() = %v, want valid = %v", err, tc.Valid)
-			}
-			if err != nil && (!errors.Is(err, writer.ErrInvalidArticle) || !errors.Is(err, writer.ErrInvalidChannelName)) {
-				t.Errorf("CheckPublishable() = %v, want ErrInvalidArticle and ErrInvalidChannelName", err)
-			}
+					article := target.article(tc.Value)
+					err = article.CheckPublishable()
+					if tc.Valid != (err == nil) {
+						t.Errorf("CheckPublishable() = %v, want valid = %v", err, tc.Valid)
+					}
+					if err != nil {
+						if !errors.Is(err, writer.ErrInvalidArticle) || !errors.Is(err, target.sentinel) {
+							t.Errorf("CheckPublishable() = %v, want ErrInvalidArticle and %v", err, target.sentinel)
+						}
+						if tc.Value != "" && strings.Contains(err.Error(), tc.Value) {
+							t.Errorf("CheckPublishable() error %q contains the %s", err, target.name)
+						}
+					}
 
-			client := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: "# t\nb\n", Model: "m"}}
-			w, err := writer.New(client, writer.Options{})
-			if err != nil {
-				t.Fatalf("writer.New: %v", err)
-			}
-			got2, err := w.Write(context.Background(), transcript.Transcript{
-				VideoID: TestVideoID, VideoURL: TestVideoURL, ChannelName: tc.Value,
-				Segments: []transcript.Segment{{Text: "Hello"}},
-			})
-			if tc.Valid != (err == nil) {
-				t.Errorf("Write() = %v, want valid = %v", err, tc.Valid)
-			}
-			if err == nil && got2.ChannelName != tc.Value {
-				t.Errorf("Write() ChannelName = %q, want %q", got2.ChannelName, tc.Value)
-			}
-			if !tc.Valid && len(client.Calls) != 0 {
-				t.Errorf("LLM called %d times for a rejected channel name, want 0", len(client.Calls))
+					client := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: "# t\nb\n", Model: "m"}}
+					w, err := writer.New(client, writer.Options{})
+					if err != nil {
+						t.Fatalf("writer.New: %v", err)
+					}
+					got2, err := w.Write(context.Background(), target.transcript(tc.Value))
+					if tc.Valid != (err == nil) {
+						t.Errorf("Write() = %v, want valid = %v", err, tc.Valid)
+					}
+					if err == nil && target.articleValue(got2) != tc.Value {
+						t.Errorf("Write() %s = %q, want %q", target.name, target.articleValue(got2), tc.Value)
+					}
+					if !tc.Valid {
+						if !errors.Is(err, writer.ErrInvalidTranscript) || !errors.Is(err, target.sentinel) {
+							t.Errorf("Write() = %v, want ErrInvalidTranscript and %v", err, target.sentinel)
+						}
+						if tc.Value != "" && strings.Contains(err.Error(), tc.Value) {
+							t.Errorf("Write() error %q contains the %s", err, target.name)
+						}
+						if len(client.Calls) != 0 {
+							t.Errorf("LLM called %d times for a rejected %s, want 0", len(client.Calls), target.name)
+						}
+					}
+				})
 			}
 		})
 	}

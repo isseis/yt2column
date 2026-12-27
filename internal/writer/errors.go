@@ -15,6 +15,8 @@ var (
 	ErrInvalidArticle = errors.New("invalid article")
 	// ErrInvalidChannelName is wrapped by CheckChannelName.
 	ErrInvalidChannelName = errors.New("invalid channel name")
+	// ErrInvalidVideoTitle is wrapped by CheckVideoTitle.
+	ErrInvalidVideoTitle = errors.New("invalid video title")
 	// ErrInvalidReview is returned by ReviewResult.Check.
 	ErrInvalidReview = errors.New("invalid review result")
 	// ErrPromptTooLarge reports that expanding a prompt would take it past its
