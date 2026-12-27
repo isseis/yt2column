@@ -137,8 +137,10 @@ type askedQuestion struct {
 // stopped on a question, and its failure shows nothing; an answer is used at
 // most once, and only for the question with its number; an answer that may have
 // arrived, or a caller or a run that cannot be confirmed right before the key,
-// ends the relay with no further input; a read that a suspension ended is no
-// failure of Herdr, and what was shown before it is shown under a new number.
+// ends the relay with no further input; after a sent answer, no reading begins
+// before a poll interval passed, however often the wait was suspended; a read
+// that a suspension ended is no failure of Herdr, and what was shown before it
+// is shown under a new number.
 func (r *staffRelay) run() staffRelayEnd {
 	defer r.view.withdraw()
 	var (
@@ -193,13 +195,37 @@ func (r *staffRelay) run() staffRelayEnd {
 		}
 		notice = again
 		if sent {
-			// The worker has to start moving before its state says anything.
+			// The checks of the answer read Herdr, so the failures before it are
+			// not in a row with the next one.
+			herdr.reset()
 			r.view.withdraw()
 			recorded, shown = r.othersBlocked(round, shown.target.agent.Pane), nil
-			select {
-			case <-round.Done():
-			case <-r.after(staffPollInterval):
+			if err := r.awaitMove(); err != nil {
+				return staffRelayEnd{staffRelayInterrupted, err}
 			}
+		}
+	}
+}
+
+// awaitMove waits one poll interval after a sent answer: the worker has to
+// start moving before its state says anything. A suspension does not shorten
+// the wait, and the time suspended counts, since the worker goes on meanwhile.
+// An error is the job's.
+func (r *staffRelay) awaitMove() error {
+	until := r.deps.Now().Add(staffPollInterval)
+	for {
+		round, err := r.job.proceed()
+		if err != nil {
+			return err
+		}
+		left := until.Sub(r.deps.Now())
+		if left <= 0 {
+			return nil
+		}
+		select {
+		case <-round.Done():
+		case <-r.after(left):
+			return nil
 		}
 	}
 }

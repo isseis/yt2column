@@ -756,6 +756,33 @@ func TestStaffRelayHerdrFailures(t *testing.T) {
 	w.wantShown(map[int]staffNotice{1: staffNoticeNone})
 }
 
+// TestStaffRelayHerdrFailuresAroundAnswer checks that the failures before a
+// sent answer are not counted with those after it.
+func TestStaffRelayHerdrFailuresAroundAnswer(t *testing.T) {
+	t.Parallel()
+	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+	w.onPoll = func(n int) {
+		if n == staffHerdrReadAttempts {
+			w.answersCh <- staffAnswer{question: 1, option: 1}
+		}
+	}
+	reads := 0
+	// Read 1 shows the question, 2 and 3 fail, 4 follows the key, and 5 fails.
+	w.rec.replyFunc("herdr agent list", func() reply {
+		if reads++; reads == 2 || reads == 3 || reads == 5 {
+			return reply{err: errInjected}
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return reply{out: agentListOutput([]fakeAgent{w.byPane["w1:p1"].fakeAgent})}
+	})
+	w.run(staffRelayNoQuestion)
+	w.wantKeys("w1:p1 1")
+	if reads != 6 {
+		t.Errorf("Herdr's list was read %d times, want 6", reads)
+	}
+}
+
 // TestStaffRelayNumbersAcrossRuns checks that an answer left untaken when the
 // relay ended is not used for the first question of its next run.
 func TestStaffRelayNumbersAcrossRuns(t *testing.T) {
@@ -806,6 +833,52 @@ func TestStaffRelayWaitsAfterKey(t *testing.T) {
 	w.run(staffRelayNoQuestion)
 	if want := []string{"wait", "ask 1 w1:p1", "poll 1", "key w1:p1 1", "withdraw", "poll 2", "withdraw"}; !slices.Equal(w.events, want) {
 		t.Errorf("events = %q, want %q", w.events, want)
+	}
+}
+
+// TestStaffRelaySuspendedAfterKey checks that a suspension during the wait
+// after the key leaves the rest of the poll interval to wait, that the time
+// suspended counts, and that a stop during it ends the relay.
+func TestStaffRelaySuspendedAfterKey(t *testing.T) {
+	t.Parallel()
+	const waited = time.Second
+	for name, c := range map[string]struct {
+		interrupt func(w *relayWorld)
+		waits     []time.Duration // the waits after the key
+		want      staffRelayEndKind
+	}{
+		"a short suspension": {func(w *relayWorld) {
+			w.job.hold()
+			w.job.release()
+		}, []time.Duration{staffPollInterval, staffPollInterval - waited}, staffRelayNoQuestion},
+		"a suspension past the interval": {func(w *relayWorld) {
+			w.job.hold()
+			w.now = w.now.Add(staffPollInterval)
+			w.job.release()
+		}, []time.Duration{staffPollInterval}, staffRelayNoQuestion},
+		"a stop": {func(w *relayWorld) { w.job.halt(errStaffHumanStop) }, []time.Duration{staffPollInterval}, staffRelayInterrupted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+			w.answerFirst(1)
+			var waits []time.Duration
+			w.relay.after = func(d time.Duration) <-chan time.Time {
+				if len(w.rec.keys()) == 0 {
+					return w.after(d)
+				}
+				if waits = append(waits, d); len(waits) > 1 {
+					return w.after(d)
+				}
+				w.now = w.now.Add(waited)
+				c.interrupt(w)
+				return nil // the interruption alone ends this wait
+			}
+			w.run(c.want)
+			if !slices.Equal(waits, c.waits) {
+				t.Errorf("waits after the key = %v, want %v", waits, c.waits)
+			}
+		})
 	}
 }
 
