@@ -16,7 +16,8 @@ Required viewpoints (pass or fail): 形式の選択, 形式の規則, 根拠, �
 Do not judge 長さ; the length, the number of sections, the length of the title,
 a title equal to the video title, emoji, and URLs are checked mechanically
 elsewhere. For 形式の規則, judge the remaining rules (the style of the narrative
-text, the rules of the chosen form, and the conditions on the lead). For 表記,
+text, the rules of the chosen form, the conditions on the lead, and that there
+is no section that cites sources, other than one the system appends). For 表記,
 judge the remaining rules.
 
 Quality viewpoints (3, 2, or 1, by the level table in the rubric):
