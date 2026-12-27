@@ -43,6 +43,8 @@ def problems(events):
     if (len(results) != 1 or results[0].get("subtype") != "success" or results[0].get("is_error") is not False
             or not isinstance(results[0].get("result"), str) or not results[0]["result"].strip()
             or results[0].get("stop_reason") not in (None, "end_turn")
+            # A cut answer that Claude Code resumes by itself ends as a success holding only the last part.
+            or results[0].get("num_turns") != 1
             or any(m.get("stop_reason") not in (None, "end_turn") for m in messages)):
         found.append("no complete result")
     return found

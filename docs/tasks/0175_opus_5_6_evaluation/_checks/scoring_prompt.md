@@ -17,8 +17,9 @@ Do not judge 長さ; the length, the number of sections, the length of the title
 a title equal to the video title, emoji, and URLs are checked mechanically
 elsewhere. For 形式の規則, judge the remaining rules (the style of the narrative
 text, the rules of the chosen form, the conditions on the lead, and that there
-is no section that cites sources, other than one the system appends). For 表記,
-judge the remaining rules.
+is no section that cites sources; the source block the system appends has
+already been removed, so any such section is a violation). For 表記, judge the
+remaining rules.
 
 Quality viewpoints (3, 2, or 1, by the level table in the rubric):
 要点の網羅, 重要度の順, 構成, 読みやすさ, タイトル・リード文, 冗長さ.
