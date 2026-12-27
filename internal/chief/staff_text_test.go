@@ -69,6 +69,24 @@ func TestStaffTextCoversEveryKind(t *testing.T) {
 	}
 }
 
+// TestStaffRefusalOfCaller: each refusal of the caller check shows its own
+// words, and one with none, the zero value included, says that the check could
+// not be made.
+func TestStaffRefusalOfCaller(t *testing.T) {
+	t.Parallel()
+	for r, want := range map[AncestryRefusal]staffRefusalKind{
+		AncestryUnverifiable:  staffRefusalUnverified,
+		AncestryNotAncestor:   staffRefusalCaller,
+		AncestryAgentPane:     staffRefusalAgentPane,
+		AncestryNotForeground: staffRefusalNotForeground,
+		AncestryRefusal(99):   staffRefusalUnverified,
+	} {
+		if got := staffRefusalOfCaller(r); got != want {
+			t.Errorf("%v shows refusal %d, want %d", r, got, want)
+		}
+	}
+}
+
 // TestJapaneseLiteralsLiveInStaffText: the only staff source file that holds
 // a literal outside ASCII is staff_text.go.
 func TestJapaneseLiteralsLiveInStaffText(t *testing.T) {

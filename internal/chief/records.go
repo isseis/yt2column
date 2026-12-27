@@ -71,6 +71,9 @@ type Env struct {
 	// PPID is the tool's parent process, where the staff subcommands'
 	// ancestry check starts. The entry point sets it from os.Getppid.
 	PPID int64
+	// PID is the tool's own process, which checkStaffCaller compares with the
+	// pane's foreground process group. Zero, not set, passes no check.
+	PID int64
 }
 
 // ReadEnv reads Env with lookup, which is os.LookupEnv in the entry point.

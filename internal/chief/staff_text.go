@@ -285,6 +285,8 @@ const (
 	staffRefusalUnverified staffRefusalKind = iota
 	staffRefusalTerminal
 	staffRefusalCaller
+	staffRefusalAgentPane
+	staffRefusalNotForeground
 	staffRefusalStartConditions
 	staffRefusalOldRecords
 	staffRefusalStillRunning
@@ -297,7 +299,9 @@ const (
 var staffRefusalTexts = map[staffRefusalKind]string{
 	staffRefusalUnverified:       "必要な値を読めず、確かめられませんでした。詳細を確かめてから、もう一度実行してください",
 	staffRefusalTerminal:         "標準入力と標準出力が端末ではありません。シェルの pane で直接実行してください",
-	staffRefusalCaller:           "呼び出し元がシェルの pane の前面のプロセスではありません。エージェントのいない pane のシェルで、直接実行してください",
+	staffRefusalCaller:           "この worktree の workspace にある pane のシェルから呼ばれていません。その workspace の、エージェントのいない pane のシェルで、直接実行してください",
+	staffRefusalAgentPane:        "この pane ではエージェントが動いています。エージェントのいない pane のシェルで、直接実行してください",
+	staffRefusalNotForeground:    "chief が pane の前面で直接動いていません。スクリプトやほかのプログラムを通さず、背面にも回さずに、pane のシェルで直接実行してください",
 	staffRefusalStartConditions:  "起動の条件を満たしていないので、何も送っていません",
 	staffRefusalOldRecords:       "古い版の staff が残した記録があります。ワーカーの pane の会話が終わっていることを確かめてから、下のファイルを消してください",
 	staffRefusalStillRunning:     "この workspace で staff がまだ動いています。Ctrl-Z で止まったままのジョブがないか確かめてください",
@@ -312,6 +316,22 @@ func staffRefusalText(k staffRefusalKind) string {
 		return t
 	}
 	return staffRefusalTexts[staffRefusalUnverified]
+}
+
+// staffRefusalOfCaller is the refusal that shows why the check of the caller
+// refused. Contract: a reason without words of its own is a check that could
+// not be made.
+func staffRefusalOfCaller(r AncestryRefusal) staffRefusalKind {
+	switch r {
+	case AncestryNotAncestor:
+		return staffRefusalCaller
+	case AncestryAgentPane:
+		return staffRefusalAgentPane
+	case AncestryNotForeground:
+		return staffRefusalNotForeground
+	default:
+		return staffRefusalUnverified
+	}
 }
 
 // The words of the list, the question, and the last output.

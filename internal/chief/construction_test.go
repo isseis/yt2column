@@ -42,8 +42,8 @@ var guardedTypes = map[string][]string{
 	// blocks sending, so only checkStaffPane may make one.
 	"StaffPaneCheck": {"checkStaffPane"},
 	// A staff caller is what the ancestry check passed, and staff writes its
-	// records and sends only for one, so only the three checks may make one.
-	"staffCaller": {"identifyStaffCaller", "checkStaffNextCaller", "checkStaffReleaseCaller"},
+	// records and sends only for one, so only the checks may make one.
+	"staffCaller": {"checkStaffCaller", "identifyStaffCaller", "checkStaffNextCaller", "checkStaffReleaseCaller"},
 	// The workflow is declared in one place, so only that declaration may
 	// make its definition, steps, and transitions.
 	"StaffWorkflow": {"runprWorkflow"},
