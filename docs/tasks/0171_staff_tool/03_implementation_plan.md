@@ -396,7 +396,7 @@
 自動送信を `hold` にするのは、[#1477](https://github.com/isseis/yt2column/issues/1477) の修正が `main` に入り、人が `chief` を入れ直してから始めるためである（ステップ 5-4）。
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1506
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
