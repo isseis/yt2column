@@ -41,6 +41,9 @@ const (
 	// AncestryNotForeground is a caller that does not lead its pane's
 	// foreground process group.
 	AncestryNotForeground
+	// AncestryWorkspaceCount is a worktree whose root the panes of no workspace,
+	// or of more than one, work in.
+	AncestryWorkspaceCount
 )
 
 // String names the refusal for the output.
@@ -54,6 +57,8 @@ func (r AncestryRefusal) String() string {
 		return "agent_pane"
 	case AncestryNotForeground:
 		return "not_foreground"
+	case AncestryWorkspaceCount:
+		return "workspace_count"
 	default:
 		return "unverifiable"
 	}
@@ -347,7 +352,9 @@ func (a staffAncestry) processes(ctx context.Context, pane PaneID) (processInfo,
 // checkStaffCaller checks that the human started the tool directly in the shell
 // of a pane that works on tree, and returns that pane. Contract: it passes only
 // when all of these hold, and a value that cannot be read refuses:
-//   - the panes that work in tree's root are in exactly one workspace;
+//   - the panes that work in tree's root are in exactly one workspace (a pane
+//     whose directory cannot be resolved, a deleted one for example, does not
+//     work there);
 //   - in that workspace, exactly one pane's shell is an ancestor of the tool;
 //   - Herdr reports no agent in that pane;
 //   - the tool leads that pane's foreground process group.
@@ -370,7 +377,7 @@ func checkStaffCaller(ctx context.Context, a staffAncestry, tree Worktree) (staf
 		}
 	}
 	if len(workspaces) != 1 {
-		return staffCaller{}, refuseAncestry(AncestryUnverifiable, "panes of %d workspaces work in the root of %s, want exactly one workspace", len(workspaces), tree)
+		return staffCaller{}, refuseAncestry(AncestryWorkspaceCount, "panes of %d workspaces work in the root of %s, want exactly one workspace", len(workspaces), tree)
 	}
 	chain, err := a.ancestors(ctx)
 	if err != nil {

@@ -775,7 +775,8 @@ func validateSendOptions(steps []step, opts sendOptions) (string, bool) {
 // pane input through opts.writer. A send the gate stops ends with
 // NotSentHalted: before the start record as not sent, with nothing recorded,
 // and after it as sent then failed, with nothing more typed and the start left
-// without an end.
+// without an end. A first input the writer refuses reached nothing and is not
+// sent with the recorder's abort, whether the gate stopped the send or not.
 func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, steps []step, first paneCheck, route paneinput.Route, opts sendOptions) ActionResult {
 	if detail, ok := validateSendOptions(steps, opts); !ok {
 		return notSent(res, NotSentUnreadable, detail)

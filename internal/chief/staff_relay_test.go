@@ -10,6 +10,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/chief/paneinput"
 )
 
 // relayWorld runs one staffRelay against simulated panes and a fake display.
@@ -30,7 +32,6 @@ type relayWorld struct {
 	answersCh chan staffAnswer
 	// staffAgent is the agent Herdr reports in the staff pane.
 	staffAgent string
-	sent       bool // the key was pressed
 }
 
 // relayPolls is more polls than any test needs.
@@ -60,7 +61,7 @@ func newRelayWorld(t *testing.T, kind, sample string) *relayWorld {
 	w.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 820, 820, 820))
 	w.rec.reply("/bin/ps -A -o pid=,ppid=", []byte(callerPS))
 	w.keyReact = func(p *simPane, key string) error {
-		w.events, w.sent = append(w.events, "key "+p.Pane+" "+key), true
+		w.events = append(w.events, "key "+p.Pane+" "+key)
 		return w.realKeyReact(p, key)
 	}
 	records, err := deps.Store.Records(Worktree{path: tree})
@@ -623,4 +624,147 @@ func TestStaffRelayHerdrFailures(t *testing.T) {
 		t.Errorf("the relay ended after %d reads, want %d", reads, want)
 	}
 	w.wantShown(map[int]staffNotice{1: staffNoticeNone})
+}
+
+// TestStaffRelayNumbersAcrossRuns checks that an answer left untaken when the
+// relay ended is not used for the first question of its next run.
+func TestStaffRelayNumbersAcrossRuns(t *testing.T) {
+	t.Parallel()
+	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+	w.onPoll = func(int) { w.leaves("w1:p1") }
+	w.run(staffRelayNoQuestion)
+	w.answersCh <- staffAnswer{question: 1, option: 1}
+	w.question("w1:p1", "claude-question-single.ansi")
+	w.run(staffRelayNoQuestion)
+	w.wantShown(map[int]staffNotice{1: staffNoticeNone, 2: staffNoticeNone})
+	w.wantKeys()
+}
+
+// TestStaffRelayReadsOnlyWorkers checks that a question in staff's own pane, or
+// in another workspace at the same root, is neither read nor shown.
+func TestStaffRelayReadsOnlyWorkers(t *testing.T) {
+	t.Parallel()
+	for name, other := range map[string]fakeAgent{
+		"staff's own pane":  {Pane: "w1:p9", Workspace: "w1"},
+		"another workspace": {Pane: "w2:p1", Workspace: "w2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newRelayWorld(t, "claude", "")
+			other.Kind, other.Status, other.Dir, other.Session = "claude", "blocked", w.relay.tree.String(), w.newSession()
+			p := &simPane{fakeAgent: other, screen: readScreenSample(t, "claude-question-single.ansi")}
+			w.panes = append(w.panes, p)
+			w.servePane(p)
+			w.run(staffRelayNoQuestion)
+			if want := []string{"withdraw"}; !slices.Equal(w.events, want) {
+				t.Errorf("events = %q, want %q", w.events, want)
+			}
+			if slices.ContainsFunc(w.rec.recorded(), func(c recordedCall) bool { return slices.Contains(c.args, other.Pane) }) {
+				t.Errorf("herdr was called for pane %s", other.Pane)
+			}
+		})
+	}
+}
+
+// TestStaffRelayWaitsAfterKey checks that a poll interval passes between the
+// key and the next reading.
+func TestStaffRelayWaitsAfterKey(t *testing.T) {
+	t.Parallel()
+	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+	w.answerFirst(1)
+	w.onPoll = func(n int) { w.events = append(w.events, fmt.Sprint("poll ", n)) }
+	w.run(staffRelayNoQuestion)
+	if want := []string{"wait", "ask 1 w1:p1", "poll 1", "key w1:p1 1", "withdraw", "poll 2", "withdraw"}; !slices.Equal(w.events, want) {
+		t.Errorf("events = %q, want %q", w.events, want)
+	}
+}
+
+// refusingKeys is a writer that refuses every key before it runs herdr, and
+// counts them.
+type refusingKeys struct{ n int }
+
+func (r *refusingKeys) SendKeys(context.Context, Agent, paneinput.RelayKey) error {
+	r.n++
+	return errWriteRefused
+}
+
+// TestStaffRelayWriterRefuses checks that a key the writer refused leaves the
+// pane's work as it was, and that no second answer is taken for the same
+// showing of the question while Herdr cannot be read.
+func TestStaffRelayWriterRefuses(t *testing.T) {
+	t.Parallel()
+	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+	keys := &refusingKeys{}
+	w.relay.writer = keys
+	pane, sent := PaneID{id: "w1:p1"}, time.Unix(100, 0)
+	w.relay.work.sending(pane)
+	w.relay.work.sent(pane, sent)
+	w.answerFirst(1)
+	failing := false
+	w.rec.replyFunc("herdr agent list", func() reply {
+		if failing {
+			return reply{err: errInjected}
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return reply{out: agentListOutput([]fakeAgent{w.byPane["w1:p1"].fakeAgent})}
+	})
+	w.onPoll = func(n int) {
+		switch n {
+		case 1:
+			failing = true
+		case 2: // the reading after the refusal failed; the answer is repeated
+			w.answersCh <- staffAnswer{question: 1, option: 1}
+			failing = false
+		case 3:
+			w.leaves("w1:p1")
+		}
+	}
+	w.run(staffRelayNoQuestion)
+	w.wantShown(map[int]staffNotice{1: staffNoticeNone, 2: staffNoticeNotSent})
+	if keys.n != 1 {
+		t.Errorf("the writer was asked %d times, want 1", keys.n)
+	}
+	if got := w.relay.work.panes[pane]; got.state != staffWorkStarted || !got.sent.Equal(sent) {
+		t.Errorf("work = %+v; want the earlier answer's", got)
+	}
+}
+
+// TestStaffRelayQuestionLeftWhileRead checks that a worker that left its
+// question between the list and the reading of its pane is not shown.
+func TestStaffRelayQuestionLeftWhileRead(t *testing.T) {
+	t.Parallel()
+	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+	question := w.firstPane().screen
+	w.rec.replyFunc("herdr agent read w1:p1 --source visible --lines 200 --format ansi", func() reply {
+		w.leaves("w1:p1")
+		return reply{out: []byte(question)}
+	})
+	w.run(staffRelayNoQuestion)
+	if len(w.asked) != 0 {
+		t.Errorf("shown = %+v, want nothing", w.asked)
+	}
+}
+
+// TestStaffRelaySuspendedWhileRecording checks that a suspension that ended the
+// wait record's writing is no failure, and that the record comes before the
+// question all the same.
+func TestStaffRelaySuspendedWhileRecording(t *testing.T) {
+	t.Parallel()
+	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+	w.answerFirst(1)
+	record, ended := w.relay.recordWait, false
+	w.relay.recordWait = func(ctx context.Context) error {
+		if !ended {
+			ended = true
+			w.job.hold()
+			w.job.release()
+			return ctx.Err()
+		}
+		return record(ctx)
+	}
+	w.run(staffRelayNoQuestion)
+	if want := []string{"wait", "ask 1 w1:p1", "key w1:p1 1", "withdraw", "withdraw"}; !slices.Equal(w.events, want) {
+		t.Errorf("events = %q, want %q", w.events, want)
+	}
 }

@@ -217,7 +217,8 @@ func relayOption(a Agent, q Question, number int) (option Option, found bool, fa
 // retried; relayLeft says that the agent left the question, never that the
 // question took this answer. A relay the gate stops has the reason
 // NotSentHalted: before rec's start relayRefused, and after it relayUnknown,
-// with nothing more told to rec.
+// with nothing more told to rec. A key the writer refuses reached nothing and
+// is relayRefused with rec's abort, whether the gate stopped the relay or not.
 func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, check CheckValue, option int, rec sendRecorder, w relayKeyWriter) relayResult {
 	a, q := target.agent, target.question
 	// The judgment below is of target's question, so it must be the one the

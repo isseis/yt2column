@@ -86,7 +86,9 @@ type staffRelayEnd struct {
 }
 
 // staffRelay relays the questions of one run. The workflow component owns it
-// and calls run from its goroutine.
+// and calls run from its goroutine. Contract: one display has one staffRelay for
+// the whole run, because an answer not taken stays in the display's channel and
+// only a number never used again tells it from an answer to a later question.
 type staffRelay struct {
 	deps     Deps
 	job      *staffJob
@@ -98,7 +100,9 @@ type staffRelay struct {
 	records  WorkspaceRecords
 	runID    string
 	writer   relayKeyWriter
-	// recordWait writes the wait record of the wait the question interrupts.
+	// recordWait writes the wait record of the wait the question interrupts. An
+	// error means that nothing was written: when the round ended, the next one
+	// calls it again.
 	recordWait func(ctx context.Context) error
 	// after is time.After but in tests.
 	after func(time.Duration) <-chan time.Time

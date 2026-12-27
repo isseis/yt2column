@@ -240,7 +240,7 @@ func requireRefusal(t *testing.T, err error, want AncestryRefusal) {
 // carries, the zero value included.
 func TestAncestryRefusalNames(t *testing.T) {
 	t.Parallel()
-	for r, want := range map[AncestryRefusal]string{AncestryUnverifiable: "unverifiable", AncestryNotAncestor: "not_ancestor", AncestryProcessChanged: "process_changed", AncestryAgentPane: "agent_pane", AncestryNotForeground: "not_foreground", AncestryRefusal(99): "unverifiable"} {
+	for r, want := range map[AncestryRefusal]string{AncestryUnverifiable: "unverifiable", AncestryNotAncestor: "not_ancestor", AncestryProcessChanged: "process_changed", AncestryAgentPane: "agent_pane", AncestryNotForeground: "not_foreground", AncestryWorkspaceCount: "workspace_count", AncestryRefusal(99): "unverifiable"} {
 		if got := r.String(); got != want {
 			t.Errorf("%d.String() = %q, want %q", int(r), got, want)
 		}
@@ -669,6 +669,14 @@ func TestCheckStaffCaller(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a pane elsewhere in a deleted directory", func(t *testing.T) {
+		t.Parallel()
+		w := newCallerWorld(t)
+		w.panes[2].Dir = w.tree.String() + "/deleted"
+		if _, err := checkStaffCaller(context.Background(), w.a, w.tree); err != nil {
+			t.Error(err)
+		}
+	})
 	psRead := "/bin/ps -A -o pid=,ppid="
 	for name, c := range map[string]struct {
 		change func(t *testing.T, w *callerWorld)
@@ -676,10 +684,10 @@ func TestCheckStaffCaller(t *testing.T) {
 	}{
 		"no pane at the root": {func(t *testing.T, w *callerWorld) {
 			w.panes[0].Dir, w.panes[1].Dir = t.TempDir(), t.TempDir()
-		}, AncestryUnverifiable},
+		}, AncestryWorkspaceCount},
 		"two workspaces at the root": {func(_ *testing.T, w *callerWorld) {
 			w.panes[2].Dir = w.tree.String()
-		}, AncestryUnverifiable},
+		}, AncestryWorkspaceCount},
 		"a shell of another workspace": {func(_ *testing.T, w *callerWorld) {
 			w.a.ppid = 820
 			w.processes("w1:p1", 800, 800)

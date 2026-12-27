@@ -75,11 +75,12 @@ func TestStaffTextCoversEveryKind(t *testing.T) {
 func TestStaffRefusalOfCaller(t *testing.T) {
 	t.Parallel()
 	for r, want := range map[AncestryRefusal]staffRefusalKind{
-		AncestryUnverifiable:  staffRefusalUnverified,
-		AncestryNotAncestor:   staffRefusalCaller,
-		AncestryAgentPane:     staffRefusalAgentPane,
-		AncestryNotForeground: staffRefusalNotForeground,
-		AncestryRefusal(99):   staffRefusalUnverified,
+		AncestryUnverifiable:   staffRefusalUnverified,
+		AncestryNotAncestor:    staffRefusalCaller,
+		AncestryAgentPane:      staffRefusalAgentPane,
+		AncestryNotForeground:  staffRefusalNotForeground,
+		AncestryWorkspaceCount: staffRefusalWorkspaceCount,
+		AncestryRefusal(99):    staffRefusalUnverified,
 	} {
 		if got := staffRefusalOfCaller(r); got != want {
 			t.Errorf("%v shows refusal %d, want %d", r, got, want)

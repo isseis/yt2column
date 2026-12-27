@@ -287,6 +287,7 @@ const (
 	staffRefusalCaller
 	staffRefusalAgentPane
 	staffRefusalNotForeground
+	staffRefusalWorkspaceCount
 	staffRefusalStartConditions
 	staffRefusalOldRecords
 	staffRefusalStillRunning
@@ -301,6 +302,7 @@ var staffRefusalTexts = map[staffRefusalKind]string{
 	staffRefusalTerminal:         "標準入力と標準出力が端末ではありません。シェルの pane で直接実行してください",
 	staffRefusalCaller:           "この worktree の workspace にある pane のシェルから呼ばれていません。その workspace の、エージェントのいない pane のシェルで、直接実行してください",
 	staffRefusalAgentPane:        "この pane ではエージェントが動いています。エージェントのいない pane のシェルで、直接実行してください",
+	staffRefusalWorkspaceCount:   "この worktree を開いている workspace が 1 つに決まりません。worktree の root で動く pane を 1 つの workspace だけに置いてから、もう一度実行してください",
 	staffRefusalNotForeground:    "chief が pane の前面で直接動いていません。スクリプトやほかのプログラムを通さず、背面にも回さずに、pane のシェルで直接実行してください",
 	staffRefusalStartConditions:  "起動の条件を満たしていないので、何も送っていません",
 	staffRefusalOldRecords:       "古い版の staff が残した記録があります。ワーカーの pane の会話が終わっていることを確かめてから、下のファイルを消してください",
@@ -329,6 +331,8 @@ func staffRefusalOfCaller(r AncestryRefusal) staffRefusalKind {
 		return staffRefusalAgentPane
 	case AncestryNotForeground:
 		return staffRefusalNotForeground
+	case AncestryWorkspaceCount:
+		return staffRefusalWorkspaceCount
 	default:
 		return staffRefusalUnverified
 	}
