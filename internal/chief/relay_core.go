@@ -236,6 +236,9 @@ func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, chec
 	if err != nil {
 		return notRelayed(relayRefused, a, NotSentUnreadable, "the option's key cannot be made: "+err.Error())
 	}
+	if !s.mayBegin(ctx) {
+		return notRelayed(relayRefused, a, NotSentHalted, haltedBeforeRecord)
+	}
 	// The pane's screen and agent are read once more just before the key,
 	// in the order the match read them, so a question answered, asked again,
 	// or redrawn since it was matched is not given the key, even when Herdr's
@@ -246,9 +249,6 @@ func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, chec
 	}
 	if err != nil || nq == nil || now != a || checkValue(now, *nq) != check {
 		return notRelayed(relayMismatch, a, NotSentCheckMismatch, "the pane changed after its question was matched")
-	}
-	if !s.mayBegin(ctx) {
-		return notRelayed(relayRefused, a, NotSentHalted, haltedBeforeRecord)
 	}
 	if err := rec.begin(ctx); err != nil {
 		return notRelayed(relayRefused, a, NotSentUnreadable, err.Error())

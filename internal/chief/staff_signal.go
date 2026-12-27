@@ -59,7 +59,7 @@ var (
 // The component works in rounds. It starts each with proceed, reads with the
 // context proceed gave, and when that context ends it drops what it read,
 // counts no failure, and starts the next round. It brackets every send with
-// beginSend and endSend, and it changes the records of the run's end only in
+// beginSend and endSend or endUnsent, and it changes the records of the run's end only in
 // the context cleanup gives.
 type staffJob struct {
 	cleanupLimit time.Duration
@@ -131,7 +131,7 @@ func (j *staffJob) sleep(ctx context.Context, d time.Duration) (time.Duration, e
 	}
 }
 
-// beginSend starts a send, right before its first record is written, in the
+// beginSend starts a send, before its last check and its first record, in the
 // round whose context is given. When it reports false nothing may be sent or
 // recorded: that round's checks are from before a suspension or a stop, so the
 // component starts the next round, which checks everything again.
@@ -180,6 +180,14 @@ func (j *staffJob) endSend() error {
 	}
 	j.standByLocked()
 	return errStaffSendCut
+}
+
+// endUnsent ends a send that typed nothing: a suspension or a stop during it is
+// one between two rounds, which proceed handles.
+func (j *staffJob) endUnsent() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.sending, j.wasCut = false, false
 }
 
 // cleanup starts the cleanup and returns its context, which has a limit when a

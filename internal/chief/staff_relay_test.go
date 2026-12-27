@@ -356,17 +356,35 @@ func TestStaffRelayInterruptedDuringKey(t *testing.T) {
 // question is shown again under a new number each time.
 func TestStaffRelaySuspendedBeforeKey(t *testing.T) {
 	t.Parallel()
+	question := readScreenSample(t, "claude-question-single.ansi")
+	for name, c := range map[string]struct{ line, out string }{
+		"in the caller's check":            {"/bin/ps -A -o pid=,ppid=", callerPS},
+		"in the last read of the question": {relayScreenRead, question},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkSuspendedBeforeKey(t, c.line, []byte(c.out))
+		})
+	}
+}
+
+// checkSuspendedBeforeKey suspends the process in the first run of line, which
+// prints out, after an answer.
+func checkSuspendedBeforeKey(t *testing.T, line string, out []byte) {
+	t.Helper()
 	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
 	w.answerFirst(1)
+	answer := w.onAsk
 	suspend := func() { w.job.hold(); w.job.release() }
-	read := false
-	w.rec.replyFunc("/bin/ps -A -o pid=,ppid=", func() reply {
-		if !read {
-			read = true
+	due := false
+	w.onAsk = func(q staffQuestion) { due = q.id == 1; answer(q) }
+	w.rec.replyFunc(line, func() reply {
+		if due {
+			due = false
 			suspend()
 			return reply{err: errInjected}
 		}
-		return reply{out: []byte(callerPS)}
+		return reply{out: out}
 	})
 	w.onPoll = func(int) {
 		switch w.asked[len(w.asked)-1].id {
@@ -617,6 +635,24 @@ func TestStaffRelayTwoQuestions(t *testing.T) {
 	}
 	if w.shown(1).remaining != 1 {
 		t.Errorf("remaining = %d, want 1", w.shown(1).remaining)
+	}
+}
+
+// TestStaffRelayRecordsEachWait checks that a question asked after the only one
+// was answered is a wait of its own.
+func TestStaffRelayRecordsEachWait(t *testing.T) {
+	t.Parallel()
+	w := newRelayWorld(t, "claude", "claude-question-single.ansi")
+	w.onAsk = func(q staffQuestion) { w.answersCh <- staffAnswer{question: q.id, option: 1} }
+	w.onPoll = func(n int) {
+		if n == 2 {
+			w.question("w1:p1", "claude-question-no-description.ansi")
+		}
+	}
+	w.run(staffRelayNoQuestion)
+	want := []string{"wait", "ask 1 w1:p1", "key w1:p1 1", "withdraw", "wait", "ask 2 w1:p1", "key w1:p1 1", "withdraw", "withdraw"}
+	if !slices.Equal(w.events, want) {
+		t.Errorf("events = %q, want %q", w.events, want)
 	}
 }
 

@@ -131,9 +131,9 @@ type askedQuestion struct {
 	answered bool
 }
 
-// run relays until no worker is stopped on a question. Contract: the wait
-// record is written once, before the first question is shown, and its failure
-// shows nothing; an answer is used at most once, and only for the question
+// run relays until no worker is stopped on a question. Contract: a wait record
+// is written before the first question shown, and before the next one when an
+// answer left no other question waiting, and its failure shows nothing; an answer is used at most once, and only for the question
 // with its number; an answer that may have arrived, or a caller or a run that
 // cannot be confirmed right before the key, ends the relay with no further
 // input; a read that a suspension ended is no failure of Herdr, and what was
@@ -194,7 +194,7 @@ func (r *staffRelay) run() staffRelayEnd {
 		if sent {
 			// The worker has to start moving before its state says anything.
 			r.view.withdraw()
-			shown = nil
+			recorded, shown = shown.remaining > 0, nil
 			select {
 			case <-round.Done():
 			case <-r.after(staffPollInterval):
@@ -358,7 +358,9 @@ func (r *staffRelay) answer(round context.Context, asked staffReading, option in
 	got := send.relayQuestion(round, asked.target, asked.key, option, newStaffRelayRecorder(r.work, pane, r.deps.Now), r.writer)
 	// Before endSend, which stands by while the process is suspended.
 	_ = held.Close()
-	if err := r.job.endSend(); err != nil {
+	if got.outcome == relayMismatch || got.outcome == relayRefused {
+		r.job.endUnsent()
+	} else if err := r.job.endSend(); err != nil {
 		r.work.lost(pane)
 		return stop(staffRelayInterrupted, err)
 	}

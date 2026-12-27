@@ -2563,6 +2563,38 @@ type refusingGate struct{ sendGate }
 
 func (refusingGate) beginSend(context.Context) bool { return false }
 
+// waitingGate is a gate that runs a function while a send waits to begin.
+type waitingGate struct {
+	sendGate
+	during func()
+}
+
+func (g waitingGate) beginSend(ctx context.Context) bool {
+	g.during()
+	return g.sendGate.beginSend(ctx)
+}
+
+// TestSendChecksAfterGate checks that a pane that stopped on a question while
+// the gate waited is typed nothing.
+func TestSendChecksAfterGate(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "claude")
+	deps := sw.finish()
+	sc := sw.sendContextOf(deps)
+	job := newStaffJob(longLimit)
+	job.settle = 0
+	sc.gate = waitingGate{job, func() { sw.ask(sw.firstPane(), "claude-question-single.ansi") }}
+	rec := &recordingRecorder{}
+	res := sc.sendCommandWith(context.Background(), runprCmd(t), opus(t), sendOptions{recorder: rec, writer: sc.writer, commandStartWait: chiefCommandStartWait})
+	if res.Outcome != OutcomeNotSent || res.Reason == NotSentHalted {
+		t.Errorf("result = %+v, want not sent because of the pane", res)
+	}
+	if got := sw.rec.prompts(); len(got) != 0 || len(rec.calls) != 0 {
+		t.Errorf("typed %q and recorded %v, want nothing", got, rec.calls)
+	}
+}
+
 // TestSendHaltsBetweenInputs holds a send of three inputs at each moment it may
 // be stopped. Before the start record nothing is sent or recorded; after it the
 // herdr call in progress ends, nothing more is typed, and the recorder is told

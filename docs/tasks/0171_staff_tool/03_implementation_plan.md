@@ -354,7 +354,7 @@
 -   [x] PR-6 の `/runplan` の最初に、コードを書く前に、設計 3.10 の (b) を確かめて「外部の振る舞いの記録」に書く。#1477 の修正が `main` に入っていないか、人が `chief` を入れ直していなければ、始めずに止める。外れたら、止めて人に報告し、設計に戻る。
 -   [x] 設計 3.2 の 4 つの条件を見る関数を、今の 3 つの確かめの隣に足す。`staffCaller` には workspace の項目を足し、`guardedTypes` の作り手にこの関数を加える。今の 3 つの確かめと項目は、ステップ 5-10 で消すまで変えない。
 -   [x] `Env` にツール自身のプロセス ID を足す。
--   [x] 拒む種類（エージェントのいる pane、前面でないこと）と、その文を足す。
+-   [x] 拒む種類（エージェントのいる pane、前面でないこと、worktree を開いている workspace が 1 つでないこと）と、その文を足す。
 -   [x] 条件ごとに、その条件だけが成り立たない入力で拒むことを確かめる。宣言のないエージェントの子、同じグループの子、疑似端末を挟んだ子、ほかの workspace、読めない値を含める。
 -   [x] 送る直前の確かめが、1 回の読み取りの失敗でも通らないことを確かめる。
 -   **完了の条件:** 設計 3.10 の (b) が当たりだったことが記録にある。`staff_ancestry_test.go` の、今の 3 つの確かめに関わるテスト（`TestIdentifyStaffCaller`・`TestStaffNextRefusesOtherPane`・`TestCheckStaffReleaseCaller`・`TestAncestryUnreadable`・`TestHerdrReadRefusalMark`・`TestAncestryRefusalNames`）が見ている拒否の条件のそれぞれに、対応する新しいテストか、その条件がなくなる理由がある。対応を PR の説明に書く。

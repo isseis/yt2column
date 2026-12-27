@@ -306,8 +306,9 @@ type sendRecorder interface {
 // also cancels the context of the reads and waits when it stops a send; the
 // herdr call that types an input never sees that and runs to its own limit.
 type sendGate interface {
-	// beginSend runs right before the start record is written; false means
-	// that nothing may be recorded or sent.
+	// beginSend runs before the last check and the start record; false means
+	// that nothing may be recorded or sent. It may wait, so what was read
+	// before it is old.
 	beginSend(ctx context.Context) bool
 	// cut reports, after that, that no more input may be typed.
 	cut() bool
@@ -470,7 +471,8 @@ func (s sendContext) halted(ctx context.Context) bool {
 	return s.gate != nil && (s.gate.cut() || ctx.Err() != nil)
 }
 
-// mayBegin asks the gate whether the start record may be written.
+// mayBegin asks the gate whether the send may begin. The target is checked
+// after it, never only before.
 func (s sendContext) mayBegin(ctx context.Context) bool {
 	return s.gate == nil || s.gate.beginSend(ctx)
 }
@@ -850,6 +852,9 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 // send. It returns the agent as checked, or false with the result of a send
 // that typed and recorded nothing.
 func (s sendContext) start(ctx context.Context, res ActionResult, target Agent, first paneCheck, opts sendOptions) (Agent, ActionResult, bool) {
+	if !s.mayBegin(ctx) {
+		return Agent{}, notSent(res, NotSentHalted, haltedBeforeRecord), false
+	}
 	agent, failed := s.checkPane(ctx, target, first)
 	if s.halted(ctx) {
 		return Agent{}, notSent(res, NotSentHalted, haltedBeforeRecord), false
@@ -858,9 +863,6 @@ func (s sendContext) start(ctx context.Context, res ActionResult, target Agent, 
 		res = notSent(res, failed.reason, failed.detail)
 		res.Left, res.Status = failed.left, failed.agent.Status
 		return Agent{}, res, false
-	}
-	if !s.mayBegin(ctx) {
-		return Agent{}, notSent(res, NotSentHalted, haltedBeforeRecord), false
 	}
 	if s.beforeBegin != nil {
 		if reason, err := s.beforeBegin(); err != nil {

@@ -867,7 +867,7 @@ type staffRefusal struct {
 ```
 
 -   **`StaffStartFailure`（`internal/chief/staff.go:327`）:** そのまま使う。`StaffStartOutcome` はなくし、`staffRefusal` に置き換える。
--   **`ancestryError` と `AncestryRefusal`（`internal/chief/staff_ancestry.go`）:** 起動できる者の確かめのエラーとして残す。種類は、今の 3 つから、プロセスが替わったこと（`AncestryProcessChanged`）をなくし、エージェントのいる pane と、前面でないことを足す。JSON の値に直す `StaffRefusal` はなくす。
+-   **`ancestryError` と `AncestryRefusal`（`internal/chief/staff_ancestry.go`）:** 起動できる者の確かめのエラーとして残す。種類は、今の 3 つから、プロセスが替わったこと（`AncestryProcessChanged`）をなくし、エージェントのいる pane、前面でないこと、worktree を開いている workspace が 1 つでないことを足す。JSON の値に直す `StaffRefusal` はなくす。
 
 エラーの種類は `errors.Is` と `errors.AsType` で見分ける。人に見せる文は、エラーの文からではなく種類から `staff_text.go` で引く。
 

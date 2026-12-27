@@ -979,3 +979,27 @@ func TestRelayHalts(t *testing.T) {
 		})
 	}
 }
+
+// TestRelayChecksAfterGate checks that a question that was replaced while the
+// gate waited is not given the key.
+func TestRelayChecksAfterGate(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	sw.questionPane("claude", "claude-question-single.ansi")
+	sc := sw.sendContextOf(sw.finish())
+	now, q, err := sc.paneQuestion(context.Background(), sc.ws.Agents[0])
+	if err != nil || q == nil {
+		t.Fatalf("paneQuestion = %v, %v; want a question", q, err)
+	}
+	job := newStaffJob(longLimit)
+	job.settle = 0
+	sc.gate = waitingGate{job, func() { sw.ask(sw.firstPane(), "claude-permission-current.ansi") }}
+	rec := &recordingRecorder{}
+	got := sc.relayQuestion(context.Background(), relayTarget{agent: now, question: *q}, checkValue(now, *q), 1, rec, sc.writer)
+	if got.outcome != relayMismatch {
+		t.Errorf("result = %d, %+v; want a mismatch", got.outcome, got.failure)
+	}
+	if keys := sw.rec.keys(); len(keys) != 0 || len(rec.calls) != 0 {
+		t.Errorf("pressed %q and recorded %v, want nothing", keys, rec.calls)
+	}
+}
