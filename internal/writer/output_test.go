@@ -384,30 +384,31 @@ func TestCheckVideoTitle(t *testing.T) {
 	atLimit := strings.Repeat("あ", maxDisplayNameRunes)
 	nonBMPAtLimit := strings.Repeat("😀", maxDisplayNameRunes)
 	cases := []struct {
-		name    string
-		value   string
-		wantErr bool
+		name     string
+		value    string
+		wantErr  bool
+		wantRule string
 	}{
-		{"empty", "", false},
-		{"plain", "Some Video", false},
-		{"Japanese", "動画のタイトル", false},
-		{"ends with hash", "T#", false},
-		{"emoji with ZWJ", "👨\u200d👩\u200d👧", false},
-		{"ZWNJ and direction marks", "a\u200cb\u200ec\u200f", false},
-		{"at the limit", atLimit, false},
-		{"non-BMP at the limit", nonBMPAtLimit, false},
-		{"over the limit", atLimit + "あ", true},
-		{"non-BMP over the limit", nonBMPAtLimit + "😀", true},
-		{"whitespace only", " \u3000 ", true},
-		{"tab", mark + "\tx", true},
-		{"newline", mark + "\nx", true},
-		{"escape", mark + "\x1bx", true},
-		{"delete", mark + "\x7fx", true},
-		{"invalid UTF-8", mark + "\xff", true},
-		{"embedding start U+202A", mark + "\u202a", true},
-		{"override end U+202E", mark + "\u202e", true},
-		{"isolate start U+2066", mark + "\u2066", true},
-		{"isolate end U+2069", mark + "\u2069", true},
+		{"empty", "", false, ""},
+		{"plain", "Some Video", false, ""},
+		{"Japanese", "動画のタイトル", false, ""},
+		{"ends with hash", "T#", false, ""},
+		{"emoji with ZWJ", "👨\u200d👩\u200d👧", false, ""},
+		{"ZWNJ and direction marks", "a\u200cb\u200ec\u200f", false, ""},
+		{"at the limit", atLimit, false, ""},
+		{"non-BMP at the limit", nonBMPAtLimit, false, ""},
+		{"over the limit", atLimit + "あ", true, "exceeds the limit of 200 code points"},
+		{"non-BMP over the limit", nonBMPAtLimit + "😀", true, "exceeds the limit of 200 code points"},
+		{"whitespace only", " \u3000 ", true, "is empty or whitespace only"},
+		{"tab", mark + "\tx", true, "contains a control character"},
+		{"newline", mark + "\nx", true, "contains a control character"},
+		{"escape", mark + "\x1bx", true, "contains a control character"},
+		{"delete", mark + "\x7fx", true, "contains a control character"},
+		{"invalid UTF-8", mark + "\xff", true, "is not valid UTF-8"},
+		{"embedding start U+202A", mark + "\u202a", true, "contains a bidirectional control character"},
+		{"override end U+202E", mark + "\u202e", true, "contains a bidirectional control character"},
+		{"isolate start U+2066", mark + "\u2066", true, "contains a bidirectional control character"},
+		{"isolate end U+2069", mark + "\u2069", true, "contains a bidirectional control character"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -432,6 +433,9 @@ func TestCheckVideoTitle(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "channel name") {
 				t.Errorf("error %q names the channel name", err)
+			}
+			if !strings.Contains(err.Error(), tc.wantRule) {
+				t.Errorf("error %q does not name the broken rule %q", err, tc.wantRule)
 			}
 		})
 	}

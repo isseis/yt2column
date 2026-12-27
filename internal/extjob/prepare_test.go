@@ -332,8 +332,13 @@ func TestVideoTitleAgreesWithWriter(t *testing.T) {
 			if tc.Valid != (err == nil) {
 				t.Errorf("Prepare error = %v, want valid = %v", err, tc.Valid)
 			}
-			if err != nil && !errors.Is(err, ErrInvalidInput) {
-				t.Errorf("Prepare error = %v, want ErrInvalidInput", err)
+			if err != nil {
+				if !errors.Is(err, ErrInvalidInput) {
+					t.Errorf("Prepare error = %v, want ErrInvalidInput", err)
+				}
+				if tc.Value != "" && strings.Contains(err.Error(), tc.Value) {
+					t.Errorf("Prepare error %q contains the video title", err)
+				}
 			}
 			if utf8.ValidString(tc.Value) {
 				quoted, err := json.Marshal(tc.Value)
@@ -341,8 +346,12 @@ func TestVideoTitleAgreesWithWriter(t *testing.T) {
 					t.Fatalf("Marshal: %v", err)
 				}
 				got := NewModule(&fakeBackend{}).PrepareJSON(`{` + validMembers + `,"title":` + string(quoted) + `}`)
-				if accepted := strings.Contains(got, `"status":"ok"`); accepted != tc.Valid {
-					t.Errorf("PrepareJSON = %s, want valid = %v", got, tc.Valid)
+				if tc.Valid {
+					if !strings.Contains(got, `"status":"ok"`) {
+						t.Errorf("PrepareJSON = %s, want accepted", got)
+					}
+				} else {
+					requireRejected(t, got)
 				}
 			}
 
@@ -373,6 +382,9 @@ func TestVideoTitleAgreesWithWriter(t *testing.T) {
 			if !tc.Valid {
 				if !errors.Is(err, writer.ErrInvalidTranscript) || !errors.Is(err, writer.ErrInvalidVideoTitle) {
 					t.Errorf("Write() = %v, want ErrInvalidTranscript and ErrInvalidVideoTitle", err)
+				}
+				if tc.Value != "" && strings.Contains(err.Error(), tc.Value) {
+					t.Errorf("Write() error %q contains the video title", err)
 				}
 				if len(client.Calls) != 0 {
 					t.Errorf("LLM called %d times for a rejected video title, want 0", len(client.Calls))

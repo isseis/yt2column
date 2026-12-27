@@ -160,12 +160,12 @@ func checkModelString(name, value string) error {
 }
 
 // displayStringProblem applies the rules shared by the title, Model,
-// ModelVersion, and channel name, which are shown as-is on terminals and
-// destinations: it is valid UTF-8, has a non-whitespace character, and has no
-// control character (Unicode Cc, which includes tab, CR, LF, and ESC). It
-// returns the broken rule, or "" when the value is acceptable, and wraps no
-// sentinel: the caller chooses whether the rejection is a malformed LLM output
-// or an unpublishable article.
+// ModelVersion, channel name, and video title, which are shown as-is on
+// terminals and destinations: it is valid UTF-8, has a non-whitespace
+// character, and has no control character (Unicode Cc, which includes tab, CR,
+// LF, and ESC). It returns the broken rule, or "" when the value is
+// acceptable, and wraps no sentinel: the caller chooses whether the rejection
+// is a malformed LLM output or an unpublishable article.
 func displayStringProblem(name, value string) string {
 	if !utf8.ValidString(value) {
 		return name + " is not valid UTF-8"

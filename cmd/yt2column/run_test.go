@@ -1147,8 +1147,8 @@ func TestRunRejectsInvalidVideoTitle(t *testing.T) {
 		t.Errorf("Generate calls = %d, want 0", got)
 	}
 	stderr := e.stderr.String()
-	if !strings.Contains(stderr, "the write stage failed") || !strings.Contains(stderr, "invalid video title") {
-		t.Errorf("stderr does not name the failed stage and invalid video title:\n%s", stderr)
+	if !strings.Contains(stderr, "the write stage failed") || !strings.Contains(stderr, "invalid video title") || !strings.Contains(stderr, "bidirectional control character") {
+		t.Errorf("stderr does not name the failed stage and broken video title rule:\n%s", stderr)
 	}
 	if strings.Contains(stderr, mark) {
 		t.Errorf("stderr contains the video title:\n%s", stderr)

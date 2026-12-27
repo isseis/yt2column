@@ -10,9 +10,10 @@ import (
 // CheckPublishable reports whether a publisher may output a. It wraps
 // ErrInvalidArticle, names the broken rule only, and never puts a field value
 // in the error, so a rejected article cannot leak its content into a log.
-// ModelVersion may be empty and Shorten and Review may be nil; the other fields
-// may not be empty. A non-nil step result is checked like Model and
-// ModelVersion, and Review also with ReviewResult.Check.
+// VideoTitle and ChannelName may be empty, ModelVersion may be empty, and
+// Shorten and Review may be nil; the other fields may not be empty. A non-nil
+// step result is checked like Model and ModelVersion, and Review also with
+// ReviewResult.Check.
 func (a Article) CheckPublishable() error {
 	if reason := displayStringProblem("title", a.Title); reason != "" {
 		return invalidArticle(reason)
