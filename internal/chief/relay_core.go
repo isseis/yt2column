@@ -215,7 +215,9 @@ func relayOption(a Agent, q Question, number int) (option Option, found bool, fa
 // before the key; what is sent is the key of the number, never a text; once
 // the key may have been pressed, a failure is relayUnknown and nothing is
 // retried; relayLeft says that the agent left the question, never that the
-// question took this answer.
+// question took this answer. A relay the gate stops has the reason
+// NotSentHalted: before rec's start relayRefused, and after it relayUnknown,
+// with nothing more told to rec.
 func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, check CheckValue, option int, rec sendRecorder, w relayKeyWriter) relayResult {
 	a, q := target.agent, target.question
 	// The judgment below is of target's question, so it must be the one the
@@ -237,13 +239,29 @@ func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, chec
 	// in the order the match read them, so a question answered, asked again,
 	// or redrawn since it was matched is not given the key, even when Herdr's
 	// agent reading did not change.
-	if now, nq, err := s.paneQuestion(ctx, a); err != nil || nq == nil || now != a || checkValue(now, *nq) != check {
+	now, nq, err := s.paneQuestion(ctx, a)
+	if s.halted(ctx) {
+		return notRelayed(relayRefused, a, NotSentHalted, haltedBeforeRecord)
+	}
+	if err != nil || nq == nil || now != a || checkValue(now, *nq) != check {
 		return notRelayed(relayMismatch, a, NotSentCheckMismatch, "the pane changed after its question was matched")
+	}
+	if !s.mayBegin(ctx) {
+		return notRelayed(relayRefused, a, NotSentHalted, haltedBeforeRecord)
 	}
 	if err := rec.begin(ctx); err != nil {
 		return notRelayed(relayRefused, a, NotSentUnreadable, err.Error())
 	}
-	if err := w.SendKeys(ctx, a, key); err != nil {
+	return s.pressKey(ctx, a, key, rec, w)
+}
+
+// pressKey presses key in a's pane, once rec's start is written, and waits
+// until the agent leaves its question.
+func (s sendContext) pressKey(ctx context.Context, a Agent, key paneinput.RelayKey, rec sendRecorder, w relayKeyWriter) relayResult {
+	if s.halted(ctx) {
+		return s.relayFailed(ctx, rec, haltedFailure(a))
+	}
+	if err := w.SendKeys(s.inputContext(ctx), a, key); err != nil {
 		if errors.Is(err, errWriteRefused) {
 			// The writer refused before running herdr: nothing reached the
 			// pane.
@@ -262,14 +280,21 @@ func (s sendContext) relayQuestion(ctx context.Context, target relayTarget, chec
 	}); failed != nil {
 		return s.relayFailed(ctx, rec, failed)
 	}
+	if s.halted(ctx) {
+		return s.relayFailed(ctx, rec, haltedFailure(a))
+	}
 	if err := rec.end(ctx, StepKey); err != nil {
 		return relayResult{outcome: relayLeft, failure: &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: a}}
 	}
 	return relayResult{outcome: relayLeft}
 }
 
-// relayFailed records a failure after the key may have been pressed.
+// relayFailed records a failure after the key may have been pressed; one of a
+// halted relay is the stop, and rec is told nothing.
 func (s sendContext) relayFailed(ctx context.Context, rec sendRecorder, f *checkFailure) relayResult {
+	if s.halted(ctx) {
+		return relayResult{outcome: relayUnknown, failure: haltedFailure(f.agent)}
+	}
 	if err := rec.fail(ctx, StepKey, StepKey, f); err != nil {
 		f.detail += "; " + err.Error()
 	}

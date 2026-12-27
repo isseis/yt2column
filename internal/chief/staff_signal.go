@@ -81,6 +81,9 @@ type staffJob struct {
 	fallback staffEnding
 }
 
+// The send and the relay ask the job before each input.
+var _ sendGate = (*staffJob)(nil)
+
 func newStaffJob(cleanupLimit time.Duration) *staffJob {
 	j := &staffJob{cleanupLimit: cleanupLimit, settle: staffStopSettle, changed: make(chan struct{}, 1)}
 	j.reads, j.cancel = context.WithCancel(context.Background())

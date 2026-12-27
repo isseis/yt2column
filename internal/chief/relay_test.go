@@ -905,3 +905,77 @@ func TestRelayReadsOnlyPanesAtTheWorktreeRoot(t *testing.T) {
 		t.Errorf("a guarded pane was read: %d calls after %d", got, reads)
 	}
 }
+
+// beginHook runs a function once the start of a relay is recorded.
+type beginHook struct {
+	*recordingRecorder
+	after func()
+}
+
+func (r beginHook) begin(ctx context.Context) error {
+	defer r.after()
+	return r.recordingRecorder.begin(ctx)
+}
+
+// TestRelayHalts holds a relay at each moment it may be stopped. Before the
+// start is recorded nothing is sent; after it the result says that the key may
+// have arrived, and the recorder is told of no failure and no end.
+func TestRelayHalts(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		event         gateEvent
+		typed         int
+		cutsRead      bool
+		refuse, begun bool // held by the gate, or once the start is recorded
+		outcome       relayOutcome
+		keys          int
+		calls         []string
+	}{
+		"not held":                     {outcome: relayLeft, keys: 1, calls: []string{"begin", "end"}},
+		"in the read before the key":   {event: gateRead, cutsRead: true, outcome: relayRefused},
+		"right before the record":      {refuse: true, outcome: relayRefused},
+		"between the record and key":   {begun: true, outcome: relayUnknown, calls: []string{"begin"}},
+		"during the key":               {event: gateInput, outcome: relayUnknown, keys: 1, calls: []string{"begin"}},
+		"while the key is confirmed":   {event: gateSleep, typed: 1, outcome: relayUnknown, keys: 1, calls: []string{"begin"}},
+		"in the read that confirms it": {event: gateRead, typed: 1, outcome: relayUnknown, keys: 1, calls: []string{"begin"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sw := newSendWorld(t)
+			sw.questionPane("claude", "claude-question-single.ansi")
+			deps := sw.finish()
+			g := newGateTest(t, sw, c.event, c.typed, 1)
+			g.cutsRead = c.cutsRead
+			sc := sw.sendContextOf(deps)
+			now, q, err := sc.paneQuestion(context.Background(), sc.ws.Agents[0])
+			if err != nil || q == nil {
+				t.Fatalf("paneQuestion = %v, %v; want a question", q, err)
+			}
+			typed := func() int { return len(sw.rec.keys()) }
+			g.watch(&sc.deps, typed)
+			sc.gate = g.job
+			if c.refuse {
+				sc.gate = refusingGate{g.job}
+			}
+			calls := &recordingRecorder{}
+			rec := beginHook{recordingRecorder: calls, after: func() {
+				if c.begun {
+					g.job.hold()
+				}
+			}}
+			writer := keyWriterFunc(func(ctx context.Context, target Agent, key paneinput.RelayKey) error {
+				return g.input(ctx, typed(), func() error { return sc.writer.SendKeys(ctx, target, key) })
+			})
+			got := sc.relayQuestion(g.round, relayTarget{agent: now, question: *q}, checkValue(now, *q), 1, rec, writer)
+			if got.outcome != c.outcome || c.outcome != relayLeft && (got.failure == nil || got.failure.reason != NotSentHalted) {
+				t.Errorf("result = %d, %+v; want %d, halted unless it left", got.outcome, got.failure, c.outcome)
+			}
+			if keys := sw.rec.keys(); len(keys) != c.keys {
+				t.Errorf("keys = %v, want %d", keys, c.keys)
+			}
+			if !slices.Equal(calls.calls, c.calls) {
+				t.Errorf("recorder calls = %v, want %v", calls.calls, c.calls)
+			}
+		})
+	}
+}

@@ -159,6 +159,10 @@ const (
 	// NotSentEffortMismatch is an OpenCode pane of another reasoning effort, or
 	// a Claude Code pane that switched to another effort.
 	NotSentEffortMismatch
+	// NotSentHalted is a send the caller's sendGate stopped, whose checks and
+	// records did not fail. With nothing sent, the caller starts again from its
+	// checks; after an input may have been typed, it sends nothing more.
+	NotSentHalted
 )
 
 // String names the reason for the output.
@@ -188,6 +192,7 @@ func (r NotSentReason) String() string {
 		NotSentStaffActive:     nameStaffActive,
 		NotSentStaffUnreadable: nameStaffUnreadable,
 		NotSentEffortMismatch:  "effort_mismatch",
+		NotSentHalted:          "halted",
 	}
 	if name, ok := names[r]; ok {
 		return name
@@ -294,6 +299,18 @@ type sendRecorder interface {
 	// end runs when the command was typed and confirmed to start. staff's
 	// recorder writes no assignment end here: stage 12 writes it.
 	end(ctx context.Context, last SentStep) error
+}
+
+// sendGate lets a caller stop a send or a relay between its inputs. *staffJob
+// implements it; chief passes none, and its sends run to their end. The caller
+// also cancels the context of the reads and waits when it stops a send; the
+// herdr call that types an input never sees that and runs to its own limit.
+type sendGate interface {
+	// beginSend runs right before the start record is written; false means
+	// that nothing may be recorded or sent.
+	beginSend(ctx context.Context) bool
+	// cut reports, after that, that no more input may be typed.
+	cut() bool
 }
 
 // promptWriter types a prompt into a task pane. PaneWriter, chiefPromptWriter,
@@ -442,6 +459,42 @@ type sendContext struct {
 	// and is reported with the reason returned. The automatic send checks
 	// chief's owner and writes its own record there.
 	beforeBegin func() (NotSentReason, error)
+	// gate, when set, is asked before the start record and before each input
+	// whether to stop.
+	gate sendGate
+}
+
+// halted reports whether the gate stopped the send. A read or wait that fails
+// then failed only because its context ended.
+func (s sendContext) halted(ctx context.Context) bool {
+	return s.gate != nil && (s.gate.cut() || ctx.Err() != nil)
+}
+
+// mayBegin asks the gate whether the start record may be written.
+func (s sendContext) mayBegin(ctx context.Context) bool {
+	return s.gate == nil || s.gate.beginSend(ctx)
+}
+
+// inputContext returns the context of the herdr call that types an input: with
+// a gate, one that ending ctx does not end, so a stop never leaves an input
+// half typed.
+func (s sendContext) inputContext(ctx context.Context) context.Context {
+	if s.gate == nil {
+		return ctx
+	}
+	return context.WithoutCancel(ctx)
+}
+
+// The details of a halted send.
+const (
+	haltedBeforeRecord = "stopped before the send was recorded"
+	haltedDuringSend   = "stopped before the send was confirmed"
+)
+
+// haltedFailure is the failure of a send stopped after its start record, with
+// agent as it was last read.
+func haltedFailure(agent Agent) *checkFailure {
+	return &checkFailure{reason: NotSentHalted, detail: haltedDuringSend, agent: agent}
 }
 
 // paneCheck is what the check before an input asks for besides a pane that
@@ -719,25 +772,19 @@ func validateSendOptions(steps []step, opts sendOptions) (string, bool) {
 
 // run types steps into target after checking it before each, waiting for
 // each to finish. Every record write goes through opts.recorder and every
-// pane input through opts.writer.
+// pane input through opts.writer. A send the gate stops ends with
+// NotSentHalted: before the start record as not sent, with nothing recorded,
+// and after it as sent then failed, with nothing more typed and the start left
+// without an end.
 func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, steps []step, first paneCheck, route paneinput.Route, opts sendOptions) ActionResult {
 	if detail, ok := validateSendOptions(steps, opts); !ok {
 		return notSent(res, NotSentUnreadable, detail)
 	}
-	agent, failed := s.checkPane(ctx, target, first)
-	if failed != nil {
-		res = notSent(res, failed.reason, failed.detail)
-		res.Left, res.Status = failed.left, failed.agent.Status
+	agent, res, ok := s.start(ctx, res, target, first, opts)
+	if !ok {
 		return res
 	}
-	if s.beforeBegin != nil {
-		if reason, err := s.beforeBegin(); err != nil {
-			return notSent(res, reason, err.Error())
-		}
-	}
-	if err := opts.recorder.begin(ctx); err != nil {
-		return notSent(res, NotSentUnreadable, err.Error())
-	}
+	var failed *checkFailure
 	last := StepUnknown
 	for i, st := range steps {
 		if last != StepUnknown {
@@ -764,6 +811,9 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 			}
 			effortFrom = pos
 		}
+		if s.halted(ctx) {
+			return s.fail(ctx, opts.recorder, res, last, last, haltedFailure(agent))
+		}
 		if failedRes, ok := s.prompt(ctx, opts, res, agent, st, last); !ok {
 			return failedRes
 		}
@@ -785,6 +835,9 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 		}
 		last = st.kind
 	}
+	if s.halted(ctx) {
+		return s.fail(ctx, opts.recorder, res, last, last, haltedFailure(agent))
+	}
 	res.Outcome = OutcomeSent
 	if err := opts.recorder.end(ctx, last); err != nil {
 		res.Detail = err.Error()
@@ -792,12 +845,39 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 	return res
 }
 
+// start checks target before the first input and records the start of the
+// send. It returns the agent as checked, or false with the result of a send
+// that typed and recorded nothing.
+func (s sendContext) start(ctx context.Context, res ActionResult, target Agent, first paneCheck, opts sendOptions) (Agent, ActionResult, bool) {
+	agent, failed := s.checkPane(ctx, target, first)
+	if s.halted(ctx) {
+		return Agent{}, notSent(res, NotSentHalted, haltedBeforeRecord), false
+	}
+	if failed != nil {
+		res = notSent(res, failed.reason, failed.detail)
+		res.Left, res.Status = failed.left, failed.agent.Status
+		return Agent{}, res, false
+	}
+	if !s.mayBegin(ctx) {
+		return Agent{}, notSent(res, NotSentHalted, haltedBeforeRecord), false
+	}
+	if s.beforeBegin != nil {
+		if reason, err := s.beforeBegin(); err != nil {
+			return Agent{}, notSent(res, reason, err.Error()), false
+		}
+	}
+	if err := opts.recorder.begin(ctx); err != nil {
+		return Agent{}, notSent(res, NotSentUnreadable, err.Error()), false
+	}
+	return agent, res, true
+}
+
 // prompt types st into agent, the step after last, and returns false with
 // the result when it failed. A refusal of the writer before the first input
 // reached nothing and ends the send as not sent; any other failure counts
 // as typed.
 func (s sendContext) prompt(ctx context.Context, opts sendOptions, res ActionResult, agent Agent, st step, last SentStep) (ActionResult, bool) {
-	if err := opts.writer.Prompt(ctx, agent, st.prompt); err != nil {
+	if err := opts.writer.Prompt(s.inputContext(ctx), agent, st.prompt); err != nil {
 		if errors.Is(err, errWriteRefused) {
 			if last == StepUnknown {
 				// The writer refused before running herdr: nothing reached
@@ -823,8 +903,12 @@ func (s sendContext) prompt(ctx context.Context, opts sendOptions, res ActionRes
 // fail records a failure after an input through rec and fills res. attempted
 // is the input the failure was about, which the result and the end record
 // name; last is the last input confirmed before it, which the stop record
-// names.
+// names. A failure of a halted send is the stop, not a failure of its own: rec
+// is told nothing.
 func (s sendContext) fail(ctx context.Context, rec sendRecorder, res ActionResult, attempted, last SentStep, f *checkFailure) ActionResult {
+	if s.halted(ctx) {
+		return sentThenFailed(res, attempted, haltedFailure(f.agent))
+	}
 	res = sentThenFailed(res, attempted, f)
 	if err := rec.fail(ctx, attempted, last, f); err != nil {
 		res.Detail += "; " + err.Error()
