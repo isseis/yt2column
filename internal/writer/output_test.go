@@ -391,9 +391,10 @@ func TestCheckChannelName(t *testing.T) {
 					if errors.Is(err, checker.otherSentinel) {
 						t.Errorf("%s(%q) = %v, also matches %v", checker.name, tc.value, err, checker.otherSentinel)
 					}
-					// The rejection contract names the checked value and the
-					// broken rule and omits the value, so the wording is
-					// observable behavior; errors.Is above checks the type.
+					// The rejection contract names the checked field and the
+					// broken rule and omits the value itself, so the error text
+					// is observable rejection behavior; errors.Is above checks
+					// the type.
 					if strings.Contains(err.Error(), mark) {
 						t.Errorf("error %q contains the %s", err, checker.name)
 					}

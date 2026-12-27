@@ -208,9 +208,9 @@ func TestArticleCheckPublishableOmitsValues(t *testing.T) {
 			if !errors.Is(err, ErrInvalidArticle) {
 				t.Fatalf("CheckPublishable() = %v, want ErrInvalidArticle", err)
 			}
-			// The rejection contract names the checked value and broken rule
-			// and omits the value, so the wording is observable behavior;
-			// errors.Is above checks the type.
+			// The rejection contract names the checked field and the broken
+			// rule and omits the value itself, so the error text is observable
+			// rejection behavior; errors.Is above checks the type.
 			if strings.Contains(err.Error(), mark) {
 				t.Errorf("error %q contains the field value", err)
 			}

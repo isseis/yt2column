@@ -319,9 +319,10 @@ func TestChannelNameAgreesWithWriter(t *testing.T) {
 						if !errors.Is(err, ErrInvalidInput) {
 							t.Errorf("Prepare error = %v, want ErrInvalidInput", err)
 						}
-						// The rejection contract names the checked value and
-						// omits the value itself; the sentinel is checked
-						// separately with errors.Is.
+						// The rejection contract names the checked field and
+						// the broken rule and omits the value itself, so the
+						// error text is observable rejection behavior; the
+						// sentinel is checked separately with errors.Is.
 						if tc.Value != "" && strings.Contains(err.Error(), tc.Value) {
 							t.Errorf("Prepare error %q contains the %s", err, target.name)
 						}
