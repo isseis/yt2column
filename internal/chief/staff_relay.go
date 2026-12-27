@@ -132,12 +132,13 @@ type askedQuestion struct {
 }
 
 // run relays until no worker is stopped on a question. Contract: a wait record
-// is written before the first question shown, and before the next one when an
-// answer left no other question waiting, and its failure shows nothing; an answer is used at most once, and only for the question
-// with its number; an answer that may have arrived, or a caller or a run that
-// cannot be confirmed right before the key, ends the relay with no further
-// input; a read that a suspension ended is no failure of Herdr, and what was
-// shown before it is shown under a new number.
+// is written before the first question shown, and before the first one after a
+// sent answer unless a reading right after that answer found another worker
+// stopped on a question, and its failure shows nothing; an answer is used at
+// most once, and only for the question with its number; an answer that may have
+// arrived, or a caller or a run that cannot be confirmed right before the key,
+// ends the relay with no further input; a read that a suspension ended is no
+// failure of Herdr, and what was shown before it is shown under a new number.
 func (r *staffRelay) run() staffRelayEnd {
 	defer r.view.withdraw()
 	var (
@@ -194,7 +195,7 @@ func (r *staffRelay) run() staffRelayEnd {
 		if sent {
 			// The worker has to start moving before its state says anything.
 			r.view.withdraw()
-			recorded, shown = shown.remaining > 0, nil
+			recorded, shown = r.othersBlocked(round, shown.target.agent.Pane), nil
 			select {
 			case <-round.Done():
 			case <-r.after(staffPollInterval):
@@ -203,19 +204,37 @@ func (r *staffRelay) run() staffRelayEnd {
 	}
 }
 
+// blockedWorkers returns the agents of the workers stopped on a question, in
+// the order Herdr lists them.
+func (r *staffRelay) blockedWorkers(ctx context.Context) ([]Agent, error) {
+	agents, err := NewHerdr(r.deps.Cmds).Agents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(agents, func(a Agent) bool {
+		return a.Workspace != r.caller.workspace || a.Pane == r.caller.process.pane || a.Status != AgentBlocked
+	}), nil
+}
+
+// othersBlocked reports whether a worker other than the one in answered, which
+// Herdr may still report as stopped right after the key, is stopped on a
+// question. It is false when Herdr cannot be read, so that a wait is recorded
+// again rather than missed.
+func (r *staffRelay) othersBlocked(ctx context.Context, answered PaneID) bool {
+	agents, err := r.blockedWorkers(ctx)
+	return err == nil && slices.ContainsFunc(agents, func(a Agent) bool { return a.Pane != answered })
+}
+
 // read returns the question to show, nil when no worker is stopped on one: the
 // one shown while its worker is still stopped, and otherwise the first in the
 // panes' order. The screen of a pane outside the worktree's root, or of an
 // agent of another kind, is not read.
 func (r *staffRelay) read(ctx context.Context, shown *askedQuestion) (*staffReading, error) {
 	h := NewHerdr(r.deps.Cmds)
-	agents, err := h.Agents(ctx)
+	agents, err := r.blockedWorkers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	agents = slices.DeleteFunc(agents, func(a Agent) bool {
-		return a.Workspace != r.caller.workspace || a.Pane == r.caller.process.pane || a.Status != AgentBlocked
-	})
 	first := func(a Agent) int {
 		if shown != nil && a.Pane == shown.target.agent.Pane {
 			return 0

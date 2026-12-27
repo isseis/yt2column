@@ -656,6 +656,73 @@ func TestStaffRelayRecordsEachWait(t *testing.T) {
 	}
 }
 
+// TestStaffRelayRecordsWaitByStateAfterAnswer checks that whether the next
+// question is a wait of its own is decided by Herdr's list read after the
+// answer: not by the workers waiting when the question was shown, nor by the
+// answered one still listed as stopped, and that a failed read records again.
+func TestStaffRelayRecordsWaitByStateAfterAnswer(t *testing.T) {
+	t.Parallel()
+	const single, next = "claude-question-single.ansi", "claude-question-no-description.ansi"
+	for name, c := range map[string]struct {
+		// others is whether w1:p2 is on a question too; otherLeaves is whether it
+		// leaves before the answer to w1:p1 is sent.
+		others, otherLeaves bool
+		// list replaces the first agent list read after the first key; nil keeps
+		// the real one.
+		list func(w *relayWorld) reply
+		pane string // the pane of the second question
+	}{
+		"the other left before the answer": {others: true, otherLeaves: true, pane: "w1:p1"},
+		"the answered one is still listed": {pane: "w1:p1", list: func(w *relayWorld) reply {
+			p := w.firstPane().fakeAgent
+			p.Status = "blocked"
+			return reply{out: agentListOutput([]fakeAgent{p})}
+		}},
+		"the list cannot be read": {others: true, pane: "w1:p2", list: func(*relayWorld) reply { return reply{err: errInjected} }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newRelayWorld(t, "claude", single)
+			if c.others {
+				w.question("w1:p2", single)
+			}
+			w.onAsk = func(q staffQuestion) {
+				if q.id == 1 && c.otherLeaves {
+					w.leaves("w1:p2")
+				}
+				w.answersCh <- staffAnswer{question: q.id, option: 1}
+			}
+			w.onPoll = func(n int) {
+				if n == 2 && c.pane == "w1:p1" {
+					w.question("w1:p1", next)
+				}
+			}
+			replaced := c.list == nil
+			w.rec.replyFunc("herdr agent list", func() reply {
+				w.mu.Lock()
+				defer w.mu.Unlock()
+				if !replaced && slices.Contains(w.events, "key w1:p1 1") {
+					replaced = true
+					return c.list(w)
+				}
+				var agents []fakeAgent
+				for _, p := range w.panes {
+					agents = append(agents, p.fakeAgent)
+				}
+				return reply{out: agentListOutput(agents)}
+			})
+			w.run(staffRelayNoQuestion)
+			want := []string{"wait", "ask 1 w1:p1", "key w1:p1 1", "withdraw", "wait", "ask 2 " + c.pane, "key " + c.pane + " 1", "withdraw", "withdraw"}
+			if !slices.Equal(w.events, want) {
+				t.Errorf("events = %q, want %q", w.events, want)
+			}
+			if got := w.shown(0).remaining > 0; got != c.others {
+				t.Errorf("another question waited when the first was shown: %v, want %v", got, c.others)
+			}
+		})
+	}
+}
+
 // TestStaffRelayHerdrFailures checks that the relay ends when Herdr fails
 // staffHerdrReadAttempts times in a row, that fewer failures leave the question
 // as shown, and that the reads a suspension ended are not counted.
