@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"path/filepath"
 	"slices"
 	"syscall"
 	"testing"
@@ -239,7 +240,7 @@ func requireRefusal(t *testing.T, err error, want AncestryRefusal) {
 // carries, the zero value included.
 func TestAncestryRefusalNames(t *testing.T) {
 	t.Parallel()
-	for r, want := range map[AncestryRefusal]string{AncestryUnverifiable: "unverifiable", AncestryNotAncestor: "not_ancestor", AncestryProcessChanged: "process_changed", AncestryRefusal(99): "unverifiable"} {
+	for r, want := range map[AncestryRefusal]string{AncestryUnverifiable: "unverifiable", AncestryNotAncestor: "not_ancestor", AncestryProcessChanged: "process_changed", AncestryAgentPane: "agent_pane", AncestryNotForeground: "not_foreground", AncestryWorkspaceCount: "workspace_count", AncestryRefusal(99): "unverifiable"} {
 		if got := r.String(); got != want {
 			t.Errorf("%d.String() = %q, want %q", int(r), got, want)
 		}
@@ -599,5 +600,181 @@ func TestHerdrReadRefusalMark(t *testing.T) {
 				t.Errorf("herdrReadRefusal = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// callerWorld is a fake Herdr and ps for checkStaffCaller. The human started
+// the tool 950 in the shell 800 of pane w1:p1, which works at the root of tree
+// beside the worker w1:p2 (shell 810, Claude Code 910); w2:p1 works elsewhere.
+type callerWorld struct {
+	*ancestryWorld
+	tree  Worktree
+	panes []fakePane
+}
+
+const callerPS = "    1     0\n  700     1\n  800   700\n  950   800\n  810   700\n  910   810\n  820   700\n"
+
+func newCallerWorld(t *testing.T) *callerWorld {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The variable names the worker's pane and a fake ps comes first on PATH:
+	// neither may change the answer.
+	w := &callerWorld{
+		ancestryWorld: newAncestryWorld(t, []string{"HERDR_PANE_ID=w1:p2", "PATH=/tmp/fake-bin:/usr/bin"}, callerPS),
+		tree:          Worktree{path: dir},
+		panes: []fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: dir},
+			{Pane: "w1:p2", Tab: "w1:t1", Workspace: "w1", Dir: dir, Agent: "claude"},
+			{Pane: "w2:p1", Tab: "w2:t1", Workspace: "w2", Dir: t.TempDir()},
+		},
+	}
+	w.a.ppid, w.a.self = 800, 950
+	w.processes("w1:p1", 800, 950)
+	w.processes("w1:p2", 810, 910)
+	w.processes("w2:p1", 820, 820)
+	w.rec.replyFunc("herdr pane list", func() reply { return reply{out: paneListOutput(w.panes)} })
+	return w
+}
+
+// processes sets the shell and the foreground process group of pane.
+func (w *callerWorld) processes(pane string, shell, group int) {
+	w.rec.reply("herdr pane process-info --pane "+pane, processInfoOutput(pane, shell, group, group))
+}
+
+func (w *callerWorld) ps(out string) {
+	w.rec.reply("/bin/ps -A -o pid=,ppid=", []byte(out))
+}
+
+// wantStaffCaller is the caller of an unchanged callerWorld.
+var wantStaffCaller = staffCaller{process: staffProcess{pane: PaneID{id: "w1:p1"}, pgid: 950}, workspace: "w1"}
+
+// TestCheckStaffCaller checks that the tool started by the human in a shell
+// pane passes, and that an input which breaks one condition alone, but for the
+// worker's child, is refused for that condition.
+func TestCheckStaffCaller(t *testing.T) {
+	t.Parallel()
+	t.Run("started in the shell", func(t *testing.T) {
+		t.Parallel()
+		w := newCallerWorld(t)
+		got, err := checkStaffCaller(context.Background(), w.a, w.tree)
+		if err != nil || got != wantStaffCaller {
+			t.Fatalf("caller = %+v, %v; want %+v", got, err, wantStaffCaller)
+		}
+		for _, c := range w.rec.recorded() {
+			if c.name != herdrProgram && c.name != "/bin/ps" {
+				t.Errorf("ran %q, want only herdr and the absolute /bin/ps", c.name)
+			}
+		}
+	})
+	t.Run("a pane elsewhere in a deleted directory", func(t *testing.T) {
+		t.Parallel()
+		w := newCallerWorld(t)
+		w.panes[2].Dir = w.tree.String() + "/deleted"
+		if _, err := checkStaffCaller(context.Background(), w.a, w.tree); err != nil {
+			t.Error(err)
+		}
+	})
+	psRead := "/bin/ps -A -o pid=,ppid="
+	for name, c := range map[string]struct {
+		change func(t *testing.T, w *callerWorld)
+		want   AncestryRefusal
+	}{
+		"no pane at the root": {func(t *testing.T, w *callerWorld) {
+			w.panes[0].Dir, w.panes[1].Dir = t.TempDir(), t.TempDir()
+		}, AncestryWorkspaceCount},
+		"two workspaces at the root": {func(_ *testing.T, w *callerWorld) {
+			w.panes[2].Dir = w.tree.String()
+		}, AncestryWorkspaceCount},
+		"a shell of another workspace": {func(_ *testing.T, w *callerWorld) {
+			w.a.ppid = 820
+			w.processes("w1:p1", 800, 800)
+			w.processes("w2:p1", 820, 950)
+		}, AncestryNotAncestor},
+		"the shells of two panes": {func(_ *testing.T, w *callerWorld) {
+			w.panes = append(w.panes, fakePane{Pane: "w1:p3", Tab: "w1:t1", Workspace: "w1", Dir: w.tree.String()})
+			w.processes("w1:p3", 700, 950)
+		}, AncestryUnverifiable},
+		"an agent reported in the pane": {func(_ *testing.T, w *callerWorld) {
+			w.panes[0].Agent = "claude"
+		}, AncestryAgentPane},
+		// Two conditions fail here, as they do for a real worker's child: the
+		// agent reported in the pane is told first.
+		"a worker's child": {func(_ *testing.T, w *callerWorld) {
+			w.a.ppid = 910
+		}, AncestryAgentPane},
+		"the child of an agent not reported": {func(_ *testing.T, w *callerWorld) {
+			w.ps(callerPS + "  900   800\n")
+			w.a.ppid = 900
+			w.processes("w1:p1", 800, 900)
+		}, AncestryNotForeground},
+		"the child of an agent through another terminal": {func(_ *testing.T, w *callerWorld) {
+			w.ps(callerPS + "  900   800\n  940   900\n")
+			w.a.ppid = 940
+			w.processes("w1:p1", 800, 900)
+		}, AncestryNotForeground},
+		"in the background of the shell": {func(_ *testing.T, w *callerWorld) {
+			w.processes("w1:p1", 800, 800)
+		}, AncestryNotForeground},
+		"own process not known": {func(_ *testing.T, w *callerWorld) { w.a.self = 0 }, AncestryUnverifiable},
+		"a malformed ps line":   {func(_ *testing.T, w *callerWorld) { w.ps(callerPS + "garbage\n") }, AncestryUnverifiable},
+		"a loop in the chain":   {func(_ *testing.T, w *callerWorld) { w.ps("  800   801\n  801   800\n") }, AncestryUnverifiable},
+		"parent not listed":     {func(_ *testing.T, w *callerWorld) { w.ps("    1     0\n") }, AncestryUnverifiable},
+		"ps fails":              {func(_ *testing.T, w *callerWorld) { w.rec.fail(psRead, errInjected) }, AncestryUnverifiable},
+		"no reader":             {func(_ *testing.T, w *callerWorld) { w.a.parents = nil }, AncestryUnverifiable},
+		"herdr cannot list the panes": {func(_ *testing.T, w *callerWorld) {
+			w.rec.replyFunc("herdr pane list", func() reply { return reply{err: errInjected} })
+		}, AncestryUnverifiable},
+		"herdr cannot report the pane": {func(_ *testing.T, w *callerWorld) {
+			w.rec.fail("herdr pane process-info --pane w1:p1", errInjected)
+		}, AncestryUnverifiable},
+		// Whether its shell is an ancestor too stays unknown.
+		"herdr cannot report another pane": {func(_ *testing.T, w *callerWorld) {
+			w.rec.fail("herdr pane process-info --pane w1:p2", errInjected)
+		}, AncestryUnverifiable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newCallerWorld(t)
+			c.change(t, w)
+			_, err := checkStaffCaller(context.Background(), w.a, w.tree)
+			requireRefusal(t, err, c.want)
+		})
+	}
+}
+
+// TestRecheckStaffCaller checks the check right before a send: it passes in
+// the pane of the start, refuses in another one, and refuses after a single
+// failed read even when the next read would succeed.
+func TestRecheckStaffCaller(t *testing.T) {
+	t.Parallel()
+	recheck := func(w *callerWorld) error {
+		return recheckStaffCaller(context.Background(), w.a, w.tree, wantStaffCaller)
+	}
+	if err := recheck(newCallerWorld(t)); err != nil {
+		t.Errorf("in the pane of the start: %v", err)
+	}
+	w := newCallerWorld(t)
+	w.panes[0].Pane = "w1:p4"
+	w.processes("w1:p4", 800, 950)
+	requireRefusal(t, recheck(w), AncestryNotAncestor)
+
+	for _, line := range []string{"herdr pane list", "herdr pane process-info --pane w1:p1", "/bin/ps -A -o pid=,ppid="} {
+		w := newCallerWorld(t)
+		out := map[string][]byte{
+			"herdr pane list":                      paneListOutput(w.panes),
+			"herdr pane process-info --pane w1:p1": processInfoOutput("w1:p1", 800, 950, 950),
+			"/bin/ps -A -o pid=,ppid=":             []byte(callerPS),
+		}[line]
+		reads := 0
+		w.rec.replyFunc(line, func() reply {
+			if reads++; reads == 1 {
+				return reply{err: errInjected}
+			}
+			return reply{out: out}
+		})
+		t.Run(line, func(t *testing.T) { requireRefusal(t, recheck(w), AncestryUnverifiable) })
 	}
 }

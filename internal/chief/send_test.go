@@ -2474,3 +2474,188 @@ func TestSendOpenCodeEffortMatch(t *testing.T) {
 		}
 	})
 }
+
+// gateTest runs one send or relay in a round of a real staffJob, and holds the
+// job at one moment: when the nth event of a kind comes after typed inputs.
+type gateTest struct {
+	*sendWorld
+	job   *staffJob
+	round context.Context
+	event gateEvent
+	typed int
+	nth   int
+	seen  int
+	// cutsRead makes the read the hold comes in fail, as a canceled herdr call
+	// does; otherwise it ends just in time.
+	cutsRead bool
+}
+
+type gateEvent int
+
+const (
+	gateNever gateEvent = iota
+	gateRead            // a screen is read
+	gateSleep           // a wait begins
+	gateInput           // herdr types an input
+)
+
+func newGateTest(t *testing.T, sw *sendWorld, event gateEvent, typed, nth int) *gateTest {
+	t.Helper()
+	g := &gateTest{sendWorld: sw, job: newStaffJob(longLimit), event: event, typed: typed, nth: nth}
+	g.job.settle = 0
+	round, err := g.job.proceed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.round = round
+	return g
+}
+
+// happens notes an event after typed inputs and holds the job at the one the
+// test names.
+func (g *gateTest) happens(event gateEvent, typed int) {
+	if event != g.event || typed != g.typed {
+		return
+	}
+	if g.seen++; g.seen == g.nth {
+		g.job.hold()
+	}
+}
+
+// watch reports the screen reads and waits of the first pane to happens; typed
+// counts the inputs so far. Call it after finish.
+func (g *gateTest) watch(deps *Deps, typed func() int) {
+	p := g.firstPane()
+	g.rec.replyFunc("herdr agent read "+p.Pane+" --source visible --lines 200 --format ansi", func() reply {
+		g.happens(gateRead, typed())
+		if g.cutsRead && g.round.Err() != nil {
+			return reply{err: g.round.Err()}
+		}
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return reply{out: []byte(p.screen)}
+	})
+	deps.Sleep = func(ctx context.Context, _ time.Duration) error {
+		g.happens(gateSleep, typed())
+		return ctx.Err()
+	}
+}
+
+// input runs do, the herdr call of an input, and checks that a hold during it
+// does not reach its context.
+func (g *gateTest) input(ctx context.Context, typed int, do func() error) error {
+	g.happens(gateInput, typed)
+	if err := ctx.Err(); err != nil {
+		g.t.Errorf("the herdr call of an input was canceled: %v", err)
+	}
+	return do()
+}
+
+// promptWriterFunc is a promptWriter that runs a function.
+type promptWriterFunc func(ctx context.Context, target Agent, p paneinput.Prompt) error
+
+func (f promptWriterFunc) Prompt(ctx context.Context, target Agent, p paneinput.Prompt) error {
+	return f(ctx, target, p)
+}
+
+// refusingGate is a gate that lets no send begin.
+type refusingGate struct{ sendGate }
+
+func (refusingGate) beginSend(context.Context) bool { return false }
+
+// waitingGate is a gate that runs a function while a send waits to begin.
+type waitingGate struct {
+	sendGate
+	during func()
+}
+
+func (g waitingGate) beginSend(ctx context.Context) bool {
+	g.during()
+	return g.sendGate.beginSend(ctx)
+}
+
+// TestSendChecksAfterGate checks that a pane that stopped on a question while
+// the gate waited is typed nothing.
+func TestSendChecksAfterGate(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "claude")
+	deps := sw.finish()
+	sc := sw.sendContextOf(deps)
+	job := newStaffJob(longLimit)
+	job.settle = 0
+	sc.gate = waitingGate{job, func() { sw.ask(sw.firstPane(), "claude-question-single.ansi") }}
+	rec := &recordingRecorder{}
+	res := sc.sendCommandWith(context.Background(), runprCmd(t), opus(t), sendOptions{recorder: rec, writer: sc.writer, commandStartWait: chiefCommandStartWait})
+	if res.Outcome != OutcomeNotSent || res.Reason == NotSentHalted {
+		t.Errorf("result = %+v, want not sent because of the pane", res)
+	}
+	if got := sw.rec.prompts(); len(got) != 0 || len(rec.calls) != 0 {
+		t.Errorf("typed %q and recorded %v, want nothing", got, rec.calls)
+	}
+}
+
+// TestSendHaltsBetweenInputs holds a send of three inputs at each moment it may
+// be stopped. Before the start record nothing is sent or recorded; after it the
+// herdr call in progress ends, nothing more is typed, and the recorder is told
+// of no failure and no end.
+func TestSendHaltsBetweenInputs(t *testing.T) {
+	t.Parallel()
+	inputs := []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /runpr 42"}
+	for name, c := range map[string]struct {
+		event      gateEvent
+		typed, nth int
+		cutsRead   bool
+		refuse     bool
+		sent       int // how many of inputs are typed
+		calls      []string
+		step       SentStep
+	}{
+		"not held":                         {event: gateNever, sent: 3, calls: []string{"begin", "typed", "typed", "typed", "end"}},
+		"during the first check":           {event: gateRead, nth: 1, cutsRead: true},
+		"right before the record":          {refuse: true},
+		"during the first input":           {event: gateInput, nth: 1, sent: 1, calls: []string{"begin"}, step: StepClear},
+		"after the first input confirmed":  {event: gateSleep, typed: 1, nth: 2, sent: 1, calls: []string{"begin", "typed"}, step: StepClear},
+		"in the check before the second":   {event: gateRead, typed: 1, nth: 3, sent: 1, calls: []string{"begin", "typed"}, step: StepClear},
+		"during the last input":            {event: gateInput, typed: 2, nth: 1, sent: 3, calls: []string{"begin", "typed", "typed"}, step: StepCommand},
+		"while the last is confirmed":      {event: gateSleep, typed: 3, nth: 1, sent: 3, calls: []string{"begin", "typed", "typed"}, step: StepCommand},
+		"in the read that confirms it all": {event: gateRead, typed: 3, nth: 1, sent: 3, calls: []string{"begin", "typed", "typed", "typed"}, step: StepCommand},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sw := newSendWorld(t)
+			sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "claude")
+			deps := sw.finish()
+			g := newGateTest(t, sw, c.event, c.typed, c.nth)
+			g.cutsRead = c.cutsRead
+			typed := func() int { return len(sw.rec.prompts()) }
+			g.watch(&deps, typed)
+			sc := sw.sendContextOf(deps)
+			sc.gate = g.job
+			if c.refuse {
+				sc.gate = refusingGate{g.job}
+			}
+			rec := &recordingRecorder{}
+			writer := promptWriterFunc(func(ctx context.Context, target Agent, p paneinput.Prompt) error {
+				return g.input(ctx, typed(), func() error { return sc.writer.Prompt(ctx, target, p) })
+			})
+			res := sc.sendCommandWith(g.round, runprCmd(t), opus(t), sendOptions{recorder: rec, writer: writer, commandStartWait: chiefCommandStartWait})
+			want := ActionResult{Outcome: OutcomeSentThenFailed, Reason: NotSentHalted, Step: c.step}
+			switch {
+			case c.event == gateNever && !c.refuse:
+				want = ActionResult{Outcome: OutcomeSent}
+			case c.sent == 0:
+				want.Outcome = OutcomeNotSent
+			}
+			if res.Outcome != want.Outcome || res.Reason != want.Reason || res.Step != want.Step {
+				t.Errorf("result = %+v; want %v, %v, step %v", res, want.Outcome, want.Reason, want.Step)
+			}
+			if got := sw.rec.prompts(); !slices.Equal(got, inputs[:c.sent]) {
+				t.Errorf("typed %q, want %q", got, inputs[:c.sent])
+			}
+			if !slices.Equal(rec.calls, c.calls) {
+				t.Errorf("recorder calls = %v, want %v", rec.calls, c.calls)
+			}
+		})
+	}
+}

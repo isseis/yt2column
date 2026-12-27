@@ -152,7 +152,7 @@ func newStaffCall(ctx context.Context, deps Deps) (*staffCall, error) {
 		herdr: herdr,
 		git:   NewGitReader(deps.Cmds),
 		tasks: NewTasks(deps.Cmds),
-		anc:   staffAncestry{herdr: herdr, parents: deps.parentReader(), ppid: deps.Env.PPID},
+		anc:   staffAncestry{herdr: herdr, parents: deps.parentReader(), ppid: deps.Env.PPID, self: deps.Env.PID},
 		tree:  tree,
 	}, nil
 }

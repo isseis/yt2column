@@ -775,30 +775,35 @@ func TestHerdrRejectsUnknownCreationShapes(t *testing.T) {
 
 // TestStaffPaneWriterRefuses checks that staff's writer refuses the staff
 // pane, every pane of another workspace, a pane without an ID, a zero
-// prompt, and a writer no constructor made, running nothing; that it types
-// into a worker pane of its own workspace; and that it has no method that
-// presses a key.
+// prompt or key, and a writer no constructor made, running nothing; that it
+// types and presses into a worker pane of its own workspace; and that it has no
+// other method that writes to a pane.
 func TestStaffPaneWriterRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	staff := staffCaller{process: staffProcess{pane: PaneID{id: "w1:p1"}, pgid: 900}}
 	worker := Agent{Pane: PaneID{id: "w1:p2"}, Workspace: "w1"}
 	clearPrompt := paneinput.ClearSession()
+	two, err := paneinput.SelectOption(paneinput.AgentClaudeCode, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name   string
 		zero   bool
 		target Agent
 		prompt paneinput.Prompt
+		key    paneinput.RelayKey
 	}{
-		{"the staff pane", false, Agent{Pane: PaneID{id: "w1:p1"}, Workspace: "w1"}, clearPrompt},
-		{"the staff pane named in another workspace", false, Agent{Pane: PaneID{id: "w1:p1"}, Workspace: "w2"}, clearPrompt},
-		{"a pane of another workspace", false, Agent{Pane: PaneID{id: "w2:p1"}, Workspace: "w2"}, clearPrompt},
-		{"a pane without a workspace", false, Agent{Pane: PaneID{id: "w1:p2"}}, clearPrompt},
-		{"a pane without an ID", false, Agent{Workspace: "w1"}, clearPrompt},
-		{"a zero prompt", false, worker, paneinput.Prompt{}},
+		{"the staff pane", false, Agent{Pane: PaneID{id: "w1:p1"}, Workspace: "w1"}, clearPrompt, two},
+		{"the staff pane named in another workspace", false, Agent{Pane: PaneID{id: "w1:p1"}, Workspace: "w2"}, clearPrompt, two},
+		{"a pane of another workspace", false, Agent{Pane: PaneID{id: "w2:p1"}, Workspace: "w2"}, clearPrompt, two},
+		{"a pane without a workspace", false, Agent{Pane: PaneID{id: "w1:p2"}}, clearPrompt, two},
+		{"a pane without an ID", false, Agent{Workspace: "w1"}, clearPrompt, two},
+		{"a zero prompt or key", false, worker, paneinput.Prompt{}, paneinput.RelayKey{}},
 		// A writer no constructor made has no workspace, the same as this
 		// target's, so only its missing staff pane refuses it.
-		{"a writer no constructor made, to a pane without a workspace", true, Agent{Pane: PaneID{id: "w1:p2"}}, clearPrompt},
+		{"a writer no constructor made, to a pane without a workspace", true, Agent{Pane: PaneID{id: "w1:p2"}}, clearPrompt, two},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -815,6 +820,9 @@ func TestStaffPaneWriterRefuses(t *testing.T) {
 			if err := w.Prompt(ctx, c.target, c.prompt); !errors.Is(err, errWriteRefused) {
 				t.Errorf("Prompt = %v, want errWriteRefused", err)
 			}
+			if err := w.SendKeys(ctx, c.target, c.key); !errors.Is(err, errWriteRefused) {
+				t.Errorf("SendKeys = %v, want errWriteRefused", err)
+			}
 			if calls := rec.recorded(); len(calls) != 0 {
 				t.Errorf("the writer ran %v", calls)
 			}
@@ -824,6 +832,7 @@ func TestStaffPaneWriterRefuses(t *testing.T) {
 		t.Parallel()
 		rec := newRecorder(t)
 		rec.onPrompt = func(string, string) error { return nil }
+		rec.onKeys = func(string, string) error { return nil }
 		w, err := NewStaffPaneWriter(rec.commands(nil), staff, "w1")
 		if err != nil {
 			t.Fatal(err)
@@ -831,8 +840,11 @@ func TestStaffPaneWriterRefuses(t *testing.T) {
 		if err := w.Prompt(ctx, worker, clearPrompt); err != nil {
 			t.Fatal(err)
 		}
-		if calls := rec.recorded(); len(calls) != 1 || calls[0].line() != "herdr agent prompt w1:p2 /clear" {
-			t.Errorf("calls = %v, want one prompt", calls)
+		if err := w.SendKeys(ctx, worker, two); err != nil {
+			t.Fatal(err)
+		}
+		if calls := rec.recorded(); len(calls) != 2 || calls[0].line() != "herdr agent prompt w1:p2 /clear" || calls[1].line() != "herdr agent send-keys w1:p2 2" {
+			t.Errorf("calls = %v, want one prompt and one key", calls)
 		}
 	})
 	t.Run("a writer needs the staff pane and the workspace", func(t *testing.T) {
@@ -846,12 +858,12 @@ func TestStaffPaneWriterRefuses(t *testing.T) {
 			}
 		}
 	})
-	t.Run("no method presses a key", func(t *testing.T) {
+	t.Run("no other method writes", func(t *testing.T) {
 		t.Parallel()
 		typ := reflect.TypeFor[StaffPaneWriter]()
 		for m := range typ.Methods() {
-			if name := m.Name; name != "Prompt" {
-				t.Errorf("StaffPaneWriter has method %s; only Prompt may type into a pane", name)
+			if name := m.Name; name != "Prompt" && name != "SendKeys" {
+				t.Errorf("StaffPaneWriter has method %s; only Prompt and SendKeys may write to a pane", name)
 			}
 		}
 		if reflect.PointerTo(typ).NumMethod() != typ.NumMethod() {

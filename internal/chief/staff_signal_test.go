@@ -653,6 +653,19 @@ func TestStaffJobRound(t *testing.T) {
 	if !job.beginSend(next) || job.cut() || job.endSend() != nil {
 		t.Error("the next round could not send")
 	}
+
+	// A suspension before anything was typed leaves the job able to send.
+	if !job.beginSend(next) || !job.hold() || !job.cut() {
+		t.Fatal("the send was not cut")
+	}
+	job.endUnsent()
+	job.release()
+	if next, err = job.proceed(); err != nil {
+		t.Fatal(err)
+	}
+	if job.sendWasCut() || !job.beginSend(next) || job.cut() || job.endSend() != nil {
+		t.Error("the round after an unsent send could not send")
+	}
 }
 
 // TestStaffJobAbort: the component wakes up only once the abort is recorded.

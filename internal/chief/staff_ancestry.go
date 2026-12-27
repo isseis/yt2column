@@ -36,6 +36,14 @@ const (
 	// AncestryProcessChanged is a staff pane whose foreground process group
 	// is not the recorded one.
 	AncestryProcessChanged
+	// AncestryAgentPane is a caller in a pane where Herdr reports an agent.
+	AncestryAgentPane
+	// AncestryNotForeground is a caller that does not lead its pane's
+	// foreground process group.
+	AncestryNotForeground
+	// AncestryWorkspaceCount is a worktree whose root the panes of no workspace,
+	// or of more than one, work in.
+	AncestryWorkspaceCount
 )
 
 // String names the refusal for the output.
@@ -45,6 +53,12 @@ func (r AncestryRefusal) String() string {
 		return "not_ancestor"
 	case AncestryProcessChanged:
 		return "process_changed"
+	case AncestryAgentPane:
+		return "agent_pane"
+	case AncestryNotForeground:
+		return "not_foreground"
+	case AncestryWorkspaceCount:
+		return "workspace_count"
 	default:
 		return "unverifiable"
 	}
@@ -281,10 +295,12 @@ type staffProcess struct {
 // staffCaller is a caller the ancestry check passed: the process of the pane
 // it was found in. viaShell marks a caller passed as the shell of a pane
 // with no agent (staff-release after the staff pane is gone), which is never
-// recorded as the staff pane. Only the three checks make one (guardedTypes).
+// recorded as the staff pane. workspace is the Herdr workspace of the pane,
+// which only checkStaffCaller sets. Only the checks make one (guardedTypes).
 type staffCaller struct {
-	process  staffProcess
-	viaShell bool
+	process   staffProcess
+	viaShell  bool
+	workspace string
 }
 
 // Process returns the pane the caller was found in and its foreground process
@@ -295,12 +311,13 @@ func (c staffCaller) Process() staffProcess { return c.process }
 func (c staffCaller) ViaShell() bool { return c.viaShell }
 
 // staffAncestry is what the ancestry check reads: Herdr, the OS's parent
-// table, and the tool's parent process, which the entry point takes from
-// os.Getppid.
+// table, and the tool's parent process and own process, which the entry point
+// takes from the OS.
 type staffAncestry struct {
 	herdr   Herdr
 	parents parentReader
 	ppid    int64
+	self    int64
 }
 
 // ancestors reads the parent table once and returns the tool's parent chain.
@@ -330,6 +347,86 @@ func (a staffAncestry) processes(ctx context.Context, pane PaneID) (processInfo,
 		}
 	}
 	return info, nil
+}
+
+// checkStaffCaller checks that the human started the tool directly in the shell
+// of a pane that works on tree, and returns that pane. Contract: it passes only
+// when all of these hold, and a value that cannot be read refuses:
+//   - the panes that work in tree's root are in exactly one workspace (a pane
+//     whose directory cannot be resolved, a deleted one for example, does not
+//     work there);
+//   - in that workspace, exactly one pane's shell is an ancestor of the tool;
+//   - Herdr reports no agent in that pane;
+//   - the tool leads that pane's foreground process group.
+//
+// The last one refuses the child of an agent Herdr does not report. An agent
+// leads the foreground group itself, whether its child shares that group, has
+// one of its own, or runs on another terminal.
+func checkStaffCaller(ctx context.Context, a staffAncestry, tree Worktree) (staffCaller, error) {
+	if a.self <= 0 {
+		return staffCaller{}, refuseAncestry(AncestryUnverifiable, "the tool's own process ID is unknown")
+	}
+	panes, err := a.herdr.panes(ctx)
+	if err != nil {
+		return staffCaller{}, refuseAncestry(AncestryUnverifiable, "herdr pane list: %v", err)
+	}
+	workspaces := map[string]struct{}{}
+	for _, p := range panes {
+		if inWorktree(p.Dir, tree.String()) {
+			workspaces[p.Workspace] = struct{}{}
+		}
+	}
+	if len(workspaces) != 1 {
+		return staffCaller{}, refuseAncestry(AncestryWorkspaceCount, "panes of %d workspaces work in the root of %s, want exactly one workspace", len(workspaces), tree)
+	}
+	chain, err := a.ancestors(ctx)
+	if err != nil {
+		return staffCaller{}, err
+	}
+	var found []listedPane
+	var foreground int64
+	for _, p := range panes {
+		if _, ok := workspaces[p.Workspace]; !ok {
+			continue
+		}
+		info, err := a.processes(ctx, p.ID)
+		if err != nil {
+			return staffCaller{}, err
+		}
+		if inChain(chain, info.ShellPID) {
+			found, foreground = append(found, p), info.ForegroundGroup
+		}
+	}
+	switch len(found) {
+	case 0:
+		return staffCaller{}, refuseAncestry(AncestryNotAncestor, "no pane's shell of the workspace is an ancestor of the tool")
+	case 1:
+	default:
+		return staffCaller{}, refuseAncestry(AncestryUnverifiable, "the shells of %d panes of the workspace are ancestors of the tool", len(found))
+	}
+	pane := found[0]
+	if pane.HasAgent {
+		return staffCaller{}, refuseAncestry(AncestryAgentPane, "herdr reports an agent in pane %s", pane.ID)
+	}
+	if foreground != a.self {
+		return staffCaller{}, refuseAncestry(AncestryNotForeground, "the foreground process group of pane %s is %d, not the tool's %d", pane.ID, foreground, a.self)
+	}
+	return staffCaller{process: staffProcess{pane: pane.ID, pgid: foreground}, workspace: pane.Workspace}, nil
+}
+
+// recheckStaffCaller is checkStaffCaller right before an input is sent.
+// Contract: it passes only when the caller is still in the pane was names. A
+// single failed read refuses too, so nothing is sent on a value not read.
+func recheckStaffCaller(ctx context.Context, a staffAncestry, tree Worktree, was staffCaller) error {
+	now, err := checkStaffCaller(ctx, a, tree)
+	if err != nil {
+		return err
+	}
+	if now != was {
+		return refuseAncestry(AncestryNotAncestor, "the tool now runs in pane %s of workspace %s, not in pane %s of workspace %s",
+			now.process.pane, now.workspace, was.process.pane, was.workspace)
+	}
+	return nil
 }
 
 // identifyStaffCaller finds, for staff-start, the pane among candidates whose
