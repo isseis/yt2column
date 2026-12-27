@@ -39,6 +39,7 @@ func TestRateTableModels(t *testing.T) {
 		{"deepseek-flash", schemeTimeOfDay, 2, llm.PricingContextUnspecified},
 		{"claude-fable-5-1", schemeFlat, 1, llm.PricingContextUnspecified},
 		{"claude-opus-5-5", schemeFlat, 1, llm.PricingContextUnspecified},
+		{"claude-opus-5-6", schemeFlat, 1, llm.PricingContextUnspecified},
 		{"claude-sonnet-5-5", schemeFlat, 1, llm.PricingContextUnspecified},
 		{"claude-haiku-5-5", schemePromptTier, 2, llm.PricingContextUnspecified},
 		{"gpt-6-astra", schemePromptTier, 2, llm.PricingContextStandard30m},

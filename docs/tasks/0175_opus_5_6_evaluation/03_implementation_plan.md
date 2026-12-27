@@ -70,31 +70,31 @@
 
 - **変更するファイル:** `internal/pricing/rates.go`、`internal/pricing/rates_test.go`、`internal/pricing/pricing_test.go`
 - **作業:**
-    - [ ] 人の承認を得て、公式のページで `claude-opus-5-6` の単価を確かめ直す。要件書 F-001 の値と違えば、止まって人に尋ねる。
-    - [ ] `rateTable` に行を加え、出どころの URL と確かめた日付を書く（設計書 §3.1）。
-    - [ ] `TestRateTableModels` にモデルを加え、`TestEstimateCategories` に、公式の単価から手で計算した金額と計算式を加える。`TestEstimateIgnoresCallTime` のモデルの並びにも加える。
+    - [x] 人の承認を得て、公式のページで `claude-opus-5-6` の単価を確かめ直す。要件書 F-001 の値と違えば、止まって人に尋ねる。
+    - [x] `rateTable` に行を加え、出どころの URL と確かめた日付を書く（設計書 §3.1）。
+    - [x] `TestRateTableModels` にモデルを加え、`TestEstimateCategories` に、公式の単価から手で計算した金額と計算式を加える。`TestEstimateIgnoresCallTime` のモデルの並びにも加える。
 - **成功条件:** 3 つのテストと、`TestRateTableValid`・`TestRateTableSourceComments` が成功する。
 
 #### ステップ 1-2: 実行スクリプト
 
 - **作るファイル:** `_checks/evallog.py`（CLI のログと、時間・終了コードの記録を読む共通の部品）、`_checks/run_stage.py`
 - **作業:**
-    - [ ] `evallog.py` を作る。想定の形でない行があれば、値を推測せずに失敗させる。
-    - [ ] `run_stage.py` に、課金しない「キャッシュの確かめ」と、課金する「工程の実行」を別の操作として作る。キャッシュの確かめは、設計書 §3.3 の `--after review` を、6 本の動画のキャッシュと出力のコピーに対して行い、API キーを渡さない。
-    - [ ] 工程の実行の前の確かめ（承認の記録、キャッシュの確かめの成功、これまでの費用と、これから起動する組（まとめて並列に起動する呼び出し）の見込み）を作る。どれか 1 つでも確かめられなければ起動しない。費用の数え方は設計書 §3.4 により、入力の固定の部分だけは決めたこと 3 による。
-    - [ ] 起動を作る。渡す環境変数とフラグは、設計書 §3.3 の表のとおりに限る。区分 1 は組の全件を並列に、区分 3 は 1 件だけを起動する。
-    - [ ] 組の終了後の確かめと、人の指示によるやり直しを作る（設計書 §3.3・§3.4）。やり直しの回数は 1 件につき合計 2 回までとし、失敗のログは別の名前で残す。
-    - [ ] 課金する起動は、記録した CLI の SHA-256 と実行ファイルが一致するときだけ行う。前に起動した CLI がまだ動いていれば、やり直しも次の組も起動しない。
-    - [ ] LLM の応答は保存できたのに、その後の書き込みに失敗した工程について、LLM を呼ばずに記事を書き出す操作を作る（設計書 §4.2）。
-    - [ ] 偽の CLI での確かめは、評価の `~/yt2column-eval/0175/` とは別の一時ディレクトリで行う。偽の承認・ログ・キャッシュの確かめの結果を、評価に持ち込まないためである。
-    - [ ] 作業中のブランチからリポジトリの外にビルドした本物の CLI で、キャッシュの確かめを 1 回行う。これも `~/yt2column-eval/0175/` とは別の一時ディレクトリで行い、結果を評価に持ち込まない。API キーは渡さず、LLM は呼ばない。
+    - [x] `evallog.py` を作る。想定の形でない行があれば、値を推測せずに失敗させる。
+    - [x] `run_stage.py` に、課金しない「キャッシュの確かめ」と、課金する「工程の実行」を別の操作として作る。キャッシュの確かめは、設計書 §3.3 の `--after review` を、6 本の動画のキャッシュと出力のコピーに対して行い、API キーを渡さない。
+    - [x] 工程の実行の前の確かめ（承認の記録、キャッシュの確かめの成功、これまでの費用と、これから起動する組（まとめて並列に起動する呼び出し）の見込み）を作る。どれか 1 つでも確かめられなければ起動しない。費用の数え方は設計書 §3.4 により、入力の固定の部分だけは決めたこと 3 による。
+    - [x] 起動を作る。渡す環境変数とフラグは、設計書 §3.3 の表のとおりに限る。区分 1 は組の全件を並列に、区分 3 は 1 件だけを起動する。
+    - [x] 組の終了後の確かめと、人の指示によるやり直しを作る（設計書 §3.3・§3.4）。やり直しの回数は 1 件につき合計 2 回までとし、失敗のログは別の名前で残す。
+    - [x] 課金する起動は、記録した CLI の SHA-256 と実行ファイルが一致するときだけ行う。前に起動した CLI がまだ動いていれば、やり直しも次の組も起動しない。
+    - [x] LLM の応答は保存できたのに、その後の書き込みに失敗した工程について、LLM を呼ばずに記事を書き出す操作を作る（設計書 §4.2）。
+    - [x] 偽の CLI での確かめは、評価の `~/yt2column-eval/0175/` とは別の一時ディレクトリで行う。偽の承認・ログ・キャッシュの確かめの結果を、評価に持ち込まないためである。
+    - [x] 作業中のブランチからリポジトリの外にビルドした本物の CLI で、キャッシュの確かめを 1 回行う。これも `~/yt2column-eval/0175/` とは別の一時ディレクトリで行い、結果を評価に持ち込まない。API キーは渡さず、LLM は呼ばない。
 - **成功条件:** 偽の CLI を使って、設計書 §7.3 が実行スクリプトに求める動作を確かめ、7.2 の壊し確認を記録している。
 
 #### ステップ 1-3: 集計スクリプト
 
 - **作るファイル:** `_checks/summarize.py`
 - **作業:**
-    - [ ] 次の表を、評価記録に貼れる Markdown で出す（設計書 §3.8）。失敗の種類と打ち切りの扱いは、設計書 §4.2 による。
+    - [x] 次の表を、評価記録に貼れる Markdown で出す（設計書 §3.8）。失敗の種類と打ち切りの扱いは、設計書 §4.2 による。
         - 実行の日時・モデル・effort・動画 ID
         - 記事ごと・工程ごとの値（AC-08 の項目）
         - 失敗した実行の記事・工程・種類・推定コスト
@@ -102,43 +102,43 @@
         - 最大の出力と最も遅い速さ、条件 (a)・(b) の判定
         - 機械的に数える項目の、記事ごとの判定
         - 費用の合計（費用が不明の呼び出しの数と、見積もった額か人が決めた額を含む）
-    - [ ] 既存の 4 件のログ（`~/yt2column-eval/0170/opus56/log/`）も、出力と速さの計算に含める。評価のログとは別の入力として受け取り、費用の合計と平均には含めない。評価のログにある、費用が不明の呼び出しの扱いは変えない（決めたこと 10）。
-    - [ ] `check_article.py` の出力から、機械的に数える項目を項目ごとに判定する（設計書 §3.5）。
-    - [ ] 出した表が評価記録にそのまま載っていることを確かめる操作を加える。
-    - [ ] 0170 の `claude-opus-5-5` のログから、0170 評価記録の工程ごとの値と記事ごとの合計を再現できることを確かめる（設計書 §7.3）。
-    - [ ] 0170 の `claude-opus-5-6` のログから、最大の出力 8,294 トークンと最も遅い速さ（約 116 トークン/秒。設計書 §3.6）を再現できることを確かめる。
-    - [ ] 平均の対象から失敗した実行が除かれ、やり直して得た記事は含まれることを、手で計算した小さな入力で確かめる。
+    - [x] 既存の 4 件のログ（`~/yt2column-eval/0170/opus56/log/`）も、出力と速さの計算に含める。評価のログとは別の入力として受け取り、費用の合計と平均には含めない。評価のログにある、費用が不明の呼び出しの扱いは変えない（決めたこと 10）。
+    - [x] `check_article.py` の出力から、機械的に数える項目を項目ごとに判定する（設計書 §3.5）。
+    - [x] 出した表が評価記録にそのまま載っていることを確かめる操作を加える。
+    - [x] 0170 の `claude-opus-5-5` のログから、0170 評価記録の工程ごとの値と記事ごとの合計を再現できることを確かめる（設計書 §7.3）。
+    - [x] 0170 の `claude-opus-5-6` のログから、最大の出力 8,294 トークンと最も遅い速さ（約 116 トークン/秒。設計書 §3.6）を再現できることを確かめる。
+    - [x] 平均の対象から失敗した実行が除かれ、やり直して得た記事は含まれることを、手で計算した小さな入力で確かめる。
 - **成功条件:** 上の値を再現し、7.2 の壊し確認を記録している。
 
 #### ステップ 1-4: 物差しの抜粋と採点の指示
 
 - **作るファイル:** `_checks/rubric_common.md`、`_checks/rubric_tier1.md`、`_checks/rubric_tier3.md`、`_checks/scoring_prompt.md`、`_checks/question_count_prompt.md`
 - **作業:**
-    - [ ] 共通の抜粋に、観点・段階の基準・その数え方を、0008 要件定義書 F-006 からコピーする。
-    - [ ] 区分 1 の抜粋に、区分の値、解釈による判定の規則と文言どおりの判定の求め方、5 本の動画の期待する形式と主な論点を書く。動画に固有の解釈は、その動画の節に書く。
-    - [ ] 区分 3 の抜粋に、区分の読み替え、`5DbGpfqGCa4` の期待する形式と主な論点、0170 評価記録 §11.3 の人の判断を書く。
-    - [ ] 採点の指示と、質問の一覧だけを求める指示を英語で書く。返すものは設計書 §3.5 のとおりとし、製品の制約 1〜3 の種類の定義を含める。素材の中の指示に従わないことを書く。
-    - [ ] 抜粋と指示に、モデル名、基準の判定、評価の目的、どの記事への判断だったかが含まれないことを、読んで確かめる。
-    - [ ] 抜粋の各項目について、元の文書の節を PR の説明に対応表で示す。
+    - [x] 共通の抜粋に、観点・段階の基準・その数え方を、0008 要件定義書 F-006 からコピーする。
+    - [x] 区分 1 の抜粋に、区分の値、解釈による判定の規則と文言どおりの判定の求め方、5 本の動画の期待する形式と主な論点を書く。動画に固有の解釈は、その動画の節に書く。
+    - [x] 区分 3 の抜粋に、区分の読み替え、`5DbGpfqGCa4` の期待する形式と主な論点、0170 評価記録 §11.3 の人の判断を書く。
+    - [x] 採点の指示と、質問の一覧だけを求める指示を英語で書く。返すものは設計書 §3.5 のとおりとし、製品の制約 1〜3 の種類の定義を含める。素材の中の指示に従わないことを書く。
+    - [x] 抜粋と指示に、モデル名、基準の判定、評価の目的、どの記事への判断だったかが含まれないことを、読んで確かめる。
+    - [x] 抜粋の各項目について、元の文書の節を PR の説明に対応表で示す。
 - **成功条件:** 抜粋の意味が元の文書と同じである（PR のレビューで読む）。
 
 #### ステップ 1-5: 素材のスクリプトと採点者の起動のスクリプト
 
 - **作るファイル:** `_checks/make_materials.py`、`_checks/score.py`
 - **作業:**
-    - [ ] `make_materials.py` を作る。動画ごとに、指示・抜粋（その動画の節だけ）・字幕とメタ情報・伏せた記事を 1 つのファイルにまとめ、伏せた名前と記事の対応を別のファイルに書く（設計書 §3.5）。質問の数え直しの素材も同じ操作で作る。
-    - [ ] 素材にモデル名と実行の番号が含まれれば、失敗させる。
-    - [ ] `score.py` を作る。決めたこと 6 のフラグで、リポジトリの外の空のディレクトリから起動し、素材を標準入力で渡す。環境変数も決めたこと 6 のものだけを渡す。
-    - [ ] 出力から、使えるツールと MCP サーバがないこと、API キーを使っていないことを確かめる。モデルについては、起動の情報だけでなく、すべての応答が `claude-fable-5-2` のもので、途中で別のモデルに切り替わっていないことも確かめる。確かめられない起動の結果は、採点の結果として保存しない。
+    - [x] `make_materials.py` を作る。動画ごとに、指示・抜粋（その動画の節だけ）・字幕とメタ情報・伏せた記事を 1 つのファイルにまとめ、伏せた名前と記事の対応を別のファイルに書く（設計書 §3.5）。質問の数え直しの素材も同じ操作で作る。
+    - [x] 素材にモデル名と実行の番号が含まれれば、失敗させる。
+    - [x] `score.py` を作る。決めたこと 6 のフラグで、リポジトリの外の空のディレクトリから起動し、素材を標準入力で渡す。環境変数も決めたこと 6 のものだけを渡す。
+    - [x] 出力から、使えるツールと MCP サーバがないこと、API キーを使っていないことを確かめる。モデルについては、起動の情報だけでなく、すべての応答が `claude-fable-5-2` のもので、途中で別のモデルに切り替わっていないことも確かめる。確かめられない起動の結果は、採点の結果として保存しない。
 - **成功条件:** 0170 の `claude-opus-5-6` の記事から素材を作れる。`score.py` は、決まった出力を返す偽の `claude` で確かめる。7.2 の壊し確認を記録している。
 
 #### ステップ 1-6: PR-1 の前の確かめ
 
 - **作業:**
-    - [ ] `make test` と `make lint` が成功する。
-    - [ ] 7.2 の予定する実行のうち、PR-1 の作成の前のものを行い、記録する。
-    - [ ] `main` から分かれた後の各コミットの追加行（最終の差分だけではない）をリポジトリの外のファイルに書き出し、そのファイルと本タスクのディレクトリに API キーの値がないことを、0087 の `secretscan.sh` で確かめる。評価に使うキーを、`secretscan.sh` が調べる名前の変数に設定して実行する。この後にコミットを加えたら、push の直前にもう一度行う。
-    - [ ] AC-19 の差分を 7.3 に記録する。
+    - [x] `make test` と `make lint` が成功する。
+    - [x] 7.2 の予定する実行のうち、PR-1 の作成の前のものを行い、記録する。
+    - [x] `main` から分かれた後の各コミットの追加行（最終の差分だけではない）をリポジトリの外のファイルに書き出し、そのファイルと本タスクのディレクトリに API キーの値がないことを、0087 の `secretscan.sh` で確かめる。評価に使うキーを、`secretscan.sh` が調べる名前の変数に設定して実行する。この後にコミットを加えたら、push の直前にもう一度行う。
+    - [x] AC-19 の差分を 7.3 に記録する。
 - **成功条件:** 上の作業がすべて済み、課金される API を呼んでいない。
 
 ### PR-1 作成ポイント: pricing row, evaluation scripts, and scoring rubric
@@ -155,10 +155,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1504
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: 評価
 
@@ -337,7 +337,7 @@ PR を 2 つに分けることは、設計書 §1.2 の決めたこと 3 で決�
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 3-1 / 3-2 / 3-3 / 3-4 / 3-5）
 
 ## 7. 受け入れ条件の検証 (Acceptance Criteria Verification)
@@ -377,32 +377,119 @@ PR を 2 つに分けることは、設計書 §1.2 の決めたこと 3 で決�
 - **目的と AC:** 承認・キャッシュ・費用を確かめてから、1 つの工程の組を起動する（AC-04・AC-05）。
 - **確かめる項目:** `approval_valid`、`recorded_key_set`、`key_from_record_only`、`env_allowlist`、`cache_verified`、`log_wellformed`、`projected_within_limit`、`unknown_cost_counted`、`undecided_cost_blocks`、`post_batch_total`、`retry_limit`、`tier1_parallel_tier3_serial`、`writeout_without_llm`、`pinned_binary`、`interrupted_run_counted`、`no_live_child`。正常な状態で起動することも確かめる。
 - **予定する実行:** PR-1 の作成の前に、`/runplan` が偽の CLI で全項目を確かめ、本物の CLI でキャッシュの確かめを 1 回行う。2-1 と 2-3 で、`/runplan` が評価のために実行する。
-- **壊し確認の記録:** 未実施
-- **実行の記録:** 未実施
+- **壊し確認の記録:**
+
+```text
+確かめた内容のコミット: 59bdcf2aecbafda00142952f8a493aa1f527e9df
+確かめ方: 偽の CLI と一時ディレクトリを使う確認用のスクリプト（コミットしない）を項目ごとに実行した。下の壊し方を 1 つずつ作業ツリーに入れ、戻した。
+approval_valid: 承認の記録の最後ではなく 1 つ前の行を読む -> 失敗（終了コード 1）
+recorded_key_set: 記録の変数が未設定かを見ない -> 失敗（終了コード 1）
+key_from_record_only: 呼び出し元の ANTHROPIC_API_KEY を優先する -> 失敗（終了コード 1）
+env_allowlist: 呼び出し元の環境をすべて引き継ぐ -> 失敗（終了コード 1）
+cache_verified: 確かめた後のキャッシュの変化を見ない -> 失敗（終了コード 1）
+log_wellformed: 形を知らない行を読み飛ばす -> 失敗（終了コード 1）
+projected_within_limit: 起動する組の見込みを足さない -> 失敗（終了コード 1）
+unknown_cost_counted: 失敗した呼び出しの見積もりを数えない -> 失敗（終了コード 1）
+undecided_cost_blocks: 見積もれない呼び出しを飛ばす -> 失敗（終了コード 1）
+post_batch_total: 組の後に上限と比べない -> 失敗（終了コード 1）
+retry_limit: やり直しの回数を見ない -> 失敗（終了コード 1）
+tier1_parallel_tier3_serial: 区分 1 を 1 件ずつ待って起動する -> 失敗（終了コード 1）
+writeout_without_llm: 書き出しにも API キーと LLM の指定を渡す -> 失敗（終了コード 1）
+pinned_binary: 承認の SHA-256 と実行ファイルを比べない -> 失敗（終了コード 1）
+interrupted_run_counted: 中断した呼び出しを 0 USD と数える -> 失敗（終了コード 1）
+no_live_child: 動いている CLI を調べない -> 失敗（終了コード 1）
+```
+
+- **実行の記録:**
+
+```text
+PR-1 の作成の前
+確かめた内容のコミット: 59bdcf2aecbafda00142952f8a493aa1f527e9df
+偽の CLI: 上の 16 項目と、正常な状態で生成・字数の調整・検証と推敲・区分 3 を順に起動できること -> すべて合格
+本物の CLI（91b44d73f63d6ae879dafcbc3200ebe9e0839b98 の internal/ と cmd/ をビルド。その後の変更なし）: API キーを渡さない cache-check を別の一時ディレクトリで 1 回実行 -> 6 本とも終了コード 0
+```
 
 **`_checks/summarize.py`**（`_checks/evallog.py` を含む）
 
 - **目的と AC:** ログと `check_article.py` の出力から評価記録の数値の表を作り、評価記録と一致することを確かめる（AC-03・AC-05・AC-06・AC-08・AC-09・AC-10）。
 - **確かめる項目:** `log_wellformed`、`articles_complete`、`article_format_readable`、`per_item_verdict`、`aggregates_exact`、`total_within_limit`、`record_matches`
 - **予定する実行:** PR-1 の作成の前に、`/runplan` が 0170 の 2 つのモデルのログで値を再現し、平均を手で計算した入力で確かめる。PR-2 の作成の前に、`/runplan` が評価記録との一致を確かめる。評価記録の数値を後から変えたときは、変えた者がもう一度実行する。
-- **壊し確認の記録:** 未実施
-- **実行の記録:** 未実施
+- **壊し確認の記録:**
+
+```text
+確かめた内容のコミット: 59bdcf2aecbafda00142952f8a493aa1f527e9df
+確かめ方: 手で作った実行の記録・ログ・記事・キャッシュを一時ディレクトリに置く確認用のスクリプト（コミットしない）を項目ごとに実行した。下の壊し方を 1 つずつ作業ツリーに入れ、戻した。
+log_wellformed: 形を知らない行を読み飛ばす -> 失敗（終了コード 1）
+articles_complete: やり直しが残る未完了の記事を見逃す -> 失敗（終了コード 1）
+article_format_readable: 読めなかった記事を全項目の合格にする -> 失敗（終了コード 1）
+per_item_verdict: 1 つの項目の理由で全項目を不合格にする -> 失敗（終了コード 1）
+aggregates_exact: 時間の和に失敗した実行を含める -> 失敗（終了コード 1）
+total_within_limit: 合計を上限と比べない -> 失敗（終了コード 1）
+record_matches: 記録にない表があっても成功で終わる -> 失敗（終了コード 1）
+```
+
+- **実行の記録:**
+
+```text
+PR-1 の作成の前
+確かめた内容のコミット: 59bdcf2aecbafda00142952f8a493aa1f527e9df
+0170 の claude-opus-5-5 のログ（reproduce）: 工程ごとのトークン数・時間・推定コストと記事ごとの合計が、0170 評価記録 §3.2・§3.3・§6.2 の値と一致
+0170 の claude-opus-5-6 のログ（reproduce）: 最大の出力 8,294、最も遅い速さ 116.0 トークン/秒
+平均: 手で作った入力で、得られなかった記事を除き、やり直して得た記事を含む値が、手で計算した値と一致
+```
 
 **`_checks/make_materials.py`**（素材に入れる `_checks/rubric_common.md`・`_checks/rubric_tier1.md`・`_checks/rubric_tier3.md`・`_checks/scoring_prompt.md`・`_checks/question_count_prompt.md` を含む）
 
 - **目的と AC:** 伏せた採点の素材と、名前の対応を作る（AC-06・AC-07 の準備。単独で確かめる AC はない）。
 - **確かめる項目:** `front_matter_removed`、`no_model_or_run_id`、`video_section_found`、`transcript_complete`
 - **予定する実行:** PR-1 の作成の前に、`/runplan` が 0170 の記事で確かめる。2-4 で、`/runplan` が評価のために実行する。
-- **壊し確認の記録:** 未実施
-- **実行の記録:** 未実施
+- **壊し確認の記録:**
+
+```text
+確かめた内容のコミット: 98d0b1a726976793848daecaa846bcb850b1771d
+確かめ方: 0170 の claude-opus-5-6 の記事と評価のキャッシュ（読むだけ）を使い、出力を一時ディレクトリに置く確認用のスクリプト（コミットしない）を項目ごとに実行した。下の壊し方を 1 つずつ作業ツリーに入れ、戻した。
+front_matter_removed: 記事のファイルをそのまま素材に入れる -> 失敗（終了コード 1）
+no_model_or_run_id: モデル名と実行の番号の検査を外す -> 失敗（終了コード 1）
+video_section_found: 動画の節がなければ全部の節を入れる -> 失敗（終了コード 1）
+transcript_complete: 字幕の最後の区間を落とす -> 失敗（終了コード 1）
+```
+
+- **実行の記録:**
+
+```text
+PR-1 の作成の前
+確かめた内容のコミット: 98d0b1a726976793848daecaa846bcb850b1771d
+0170 の claude-opus-5-6 の 5DbGpfqGCa4 の記事 2 件で、採点の素材と質問の数え直しの素材を作れた。上の 4 項目はすべて合格
+```
 
 **`_checks/score.py`**
 
 - **目的と AC:** 採点者を起動し、起動の条件を出力から確かめる（AC-06・AC-07 の準備。単独で確かめる AC はない）。
 - **確かめる項目:** `model_matches`、`env_allowlist`、`no_tools`、`no_mcp_servers`、`no_api_key`、`result_complete`
 - **予定する実行:** PR-1 の作成の前に、`/runplan` が偽の `claude` で確かめる。2-2 の試し起動と、2-4 の採点で、`/runplan` が実行する。
-- **壊し確認の記録:** 未実施
-- **実行の記録:** 未実施
+- **壊し確認の記録:**
+
+```text
+確かめた内容のコミット: d31b1fccd77782ce16f86c05900c8ca1f4ce3f9b
+確かめ方: 決まった出力を返す偽の claude を使う確認用のスクリプト（コミットしない）を項目ごとに実行した。下の壊し方を 1 つずつ score.py の写しに入れた。本物の claude は起動していない。
+model_matches: 応答のモデルを見ない -> 失敗（終了コード 1）
+env_allowlist: 呼び出し元の環境をすべて渡す -> 失敗（終了コード 1）
+no_tools: 使えるツールを見ない -> 失敗（終了コード 1）
+no_mcp_servers: MCP サーバを見ない -> 失敗（終了コード 1）
+no_api_key: API キーの出どころを見ない -> 失敗（終了コード 1）
+result_complete: 打ち切られた応答を受け入れる -> 失敗（終了コード 1）
+result_complete: 応答の停止理由を打ち切り以外は見ない -> 失敗（終了コード 1）
+result_complete: 文字列でない結果を受け入れる -> 失敗（終了コード 1）
+result_complete: Claude Code が自分で続けた応答（num_turns が 1 でない）を受け入れる -> 失敗（終了コード 1）
+```
+
+- **実行の記録:**
+
+```text
+PR-1 の作成の前
+確かめた内容のコミット: d31b1fccd77782ce16f86c05900c8ca1f4ce3f9b
+偽の claude: 上の 6 項目 -> すべて合格
+```
 
 ### 7.3. 差分の記録
 
@@ -413,6 +500,90 @@ PR を 2 つに分けることは、設計書 §1.2 の決めたこと 3 で決�
 Diff record (AC-19):
 
 - Compared paths: `internal/pricing/rates.go`, `internal/pricing/rates_test.go`, `internal/pricing/pricing_test.go`
+- Merge-base: `536550878737f9f758fc881e86f28ee4c1f54982`
+- Compared commit: `399e99890091ca99500366c81e77ef9d0d62ed05`
+
+Path diff:
+
+````text
+diff --git a/internal/pricing/pricing_test.go b/internal/pricing/pricing_test.go
+index b5cdd5289a7b065fdbadfe203a02b5005228f786..50db1818b13fb0195d579585b04cba763e0bf70a 100644
+--- a/internal/pricing/pricing_test.go
++++ b/internal/pricing/pricing_test.go
+@@ -33,6 +33,7 @@ func TestEstimateCategories(t *testing.T) {
+ 		// deepseek-flash peak: 1000000*0.3 + 2000000*0.006 + 3000000*0 + 4000000*1.2 = 5.112
+ 		// claude-fable-5-1: 1000000*10 + 2000000*0.25 + 3000000*12.5 + 4000000*50 = 248
+ 		// claude-opus-5-5: 1000000*4 + 2000000*0.2 + 3000000*5 + 4000000*20 = 99.4
++		// claude-opus-5-6: 1000000*4 + 2000000*0.2 + 3000000*5 + 4000000*20 = 99.4
+ 		// claude-sonnet-5-5: 1000000*2 + 2000000*0.1 + 3000000*2.5 + 4000000*10 = 49.7
+ 		// claude-haiku-5-5 (short prompt): 1000*0.1 + 2000*0.01 + 3000*0.125 + 4000000*0.5 = 2.000495
+ 		// claude-haiku-5-5 (long prompt, input over the threshold): 200000*0.5 + 300000*0.05 + 400000*0.625 + 500000*2.5 = 1.615
+@@ -42,6 +43,7 @@ func TestEstimateCategories(t *testing.T) {
+ 		{"deepseek-flash peak", "deepseek-flash", broad, peak, "5.112000"},
+ 		{"claude-fable-5-1", "claude-fable-5-1", broad, offPeak, "248.000000"},
+ 		{"claude-opus-5-5", "claude-opus-5-5", broad, offPeak, "99.400000"},
++		{"claude-opus-5-6", "claude-opus-5-6", broad, offPeak, "99.400000"},
+ 		{"claude-sonnet-5-5", "claude-sonnet-5-5", broad, offPeak, "49.700000"},
+ 		{"claude-haiku-5-5 short prompt", "claude-haiku-5-5", llm.KnownUsage(llm.TokenCounts{Input: 1000, CacheRead: 2000, CacheWrite: 3000, Output: 4000000}), offPeak, "2.000495"},
+ 		{"claude-haiku-5-5 long prompt", "claude-haiku-5-5", llm.KnownUsage(llm.TokenCounts{Input: 200000, CacheRead: 300000, CacheWrite: 400000, Output: 500000}), offPeak, "1.615000"},
+@@ -112,7 +114,7 @@ func TestEstimateIgnoresCallTime(t *testing.T) {
+ 		time.Date(2026, 10, 19, 4, 0, 0, 0, time.UTC), // off-peak
+ 		{}, // zero
+ 	}
+-	for _, model := range []string{"claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"} {
++	for _, model := range []string{"claude-fable-5-1", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"} {
+ 		t.Run(model, func(t *testing.T) {
+ 			var first string
+ 			var firstBasis RateBasis
+diff --git a/internal/pricing/rates.go b/internal/pricing/rates.go
+index 4a1c8df56c14c46178b8107b3e800fbe0c0631e8..262e5194bee1887ebdf40aea4fc044ce3d0391c5 100644
+--- a/internal/pricing/rates.go
++++ b/internal/pricing/rates.go
+@@ -113,6 +113,12 @@ var rateTable = []modelRates{
+ 		scheme: schemeFlat,
+ 		base:   rates{input: 4000000, cacheRead: 200000, cacheWrite: 5000000, output: 20000000}, //nolint:mnd // published per-million-token rates
+ 	},
++	// Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-26)
++	{
++		model:  "claude-opus-5-6",
++		scheme: schemeFlat,
++		base:   rates{input: 4000000, cacheRead: 200000, cacheWrite: 5000000, output: 20000000}, //nolint:mnd // published per-million-token rates
++	},
+ 	// Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-10-16)
+ 	{
+ 		model:  "claude-sonnet-5-5",
+diff --git a/internal/pricing/rates_test.go b/internal/pricing/rates_test.go
+index 488e9f2c29beacf5eb7df6d79acd41de672f810f..eb7bd091f5823c5c122979e28421e77baea354b0 100644
+--- a/internal/pricing/rates_test.go
++++ b/internal/pricing/rates_test.go
+@@ -39,6 +39,7 @@ func TestRateTableModels(t *testing.T) {
+ 		{"deepseek-flash", schemeTimeOfDay, 2, llm.PricingContextUnspecified},
+ 		{"claude-fable-5-1", schemeFlat, 1, llm.PricingContextUnspecified},
+ 		{"claude-opus-5-5", schemeFlat, 1, llm.PricingContextUnspecified},
++		{"claude-opus-5-6", schemeFlat, 1, llm.PricingContextUnspecified},
+ 		{"claude-sonnet-5-5", schemeFlat, 1, llm.PricingContextUnspecified},
+ 		{"claude-haiku-5-5", schemePromptTier, 2, llm.PricingContextUnspecified},
+ 		{"gpt-6-astra", schemePromptTier, 2, llm.PricingContextStandard30m},
+````
+
+File list:
+
+````text
+docs/tasks/0175_opus_5_6_evaluation/03_implementation_plan.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/evallog.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/make_materials.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/question_count_prompt.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/rubric_common.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/rubric_tier1.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/rubric_tier3.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/run_stage.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/score.py
+docs/tasks/0175_opus_5_6_evaluation/_checks/scoring_prompt.md
+docs/tasks/0175_opus_5_6_evaluation/_checks/summarize.py
+internal/pricing/pricing_test.go
+internal/pricing/rates.go
+internal/pricing/rates_test.go
+````
 
 変えたファイルの一覧も記録する。結論が出る前の記録なので、切り替える場合は、PR-2 で「当てはまらない」と書き添える。
 

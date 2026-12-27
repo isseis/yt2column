@@ -113,6 +113,12 @@ var rateTable = []modelRates{
 		scheme: schemeFlat,
 		base:   rates{input: 4000000, cacheRead: 200000, cacheWrite: 5000000, output: 20000000}, //nolint:mnd // published per-million-token rates
 	},
+	// Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-26)
+	{
+		model:  "claude-opus-5-6",
+		scheme: schemeFlat,
+		base:   rates{input: 4000000, cacheRead: 200000, cacheWrite: 5000000, output: 20000000}, //nolint:mnd // published per-million-token rates
+	},
 	// Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-10-16)
 	{
 		model:  "claude-sonnet-5-5",
