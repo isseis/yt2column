@@ -45,29 +45,32 @@ func TestWriteRejectsInvalidTranscript(t *testing.T) {
 		// channel is true when the rejection must also match
 		// ErrInvalidChannelName.
 		channel bool
+		// videoTitle is true when the rejection must also match
+		// ErrInvalidVideoTitle.
+		videoTitle bool
 	}{
 		// The VideoURL of each invalid VideoID is the concatenated URL, so
 		// only the VideoID check can reject it.
-		{"empty VideoID", func(tr *transcript.Transcript) { tr.VideoID = ""; tr.VideoURL = watch }, false},
-		{"10-character VideoID", func(tr *transcript.Transcript) { tr.VideoID = "dQw4w9WgXc"; tr.VideoURL = watch + tr.VideoID }, false},
-		{"VideoID with slash", func(tr *transcript.Transcript) { tr.VideoID = "dQw4w/WgXcQ"; tr.VideoURL = watch + tr.VideoID }, false},
-		{"VideoID with dot-dot", func(tr *transcript.Transcript) { tr.VideoID = "dQw4..gXcQx"; tr.VideoURL = watch + tr.VideoID }, false},
-		{"youtu.be VideoURL", func(tr *transcript.Transcript) { tr.VideoURL = "https://youtu.be/" + testVideoID }, false},
-		{"http VideoURL", func(tr *transcript.Transcript) { tr.VideoURL = "http://www.youtube.com/watch?v=" + testVideoID }, false},
-		{"VideoURL with extra query", func(tr *transcript.Transcript) { tr.VideoURL = watch + testVideoID + "&t=1s" }, false},
-		{"VideoURL of another video", func(tr *transcript.Transcript) { tr.VideoURL = watch + "aaaaaaaaaaa" }, false},
-		{"empty VideoURL", func(tr *transcript.Transcript) { tr.VideoURL = "" }, false},
-		{"nil Segments", func(tr *transcript.Transcript) { tr.Segments = nil }, false},
-		{"empty Segments", func(tr *transcript.Transcript) { tr.Segments = []transcript.Segment{} }, false},
-		{"empty segment text", func(tr *transcript.Transcript) { tr.Segments[1].Text = "" }, false},
-		{"whitespace-only segment text", func(tr *transcript.Transcript) { tr.Segments[1].Text = " \t\n\u3000" }, false},
-		{"invalid UTF-8 Title", func(tr *transcript.Transcript) { tr.Title += "\xff" }, false},
-		{"invalid UTF-8 ChannelName", func(tr *transcript.Transcript) { tr.ChannelName += "\xff" }, true},
-		{"whitespace-only ChannelName", func(tr *transcript.Transcript) { tr.ChannelName = " \t" }, true},
-		{"control character in ChannelName", func(tr *transcript.Transcript) { tr.ChannelName += "\x1b" }, true},
-		{"bidirectional control in ChannelName", func(tr *transcript.Transcript) { tr.ChannelName += "\u202e" }, true},
-		{"invalid UTF-8 Description", func(tr *transcript.Transcript) { tr.Description += "\xff" }, false},
-		{"invalid UTF-8 segment text", func(tr *transcript.Transcript) { tr.Segments[1].Text += "\xff" }, false},
+		{"empty VideoID", func(tr *transcript.Transcript) { tr.VideoID = ""; tr.VideoURL = watch }, false, false},
+		{"10-character VideoID", func(tr *transcript.Transcript) { tr.VideoID = "dQw4w9WgXc"; tr.VideoURL = watch + tr.VideoID }, false, false},
+		{"VideoID with slash", func(tr *transcript.Transcript) { tr.VideoID = "dQw4w/WgXcQ"; tr.VideoURL = watch + tr.VideoID }, false, false},
+		{"VideoID with dot-dot", func(tr *transcript.Transcript) { tr.VideoID = "dQw4..gXcQx"; tr.VideoURL = watch + tr.VideoID }, false, false},
+		{"youtu.be VideoURL", func(tr *transcript.Transcript) { tr.VideoURL = "https://youtu.be/" + testVideoID }, false, false},
+		{"http VideoURL", func(tr *transcript.Transcript) { tr.VideoURL = "http://www.youtube.com/watch?v=" + testVideoID }, false, false},
+		{"VideoURL with extra query", func(tr *transcript.Transcript) { tr.VideoURL = watch + testVideoID + "&t=1s" }, false, false},
+		{"VideoURL of another video", func(tr *transcript.Transcript) { tr.VideoURL = watch + "aaaaaaaaaaa" }, false, false},
+		{"empty VideoURL", func(tr *transcript.Transcript) { tr.VideoURL = "" }, false, false},
+		{"nil Segments", func(tr *transcript.Transcript) { tr.Segments = nil }, false, false},
+		{"empty Segments", func(tr *transcript.Transcript) { tr.Segments = []transcript.Segment{} }, false, false},
+		{"empty segment text", func(tr *transcript.Transcript) { tr.Segments[1].Text = "" }, false, false},
+		{"whitespace-only segment text", func(tr *transcript.Transcript) { tr.Segments[1].Text = " \t\n\u3000" }, false, false},
+		{"invalid UTF-8 Title", func(tr *transcript.Transcript) { tr.Title += "\xff" }, false, true},
+		{"invalid UTF-8 ChannelName", func(tr *transcript.Transcript) { tr.ChannelName += "\xff" }, true, false},
+		{"whitespace-only ChannelName", func(tr *transcript.Transcript) { tr.ChannelName = " \t" }, true, false},
+		{"control character in ChannelName", func(tr *transcript.Transcript) { tr.ChannelName += "\x1b" }, true, false},
+		{"bidirectional control in ChannelName", func(tr *transcript.Transcript) { tr.ChannelName += "\u202e" }, true, false},
+		{"invalid UTF-8 Description", func(tr *transcript.Transcript) { tr.Description += "\xff" }, false, false},
+		{"invalid UTF-8 segment text", func(tr *transcript.Transcript) { tr.Segments[1].Text += "\xff" }, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,6 +87,9 @@ func TestWriteRejectsInvalidTranscript(t *testing.T) {
 			}
 			if got := errors.Is(err, ErrInvalidChannelName); got != tc.channel {
 				t.Errorf("Write error matches ErrInvalidChannelName = %v, want %v", got, tc.channel)
+			}
+			if got := errors.Is(err, ErrInvalidVideoTitle); got != tc.videoTitle {
+				t.Errorf("Write error matches ErrInvalidVideoTitle = %v, want %v", got, tc.videoTitle)
 			}
 			if len(client.Calls) != 0 {
 				t.Errorf("Generate called %d times, want 0", len(client.Calls))
@@ -231,12 +237,12 @@ func TestWriteDoesNotInterpretValues(t *testing.T) {
 
 func TestWriteExpansionFailure(t *testing.T) {
 	cases := []struct {
-		name     string
-		template string
-		title    string
+		name        string
+		template    string
+		description string
 	}{
-		{"blank expansion", "{{.Title}}", " \t\n\u3000"},
-		{"execution error", "{{index .Title 100}}", "short"},
+		{"blank expansion", "{{.Description}}", " \t\n\u3000"},
+		{"execution error", "{{index .Description 100}}", "short"},
 	}
 	for _, target := range overrideTargets {
 		for _, tc := range cases {
@@ -244,7 +250,7 @@ func TestWriteExpansionFailure(t *testing.T) {
 				client := newFakeClient()
 				w := mustNew(t, client, target.options(writeOverrideFile(t, tc.template)))
 				tr := validTranscript()
-				tr.Title = tc.title
+				tr.Description = tc.description
 				a, err := w.Write(context.Background(), tr)
 				if !errors.Is(err, ErrInvalidTemplate) {
 					t.Fatalf("Write error = %v, want ErrInvalidTemplate", err)
@@ -283,17 +289,18 @@ func TestWritePromptSizeLimit(t *testing.T) {
 	for _, target := range overrideTargets {
 		for _, tc := range cases {
 			t.Run(target.name+"/"+tc.name, func(t *testing.T) {
-				// Only the target template embeds the title; the other one is
-				// constant, so only the target prompt can reach the limit.
+				// Only the target template embeds the description; the other
+				// one is constant, so only the target prompt can reach the
+				// limit.
 				opts := Options{
 					SystemTemplatePath: writeOverrideFile(t, "x"),
 					UserTemplatePath:   writeOverrideFile(t, "x"),
 				}
-				opts = mergeOptions(opts, target.options(writeOverrideFile(t, "{{.Title}}")))
+				opts = mergeOptions(opts, target.options(writeOverrideFile(t, "{{.Description}}")))
 				client := newFakeClient()
 				w := mustNew(t, client, opts)
 				tr := validTranscript()
-				tr.Title = strings.Repeat("a", tc.size)
+				tr.Description = strings.Repeat("a", tc.size)
 				_, err := w.Write(context.Background(), tr)
 				if tc.wantCalls == 1 && err != nil {
 					t.Fatalf("Write error = %v, want nil", err)
@@ -314,8 +321,8 @@ func TestWritePromptSizeLimit(t *testing.T) {
 
 // TestWritePromptSizeLimitStopsExpansion checks that the limit stops
 // expansion at the write that crosses it, rather than being checked on the
-// finished prompt: the action after the oversized title would fail with an
-// execution error if expansion went on.
+// finished prompt: the action after the oversized description would fail with
+// an execution error if expansion went on.
 func TestWritePromptSizeLimitStopsExpansion(t *testing.T) {
 	for _, target := range overrideTargets {
 		t.Run(target.name, func(t *testing.T) {
@@ -323,11 +330,11 @@ func TestWritePromptSizeLimitStopsExpansion(t *testing.T) {
 				SystemTemplatePath: writeOverrideFile(t, "x"),
 				UserTemplatePath:   writeOverrideFile(t, "x"),
 			}
-			opts = mergeOptions(opts, target.options(writeOverrideFile(t, "{{.Title}}{{index .Title 2000000}}")))
+			opts = mergeOptions(opts, target.options(writeOverrideFile(t, "{{.Description}}{{index .Description 2000000}}")))
 			client := newFakeClient()
 			w := mustNew(t, client, opts)
 			tr := validTranscript()
-			tr.Title = strings.Repeat("a", maxPromptBytes+1)
+			tr.Description = strings.Repeat("a", maxPromptBytes+1)
 			if _, err := w.Write(context.Background(), tr); !errors.Is(err, ErrPromptTooLarge) {
 				t.Errorf("Write error = %v, want ErrPromptTooLarge", err)
 			}

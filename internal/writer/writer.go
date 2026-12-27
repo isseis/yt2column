@@ -17,6 +17,7 @@ import (
 // the step results are pointers, nil when the step called no LLM.
 type Article struct {
 	Title        string
+	VideoTitle   string // the video's title; empty when there is none
 	ChannelName  string // the video's channel; empty when there is none
 	Body         string // Markdown
 	SourceURL    string
@@ -478,7 +479,7 @@ func (w *templateWriter) WriteWithProgress(ctx context.Context, t transcript.Tra
 	if reviewRan {
 		observer.StageFinished(StageReview)
 	}
-	return newArticle(title, t.ChannelName, body, sourceURL, generation.Model, generation.ModelVersion, shortenModel, reviewResult, runUsage, finalLengthWarning(body, tier.maxBodyChars)), nil
+	return newArticle(title, t.Title, t.ChannelName, body, sourceURL, generation.Model, generation.ModelVersion, shortenModel, reviewResult, runUsage, finalLengthWarning(body, tier.maxBodyChars)), nil
 }
 
 // loadResume loads the artifact chain Write resumes from and checks its call

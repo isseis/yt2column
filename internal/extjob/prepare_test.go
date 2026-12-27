@@ -262,7 +262,7 @@ func TestPrepareJSONKeepsEarlierInput(t *testing.T) {
 // Article.CheckPublishable) and requires the same verdict from each, so an
 // input Prepare accepts reaches a writer and a publisher that accept it too.
 func TestChannelNameAgreesWithWriter(t *testing.T) {
-	for _, tc := range writertestutil.ChannelNameCases() {
+	for _, tc := range writertestutil.DisplayNameCases() {
 		t.Run(tc.Name, func(t *testing.T) {
 			// The strict JSON layer rejects invalid UTF-8 for the whole
 			// request before the channel name check runs, so the JSON leg
@@ -312,6 +312,71 @@ func TestChannelNameAgreesWithWriter(t *testing.T) {
 			}
 			if !tc.Valid && len(client.Calls) != 0 {
 				t.Errorf("LLM called %d times for a rejected channel name, want 0", len(client.Calls))
+			}
+		})
+	}
+}
+
+// TestVideoTitleAgreesWithWriter feeds one table of video titles to the three
+// places that check one (Prepare, the writer before the LLM call, and
+// Article.CheckPublishable) and requires the same verdict from each, so an
+// input Prepare accepts reaches a writer and a publisher that accept it too.
+func TestVideoTitleAgreesWithWriter(t *testing.T) {
+	for _, tc := range writertestutil.DisplayNameCases() {
+		t.Run(tc.Name, func(t *testing.T) {
+			// The strict JSON layer rejects invalid UTF-8 for the whole
+			// request before the title check runs, so the JSON leg proves
+			// nothing about that check for such a value; Prepare and the other
+			// legs still apply.
+			_, err := Prepare(StartInput{VideoURL: TestVideoURL, Transcript: TestRawText, Title: tc.Value})
+			if tc.Valid != (err == nil) {
+				t.Errorf("Prepare error = %v, want valid = %v", err, tc.Valid)
+			}
+			if err != nil && !errors.Is(err, ErrInvalidInput) {
+				t.Errorf("Prepare error = %v, want ErrInvalidInput", err)
+			}
+			if utf8.ValidString(tc.Value) {
+				quoted, err := json.Marshal(tc.Value)
+				if err != nil {
+					t.Fatalf("Marshal: %v", err)
+				}
+				got := NewModule(&fakeBackend{}).PrepareJSON(`{` + validMembers + `,"title":` + string(quoted) + `}`)
+				if accepted := strings.Contains(got, `"status":"ok"`); accepted != tc.Valid {
+					t.Errorf("PrepareJSON = %s, want valid = %v", got, tc.Valid)
+				}
+			}
+
+			article := writer.Article{Title: "t", VideoTitle: tc.Value, Body: "b", SourceURL: TestVideoURL, Model: "m"}
+			err = article.CheckPublishable()
+			if tc.Valid != (err == nil) {
+				t.Errorf("CheckPublishable() = %v, want valid = %v", err, tc.Valid)
+			}
+			if err != nil && (!errors.Is(err, writer.ErrInvalidArticle) || !errors.Is(err, writer.ErrInvalidVideoTitle)) {
+				t.Errorf("CheckPublishable() = %v, want ErrInvalidArticle and ErrInvalidVideoTitle", err)
+			}
+
+			client := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: "# t\nb\n", Model: "m"}}
+			w, err := writer.New(client, writer.Options{})
+			if err != nil {
+				t.Fatalf("writer.New: %v", err)
+			}
+			got2, err := w.Write(context.Background(), transcript.Transcript{
+				VideoID: TestVideoID, VideoURL: TestVideoURL, Title: tc.Value,
+				Segments: []transcript.Segment{{Text: "Hello"}},
+			})
+			if tc.Valid != (err == nil) {
+				t.Errorf("Write() = %v, want valid = %v", err, tc.Valid)
+			}
+			if err == nil && got2.VideoTitle != tc.Value {
+				t.Errorf("Write() VideoTitle = %q, want %q", got2.VideoTitle, tc.Value)
+			}
+			if !tc.Valid {
+				if !errors.Is(err, writer.ErrInvalidTranscript) || !errors.Is(err, writer.ErrInvalidVideoTitle) {
+					t.Errorf("Write() = %v, want ErrInvalidTranscript and ErrInvalidVideoTitle", err)
+				}
+				if len(client.Calls) != 0 {
+					t.Errorf("LLM called %d times for a rejected video title, want 0", len(client.Calls))
+				}
 			}
 		})
 	}

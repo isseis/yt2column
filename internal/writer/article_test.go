@@ -57,7 +57,14 @@ func TestArticleCheckPublishable(t *testing.T) {
 		{"channel name control character", func(a *Article) { a.ChannelName = "a\nb" }, true},
 		{"channel name invalid UTF-8", func(a *Article) { a.ChannelName = "a\xff" }, true},
 		{"channel name bidirectional control", func(a *Article) { a.ChannelName = "a\u202eb" }, true},
-		{"channel name over the limit", func(a *Article) { a.ChannelName = strings.Repeat("a", maxChannelNameRunes+1) }, true},
+		{"channel name over the limit", func(a *Article) { a.ChannelName = strings.Repeat("a", maxDisplayNameRunes+1) }, true},
+		{"video title empty", func(a *Article) { a.VideoTitle = "" }, false},
+		{"video title valid", func(a *Article) { a.VideoTitle = "Some Video" }, false},
+		{"video title whitespace only", func(a *Article) { a.VideoTitle = " " }, true},
+		{"video title control character", func(a *Article) { a.VideoTitle = "a\nb" }, true},
+		{"video title invalid UTF-8", func(a *Article) { a.VideoTitle = "a\xff" }, true},
+		{"video title bidirectional control", func(a *Article) { a.VideoTitle = "a\u202eb" }, true},
+		{"video title over the limit", func(a *Article) { a.VideoTitle = strings.Repeat("a", maxDisplayNameRunes+1) }, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -166,6 +173,17 @@ func TestArticleCheckPublishableChannelName(t *testing.T) {
 	}
 }
 
+// TestArticleCheckPublishableVideoTitle checks that a rejected video title is
+// reported with both ErrInvalidArticle and ErrInvalidVideoTitle.
+func TestArticleCheckPublishableVideoTitle(t *testing.T) {
+	a := validPublishableArticle()
+	a.VideoTitle = "a\u202eb"
+	err := a.CheckPublishable()
+	if !errors.Is(err, ErrInvalidArticle) || !errors.Is(err, ErrInvalidVideoTitle) {
+		t.Fatalf("CheckPublishable() = %v, want ErrInvalidArticle and ErrInvalidVideoTitle", err)
+	}
+}
+
 func TestArticleCheckPublishableOmitsValues(t *testing.T) {
 	const mark = "mark-secret-Q4wd"
 	cases := []struct {
@@ -178,6 +196,7 @@ func TestArticleCheckPublishableOmitsValues(t *testing.T) {
 		{"model version", "model version", func(a *Article) { a.ModelVersion = mark + "\n" }},
 		{"body", "body", func(a *Article) { a.Body = mark + "\x1b" }},
 		{"channel name", "channel name", func(a *Article) { a.ChannelName = mark + "\n" }},
+		{"video title", "video title", func(a *Article) { a.VideoTitle = mark + "\n" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

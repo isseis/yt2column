@@ -119,14 +119,11 @@ func validateTranscript(t transcript.Transcript) (string, error) {
 	if err := CheckChannelName(t.ChannelName); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrInvalidTranscript, err)
 	}
-	fields := []struct{ name, value string }{
-		{"Title", t.Title},
-		{"Description", t.Description},
+	if err := CheckVideoTitle(t.Title); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidTranscript, err)
 	}
-	for _, f := range fields {
-		if !utf8.ValidString(f.value) {
-			return "", fmt.Errorf("%w: %s is not valid UTF-8", ErrInvalidTranscript, f.name)
-		}
+	if !utf8.ValidString(t.Description) {
+		return "", fmt.Errorf("%w: Description is not valid UTF-8", ErrInvalidTranscript)
 	}
 	for i, seg := range t.Segments {
 		if !utf8.ValidString(seg.Text) {

@@ -207,7 +207,7 @@ func TestResultWithinLimit(t *testing.T) {
 		lines      int
 	}{
 		{"plain", "", strings.Repeat("a", 999) + "\n", 120},
-		{"mentions and a long title", strings.Repeat("@t ", 1000), strings.Repeat("@a ", 300) + "\n", 40},
+		{"mentions and a title at the limit", strings.Repeat("@t", 100), strings.Repeat("@a ", 300) + "\n", 40},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -20,6 +20,9 @@ func (a Article) CheckPublishable() error {
 	if err := CheckChannelName(a.ChannelName); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidArticle, err)
 	}
+	if err := CheckVideoTitle(a.VideoTitle); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidArticle, err)
+	}
 	if reason := displayStringProblem("model", a.Model); reason != "" {
 		return invalidArticle(reason)
 	}

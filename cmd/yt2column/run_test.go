@@ -1128,6 +1128,33 @@ func TestRunPromptOverrides(t *testing.T) {
 	}
 }
 
+// TestRunRejectsInvalidVideoTitle checks that a video title that breaks the
+// display-name rule in the cached info.json is rejected before the LLM is
+// called and that the error does not carry the title.
+func TestRunRejectsInvalidVideoTitle(t *testing.T) {
+	e := newRunEnv(t)
+	const mark = "mark-secret-video-title"
+	info := strings.Replace(infoFor(runVideoID), `"title":"A title"`, `"title":"`+mark+`\u202e"`, 1)
+	if err := os.RemoveAll(e.cacheDir); err != nil {
+		t.Fatal(err)
+	}
+	seedCache(t, e.cacheDir, runVideoID, validSubtitles, info)
+
+	if code := e.run(); code != exitFailure {
+		t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitFailure, e.stderr.String())
+	}
+	if got := e.counter.count(); got != 0 {
+		t.Errorf("Generate calls = %d, want 0", got)
+	}
+	stderr := e.stderr.String()
+	if !strings.Contains(stderr, "the write stage failed") || !strings.Contains(stderr, "invalid video title") {
+		t.Errorf("stderr does not name the failed stage and invalid video title:\n%s", stderr)
+	}
+	if strings.Contains(stderr, mark) {
+		t.Errorf("stderr contains the video title:\n%s", stderr)
+	}
+}
+
 // TestRunEscapesUntrustedText injects an escape sequence and a newline that
 // starts a fake line into each untrusted string that reaches standard error:
 // the model fields on success, yt-dlp's standard error, and an LLM error.
